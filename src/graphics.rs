@@ -657,7 +657,43 @@ fn keep_shadow_lights_extracted(mut lights: Query<&mut PointLight>) {
     }
 }
 
+/// Aggira un altro difetto di Bevy 0.20.1, nel mondo del render: una luce puntiforme o spot che fa
+/// ombra ha sei viste (una per faccia del cubo; una sola per lo spot). Quando la luce esce dalla
+/// vista della camera, `extract_lights` le toglie `ExtractedPointLight` e `prepare_lights`, che
+/// guarda solo le luci estratte, non toglie più quelle viste: restano finché la luce esiste, cioè
+/// fino al viaggio che rifà la scena. Ogni luce che per un momento aveva fatto ombra lasciava così
+/// sei viste in più, e il render le ripassava tutte a ogni fotogramma: nella prova su Windows del
+/// 2026-11-28 le viste sono salite da 6 a 54 e i tick del render da 849 a 2860, con gli FPS a 2K da
+/// 165 a 80; dopo il viaggio sono tornate a 6. Qui si tolgono le viste delle luci che non sono più
+/// estratte o non fanno più ombra; se la luce torna a fare ombra, `prepare_lights` le ricrea.
+fn drop_stale_light_views(
+    mut commands: Commands,
+    mut lights: Query<(
+        &mut bevy::pbr::PointAndSpotLightViewEntities,
+        Option<&bevy::pbr::ExtractedPointLight>,
+    )>,
+) {
+    for (mut views, light) in &mut lights {
+        if views.is_empty() || light.is_some_and(|l| l.shadow_maps_enabled) {
+            continue;
+        }
+        for view in views.drain(..) {
+            if let Ok(mut view) = commands.get_entity(view) {
+                view.despawn();
+            }
+        }
+    }
+}
+
 pub fn plugin(app: &mut App) {
+    if let Some(render) = app.get_sub_app_mut(bevy::render::RenderApp) {
+        render.add_systems(
+            bevy::render::Render,
+            drop_stale_light_views
+                .in_set(bevy::render::RenderSystems::CreateViews)
+                .before(bevy::pbr::prepare_lights),
+        );
+    }
     app.add_systems(PreStartup, pick_preset_for_adapter)
         .add_systems(
             Update,
