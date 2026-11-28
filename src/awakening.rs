@@ -400,7 +400,7 @@ fn answer(
             }
             progress.stat_points += BONUS_POINTS;
             session.notify(format!(
-                "{}: hai {BONUS_POINTS} punti statistica da spendere (C)",
+                "{}: hai {BONUS_POINTS} punti statistica da spendere (K)",
                 class.name()
             ));
             info!("[RISVEGLIO] indole: {}", class.name());

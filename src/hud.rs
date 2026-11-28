@@ -111,6 +111,49 @@ fn arrow_color(n: u32) -> egui::Color32 {
     }
 }
 
+/// Barra di stato nello stile delle riserve, con una parola al posto dei numeri (Nascosto/Visto).
+fn status_bar(painter: &egui::Painter, rect: egui::Rect, value: f32) {
+    let (word, color) = crate::stealth::status(value);
+    let radius = egui::CornerRadius::same(5);
+    painter.rect_filled(rect, radius, crate::ui_style::PANEL_FILL);
+    let inner = rect.shrink(3.0);
+    painter.rect_filled(
+        inner,
+        egui::CornerRadius::same(3),
+        color.linear_multiply(0.18),
+    );
+    let frac = value.clamp(0.0, 1.0);
+    if frac > 0.0 {
+        let fill = egui::Rect::from_min_size(
+            inner.min,
+            egui::vec2((inner.width() * frac).max(2.0), inner.height()),
+        );
+        painter.rect_filled(fill, egui::CornerRadius::same(3), color);
+    }
+    painter.rect_stroke(
+        rect,
+        radius,
+        egui::Stroke::new(1.0, crate::ui_style::GOLD_EDGE),
+        egui::StrokeKind::Inside,
+    );
+    let font = egui::FontId::proportional(12.5);
+    let at = egui::pos2(rect.center().x, rect.center().y);
+    painter.text(
+        at + egui::vec2(1.0, 1.0),
+        egui::Align2::CENTER_CENTER,
+        word,
+        font.clone(),
+        egui::Color32::from_black_alpha(200),
+    );
+    painter.text(
+        at,
+        egui::Align2::CENTER_CENTER,
+        word,
+        font,
+        crate::ui_style::TEXT,
+    );
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn draw_hud(
     ctx: &egui::Context,
@@ -121,6 +164,7 @@ pub fn draw_hud(
     equip: &crate::inventory::Equipment,
     icons: Option<&crate::inventory_ui::ItemIcons>,
     companion: Option<(&str, f32)>,
+    stealth: Option<f32>,
 ) {
     let size = ctx.viewport_rect().size();
 
@@ -239,6 +283,14 @@ pub fn draw_hud(
             BREATH_COLOR,
             breath <= 0.0,
         );
+    }
+    // Nascosto → Sospetto → Visto (ADR 0066): sopra il vigore, quando serve.
+    if let Some(value) = stealth {
+        let rect = egui::Rect::from_min_size(
+            egui::pos2(left + side_w + mid_w + 2.0 * gap, bars_y - BAR_H - 6.0),
+            egui::vec2(side_w, BAR_H),
+        );
+        status_bar(&painter, rect, value);
     }
     reserve_bar(
         &painter,

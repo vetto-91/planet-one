@@ -54,6 +54,7 @@ mod pbr;
 mod perf;
 mod places;
 mod player;
+mod pose;
 mod privacy;
 mod props;
 mod quests;
@@ -61,6 +62,7 @@ mod region;
 mod render_scale;
 mod save;
 mod scene;
+mod seabed;
 mod seasons;
 mod settings_ui;
 mod sfx;
@@ -69,6 +71,8 @@ mod shop;
 mod side_scenes;
 mod skills;
 mod sky;
+mod stance;
+mod stealth;
 mod tailing;
 mod terrain;
 mod thievery;
@@ -126,7 +130,7 @@ pub enum AppState {
     Chat,
     /// Inventario aperto (I): gioco sospeso, cursore libero.
     Inventory,
-    /// Pannello del personaggio (C): gioco sospeso, cursore libero.
+    /// Pannello del personaggio (K): gioco sospeso, cursore libero.
     Character,
     /// Mobile aperto (casse, armadi…): gioco sospeso, cursore libero.
     Container,
@@ -273,6 +277,7 @@ fn main() -> AppExit {
         .add_plugins(island_events::plugin)
         .add_plugins(crossing::plugin)
         .add_plugins(diving::plugin)
+        .add_plugins((pose::plugin, stance::plugin, stealth::plugin))
         .add_systems(Update, hut::copper_lid)
         .add_systems(Update, voice::bark_voice.before(voice::drive_voice))
         .add_plugins(awakening::plugin)

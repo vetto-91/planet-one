@@ -102,8 +102,10 @@ condivisa col gioco.
 | Mouse | Orbita della camera (sensibilità nel menu) |
 | Maiusc | Corsa |
 | Spazio | Salto |
-| X | Scatto in avanti (talento dell'Atletica, costa vigore) |
-| Ctrl (in acqua profonda) | Apnea: ci si immerge (talento del Nuoto) |
+| C / X | Accovacciarsi / sdraiarsi (di nuovo per alzarsi): si va piano e ci si fa vedere meno (barra Nascosto/Visto) |
+| Alt sinistro | Scatto in avanti (talento dell'Atletica, costa vigore) |
+| C o Ctrl tenuto (in acqua profonda) | Ci si immerge e si nuota dove si guarda; Spazio per risalire. Il fiato dura 15 s, di più col Nuoto |
+| E vicino a una panchina | Ci si siede; un tasto di movimento per alzarsi |
 | V / tasto destro tenuto | Prima persona fissa / prima persona finché lo tieni |
 | E | Parla con chi hai vicino; guardando un oggetto col mirino lo usa (porte, finestre, stufe, luci, mobili, cancelli) |
 | Invio, Su/Giù | Nel dialogo: continua, cambia scelta |
@@ -114,7 +116,7 @@ condivisa col gioco.
 | R | Spacca pietra e taglia legname; al Poggio del Naufrago costruisce la casa |
 | Spazio (scasso) | Ferma l'ago sulla tacca d'oro, un perno alla volta |
 | I | Inventario: categorie, ricerca, filtri, peso, tasti 1–9 e 0 |
-| C | Personaggio: statistiche, abilità, talenti |
+| K | Personaggio: statistiche, abilità, talenti |
 | J | Diario: missioni da fare e completate, «Volti e segreti» |
 | Tab (tenuto) | Obiettivi della missione seguita |
 | M | Mappa: rotella o +/- = zoom, frecce/WASD = sposta, C = su di te, clic su un luogo noto = viaggio veloce |

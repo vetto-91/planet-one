@@ -143,11 +143,12 @@ pub const CONTROLS: &[(&str, &[(&str, &str)])] = &[
             ("Muoversi", "W A S D · frecce"),
             ("Correre", "Shift (tenuto)"),
             ("Saltare", "Spazio"),
-            ("Scatto (talento dell'Atletica)", "X"),
-            (
-                "Immergersi (talento del Nuoto)",
-                "Ctrl (tenuto, in acqua profonda)",
-            ),
+            ("Accovacciarsi / alzarsi", "C"),
+            ("Sdraiarsi / alzarsi", "X"),
+            ("Scatto (talento dell'Atletica)", "Alt sinistro"),
+            ("Immergersi in acqua profonda", "C o Ctrl (tenuto)"),
+            ("Risalire a nuoto", "Spazio (tenuto)"),
+            ("Sedersi su una panchina", "E vicino alla panchina"),
         ],
     ),
     (
@@ -175,7 +176,7 @@ pub const CONTROLS: &[(&str, &[(&str, &str)])] = &[
         "Pannelli",
         &[
             ("Inventario", "I"),
-            ("Personaggio", "C"),
+            ("Personaggio", "K"),
             ("Diario", "J"),
             ("Mappa (zoom con + e −)", "M"),
             ("Aspettare", "T"),

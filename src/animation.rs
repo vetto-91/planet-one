@@ -147,6 +147,11 @@ impl Animator {
         self.current.clip()
     }
 
+    /// Animazione ferma perché lontano dalla camera: le ossa non vengono riscritte.
+    pub fn paused(&self) -> bool {
+        self.paused
+    }
+
     /// Sta correndo (trotto o scatto): con le braccia così l'arma in mano finisce nella testa.
     pub fn running(&self) -> bool {
         matches!(self.current, Anim::Jog | Anim::Sprint)

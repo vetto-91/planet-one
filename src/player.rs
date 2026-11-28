@@ -110,6 +110,13 @@ pub fn record_jump(keys: Res<ButtonInput<KeyCode>>, mut request: ResMut<JumpRequ
     }
 }
 
+static SWIMMING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Il giocatore nuota (acqua profonda): niente armi, incantesimi, scatto né posizioni.
+pub fn swimming() -> bool {
+    SWIMMING.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// Distanza (m) dei piedi dal suolo entro cui si salta sempre, anche mentre una salita spinge in su.
 const JUMP_GROUND_GAP: f32 = 0.25;
 
@@ -130,7 +137,10 @@ pub struct Dash {
     pub left: f32,
 }
 
-/// Sistema: X fa scattare in avanti chi ha il talento, se ha vigore.
+/// Tasto dello scatto: Alt sinistro (X ora fa sdraiare, ADR 0066).
+pub const DASH_KEY: KeyCode = KeyCode::AltLeft;
+
+/// Sistema: Alt fa scattare in avanti chi ha il talento, se ha vigore (in piedi e fuori dall'acqua).
 pub fn trigger_dash(
     keys: Res<ButtonInput<KeyCode>>,
     dialog: Res<crate::entities::DialogState>,
@@ -138,9 +148,11 @@ pub fn trigger_dash(
     debug: Res<crate::debug_place::DebugPlace>,
     mut dash: ResMut<Dash>,
 ) {
-    if !keys.just_pressed(KeyCode::KeyX)
+    if !keys.just_pressed(DASH_KEY)
         || dialog.open
         || debug.on
+        || swimming()
+        || crate::stance::current() != crate::stance::Stance::Standing
         || dash.left > 0.0
         || !crate::skills::active_talent(crate::skills::Skill::Athletics)
         || vitals.vigor < DASH_VIGOR
@@ -192,6 +204,8 @@ const JUMP_BUFFER_TIME: f32 = 0.15;
 
 /// Spawn del giocatore: corpo kinematico + mesh visivo figlio.
 pub fn spawn(commands: &mut Commands, asset_server: &AssetServer) {
+    // Il corpo nuovo è in piedi, con la capsula intera.
+    crate::stance::reset();
     commands
         .spawn((
             SceneNode,
@@ -341,8 +355,12 @@ pub fn movement(
     }
     let input = input.clamp_length_max(1.0);
 
+    // Accovacciati o sdraiati si va piano, non si corre e non si salta (ADR 0066).
+    let stance = crate::stance::current();
+    let standing = stance == crate::stance::Stance::Standing;
     // Senza fiato non si corre (ADR 0039).
-    let sprinting = (keys.pressed(KeyCode::ShiftLeft) || keys.pressed(KeyCode::ShiftRight))
+    let sprinting = standing
+        && (keys.pressed(KeyCode::ShiftLeft) || keys.pressed(KeyCode::ShiftRight))
         && vitals.as_ref().is_none_or(|v| v.can_sprint());
     let overloaded = load.overloaded && !cheats.noclip;
     let pace = if overloaded {
@@ -358,7 +376,7 @@ pub fn movement(
         d.left > 0.0
     });
     let pace = if dashing { DASH_FACTOR } else { pace };
-    let speed = WALK_SPEED * pace * load.speed_factor;
+    let speed = WALK_SPEED * pace * load.speed_factor * stance.speed();
 
     let cam_forward = camera.forward().normalize_or_zero();
     let forward = Vec3::new(cam_forward.x, 0.0, cam_forward.z).normalize_or_zero();
@@ -393,37 +411,51 @@ pub fn movement(
         .as_mut()
         .map_or(keys.just_pressed(KeyCode::Space), |r| {
             std::mem::take(&mut r.0)
-        });
+        })
+        && standing;
+    // In acqua C o Ctrl portano giù, Spazio su (ADR 0067).
+    let dive_key = keys.pressed(KeyCode::KeyC)
+        || keys.pressed(KeyCode::ControlLeft)
+        || keys.pressed(KeyCode::ControlRight);
+    let rise_key = keys.pressed(KeyCode::Space);
 
     for (mut velocity, mut state, mut buffer, transform) in &mut players {
+        if crate::stance::seat_yaw().is_some() {
+            velocity.0 = Vec3::ZERO;
+            continue;
+        }
         // In acqua si va più piano; dove è profonda si nuota (galleggia, Spazio per salire).
         let water = field
             .as_ref()
             .and_then(|f| water_depth(f, transform.translation));
-        let (drag, swim_target) =
+        let (drag, surface) =
             water.map_or((1.0, None), |(depth, level)| swim_factors(depth, level));
-        // Apnea (ADR 0055): con il talento del Nuoto, Ctrl in acqua profonda porta giù fino al fondale.
-        let diving = swim_target.is_some()
-            && (keys.pressed(KeyCode::ControlLeft) || keys.pressed(KeyCode::ControlRight))
-            && crate::diving::can_dive();
-        let swim_target = match (swim_target, water) {
-            (Some(_), Some((depth, level))) if diving => {
-                Some(level - depth + crate::diving::FLOOR_CLEAR)
-            }
-            (target, _) => target,
-        };
+        let moving = direction.length() > 0.1;
         // La testa sta circa 0,7 m sopra il centro del corpo.
-        crate::diving::set_under(
-            water.is_some_and(|(_, level)| transform.translation.y + 0.7 < level - 0.1),
-        );
+        let under = water.is_some_and(|(_, level)| transform.translation.y + 0.7 < level - 0.1);
+        crate::diving::set_under(under);
+        // Sott'acqua (ADR 0067): tutti possono immergersi con C o Ctrl; finché la testa è sotto si
+        // nuota dove si guarda. Senza fiato si risale per forza.
+        let diving = surface.is_some() && (dive_key || under) && crate::diving::can_dive();
+        let swim_target = surface.map(|level| {
+            // A galla e fermi l'acqua arriva sopra le spalle e sotto il mento; nuotando il corpo
+            // è disteso a pelo d'acqua (segnalazione 2026-11-28_19-35-02).
+            level
+                - if moving {
+                    SWIM_STROKE_DEPTH
+                } else {
+                    TREAD_DEPTH
+                }
+        });
         let drag = if swim_target.is_some() {
-            drag * (1.0 + 0.08 * skills::rank(Skill::Swimming))
+            drag * crate::diving::swim_speed_factor()
         } else {
             drag
         };
         velocity.x = direction.x * speed * drag;
         velocity.z = direction.z * speed * drag;
         state.swimming = swim_target.is_some();
+        SWIMMING.store(state.swimming, std::sync::atomic::Ordering::Relaxed);
         // Fai e diventa (ADR 0038): la strada fatta allena corsa, nuoto e tempra.
         let walked = direction.length() * speed * drag * time.delta_secs();
         if swim_target.is_some() {
@@ -438,14 +470,27 @@ pub fn movement(
             skills::train(Skill::Carrying, walked * 0.05);
         }
         if let Some(target) = swim_target {
-            let stroke = if keys.pressed(KeyCode::Space) && !diving {
-                0.5
+            let swim_speed = speed * drag;
+            velocity.y = if diving {
+                // Avanti si va dove guarda la camera; C/Ctrl giù, Spazio su, altrimenti si risale
+                // piano. Il fondale (collisione) ferma la discesa.
+                let lift = if rise_key {
+                    1.8
+                } else if dive_key {
+                    -1.8
+                } else {
+                    0.3
+                };
+                let along = cam_forward.y * input.y * swim_speed;
+                (along + lift).clamp(-2.6, 2.6)
             } else {
-                0.0
+                // A galla: si va verso la quota giusta, senza oscillare (si avvicina e rallenta).
+                let stroke = if rise_key { 0.3 } else { 0.0 };
+                ((target + stroke - transform.translation.y) * 3.0).clamp(-2.0, 2.0)
             };
-            // Si scende più piano di quanto si risalga.
-            let pull = if diving { 1.6 } else { 2.5 };
-            velocity.y = ((target + stroke - transform.translation.y) * 4.0).clamp(-pull, 2.5);
+            if under {
+                skills::train(Skill::Swimming, time.delta_secs() * 0.2);
+            }
             state.coyote_left = 0.0;
             state.jumping = false;
             state.snapped_last = false;
@@ -583,6 +628,11 @@ pub fn run_move_and_slide(
     for (entity, mut transform, mut velocity, collider, mut state) in &mut players {
         if cheats.noclip {
             transform.translation += velocity.0 * dt;
+            continue;
+        }
+        // Seduti il corpo sta sulla panchina (dentro la sua collisione): non si muove né viene spinto.
+        if crate::stance::seat_yaw().is_some() {
+            velocity.0 = Vec3::ZERO;
             continue;
         }
         let mut hit_ground = false;
@@ -787,10 +837,36 @@ pub(crate) fn step_up(
     Some((p, v))
 }
 
-/// Inclinazione del corpo che nuota in avanti (rad) e quanto si alza (m): a galla, testa e schiena
-/// restano appena fuori dall'acqua.
-const SWIM_TILT: f32 = 1.15;
-const SWIM_LIFT: f32 = 0.0;
+/// Inclinazione del corpo che nuota in avanti (rad): quasi disteso sull'acqua.
+const SWIM_TILT: f32 = 1.35;
+/// Sdraiati: la figura è distesa e il suo centro scende a 18 cm da terra.
+const PRONE_LIFT: f32 = -(FEET_BELOW_CENTER - 0.18);
+
+/// Inclinazione in avanti (rad) e abbassamento (m) della figura: distesa nuotando (verso l'alto o
+/// verso il basso sott'acqua, secondo dove va), quasi dritta a galla da ferma, stesa sdraiati.
+pub fn body_tilt(
+    swimming: bool,
+    under: bool,
+    stance: crate::stance::Stance,
+    horizontal: f32,
+    vertical: f32,
+) -> (f32, f32) {
+    if swimming {
+        if horizontal < 0.5 && vertical.abs() < 0.5 {
+            return (0.12, 0.0);
+        }
+        if under {
+            // Sott'acqua il corpo punta dove va: in giù a testa bassa, in su verso la superficie.
+            let pitch = horizontal.atan2(vertical).clamp(0.25, 2.7);
+            return (pitch, 0.0);
+        }
+        return (SWIM_TILT, 0.0);
+    }
+    match stance {
+        crate::stance::Stance::Prone => (std::f32::consts::FRAC_PI_2, PRONE_LIFT),
+        _ => (0.0, 0.0),
+    }
+}
 
 /// Ruota il mesh visivo del player (e lo distende quando nuota).
 ///
@@ -823,18 +899,20 @@ pub fn facing(
         return;
     };
     let horizontal = Vec2::new(velocity.x, velocity.z);
-    let target_yaw = if horizontal.length() > 0.1 {
+    let target_yaw = if let Some(yaw) = crate::stance::seat_yaw() {
+        yaw // seduti si guarda davanti alla panchina
+    } else if horizontal.length() > 0.1 {
         (-velocity.x).atan2(-velocity.z)
     } else {
         orbit.yaw // fermo: guarda dove guarda la camera (crosshair)
     };
-    // Nuotando in avanti il corpo si distende sull'acqua; fermi si sta a galla dritti.
-    let stroking = state.swimming && horizontal.length() > 0.5;
-    let (tilt, lift) = if stroking {
-        (SWIM_TILT, SWIM_LIFT)
-    } else {
-        (0.0, 0.0)
-    };
+    let (tilt, lift) = body_tilt(
+        state.swimming,
+        crate::diving::under(),
+        crate::stance::current(),
+        horizontal.length(),
+        velocity.y,
+    );
     let target = Quat::from_rotation_y(target_yaw) * Quat::from_rotation_x(-tilt);
 
     for mut transform in &mut visuals {
@@ -854,7 +932,8 @@ pub fn fall_damage(drop: f32) -> f32 {
 }
 
 /// Sotto questa quota si è comunque caduti dal mondo.
-const WORLD_FLOOR: f32 = -30.0;
+/// Sotto il fondale più profondo del mare (-31 m, ADR 0067).
+const WORLD_FLOOR: f32 = -45.0;
 /// Quanto sotto il terreno (m) si può stare senza un pavimento sotto i piedi.
 const BELOW_TERRAIN: f32 = 3.0;
 /// Fin dove si cerca un pavimento sotto i piedi (m).
@@ -947,9 +1026,9 @@ mod fall_tests {
         // Sotto il terreno senza pavimento: va riportato sopra.
         assert!(needs_rescue(0.9, 8.0, false, false));
         // Sotto il fondo del mondo: sempre.
-        assert!(needs_rescue(-40.0, 8.0, true, false));
+        assert!(needs_rescue(-50.0, 8.0, true, false));
         // In noclip si vola dove si vuole.
-        assert!(!needs_rescue(-40.0, 8.0, false, true));
+        assert!(!needs_rescue(-50.0, 8.0, false, true));
     }
 
     #[test]
@@ -986,16 +1065,19 @@ fn water_depth(field: &crate::terrain::TerrainField, pos: Vec3) -> Option<(f32, 
     (depth > 0.05).then_some((depth, level))
 }
 
-/// Resistenza dell'acqua sulla velocità e, se profonda, quota del centro del corpo mentre si nuota.
+/// Di quanto il centro del corpo sta sotto il pelo dell'acqua, a galla fermi (l'acqua sopra le
+/// spalle e sotto il mento) e nuotando (disteso a pelo d'acqua).
+pub(crate) const TREAD_DEPTH: f32 = 0.6;
+pub(crate) const SWIM_STROKE_DEPTH: f32 = 0.35;
+
+/// Resistenza dell'acqua sulla velocità e, se è profonda abbastanza per nuotare, la sua quota.
 fn swim_factors(depth: f32, level: f32) -> (f32, Option<f32>) {
-    // Il centro della capsula sta 0,85 m sopra i piedi: nuotando l'acqua arriva al petto.
-    const CHEST: f32 = 1.1;
     let drag = match depth {
         d if d < 0.3 => 0.85,
         d if d < 0.8 => 0.65,
         _ => 0.5,
     };
-    let swim = (depth > 1.25).then_some(level - CHEST + 0.85);
+    let swim = (depth > 1.25).then_some(level);
     (drag, swim)
 }
 
@@ -1007,7 +1089,9 @@ mod water_tests {
     fn deeper_water_slows_and_eventually_floats() {
         assert!(swim_factors(0.2, 0.0).0 > swim_factors(0.6, 0.0).0);
         assert_eq!(swim_factors(0.6, 0.0).1, None);
-        let (_, target) = swim_factors(2.0, 0.0);
-        assert!((target.unwrap() - (-0.25)).abs() < 1e-5);
+        let (_, level) = swim_factors(2.0, 0.0);
+        assert_eq!(level, Some(0.0));
+        // A galla la testa (0,7 m sopra il centro) resta fuori, le spalle (0,55) sott'acqua.
+        assert!(0.7 - TREAD_DEPTH > 0.0 && 0.55 - TREAD_DEPTH < 0.0);
     }
 }

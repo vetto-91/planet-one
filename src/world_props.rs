@@ -1137,7 +1137,7 @@ pub fn sync_world_props(
                 }
                 "panchina" => {
                     commands
-                        .spawn((root, RigidBody::Static))
+                        .spawn((root, RigidBody::Static, crate::stance::Bench))
                         .with_children(|c| {
                             c.spawn((
                                 Mesh3d(seat_mesh.clone()),

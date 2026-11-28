@@ -285,6 +285,11 @@ pub fn cast(
     if magic.cooldown > 0.0 {
         return;
     }
+    // In acqua le mani servono a nuotare.
+    if crate::player::swimming() && asked.is_none() {
+        session.notify("Nuotando non puoi lanciare incantesimi");
+        return;
+    }
     if !known(grade).contains(&spell) {
         session.notify(format!(
             "{} si impara al grado {} di Magie{}",

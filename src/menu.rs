@@ -105,7 +105,7 @@ pub fn toggle(
             (true, AppState::Wait)
         } else if keys.just_pressed(KeyCode::KeyM) {
             (true, AppState::Map)
-        } else if keys.just_pressed(KeyCode::KeyC) && *state.get() != AppState::Map {
+        } else if keys.just_pressed(KeyCode::KeyK) && *state.get() != AppState::Map {
             (true, AppState::Character)
         } else if keys.just_pressed(KeyCode::KeyI)
             && !(inventory_ui.typing && *state.get() == AppState::Inventory)
@@ -182,6 +182,7 @@ pub struct UiQueries<'w, 's> {
     pub load: Res<'w, crate::character::Load>,
     pub vitals: Res<'w, crate::vitals::Vitals>,
     pub karma: Res<'w, crate::karma::Karma>,
+    pub awareness: Res<'w, crate::stealth::Awareness>,
     pub exploration: Res<'w, crate::places::Exploration>,
     pub magic: Res<'w, crate::magic::Magic>,
     pub secrets: Res<'w, crate::karma::Secrets>,
@@ -319,6 +320,7 @@ pub fn ui(
                     &q.equip,
                     q.icons.as_deref(),
                     q.companions.iter().next().map(|(n, c)| (n.name, c.hp)),
+                    crate::stealth::bar_visible(q.awareness.max).then_some(q.awareness.max),
                 );
             }
 
@@ -855,7 +857,10 @@ fn draw_status(
     egui::Area::new(egui::Id::new("coins"))
         .fixed_pos(egui::pos2(12.0, 58.0))
         .show(ctx, |ui| {
-            hud_chip(ui, &format!("Monete: {coins}"));
+            ui.horizontal(|ui| {
+                hud_chip(ui, &format!("Monete: {coins}"));
+                karma_chip(ui, q.karma.global);
+            });
         });
     egui::Area::new(egui::Id::new("clock"))
         .fixed_pos(egui::pos2(12.0, 104.0))
@@ -1080,6 +1085,32 @@ fn draw_coords(ctx: &egui::Context, player_pos: Vec3) {
 }
 
 /// Etichetta HUD leggibile: testo chiaro e grande su sfondo scuro semi-opaco.
+/// Il karma accanto alle monete (ADR 0066): azzurro se buono, grigio chiaro se neutro, rosso se
+/// cattivo, con un pallino del suo colore.
+fn karma_chip(ui: &mut egui::Ui, karma: i32) {
+    let (word, color) = crate::stealth::karma_look(karma);
+    egui::Frame::default()
+        .fill(egui::Color32::from_rgba_unmultiplied(8, 11, 18, 245))
+        .stroke(egui::Stroke::new(1.5, color))
+        .corner_radius(egui::CornerRadius::same(7))
+        .inner_margin(egui::Margin::symmetric(12, 6))
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                let (dot, _) = ui.allocate_exact_size(egui::vec2(12.0, 12.0), egui::Sense::hover());
+                ui.painter().circle_filled(dot.center(), 6.0, color);
+                ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(format!("Karma {karma:+} · {word}"))
+                            .size(19.0)
+                            .strong()
+                            .color(color),
+                    )
+                    .wrap_mode(egui::TextWrapMode::Extend),
+                );
+            });
+        });
+}
+
 fn hud_chip(ui: &mut egui::Ui, text: &str) {
     egui::Frame::default()
         .fill(egui::Color32::from_rgba_unmultiplied(8, 11, 18, 245))

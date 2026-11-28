@@ -212,9 +212,10 @@ pub fn measure_shake(
     }
 }
 
-/// Altezza degli occhi sopra il centro del corpo in prima persona.
+/// Altezza degli occhi sopra il centro del corpo in prima persona: si abbassa accovacciati e
+/// sdraiati (ADR 0066).
 fn eye_height() -> f32 {
-    FIRST_PERSON_EYE
+    FIRST_PERSON_EYE - crate::stance::current().eye_drop()
 }
 /// Offset degli occhi rispetto al centro della capsula del player (prima persona): gli occhi del
 /// modello stanno a 1,70 m da terra, il centro della capsula a 0,85 m.
@@ -503,7 +504,9 @@ pub fn follow(
     match state.mode {
         CameraMode::ThirdPerson => {
             // Offset orbitale attorno al punto osservato (come prima).
-            let focus = body + Vec3::Y * LOOK_AT_HEIGHT;
+            // Accovacciati e sdraiati la camera guarda più in basso, verso il corpo.
+            let focus =
+                body + Vec3::Y * (LOOK_AT_HEIGHT - 0.7 * crate::stance::current().eye_drop());
             let offset = Vec3::new(
                 state.pitch.cos() * state.yaw.sin(),
                 state.pitch.sin(),

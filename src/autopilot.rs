@@ -289,6 +289,8 @@ pub fn parse_key(name: &str) -> Option<PilotKey> {
         "c" => K::KeyC,
         "v" => K::KeyV,
         "x" => K::KeyX,
+        "k" => K::KeyK,
+        "alt" => K::AltLeft,
         "spazio" | "space" => K::Space,
         "shift" => K::ShiftLeft,
         "ctrl" => K::ControlLeft,
@@ -1281,6 +1283,19 @@ pub fn snapshot(world: &mut World) -> Value {
             "anim": anim,
             "fiato": (crate::diving::breath() * 10.0).round() / 10.0,
             "sott_acqua": crate::diving::under(),
+            "nuota": crate::player::swimming(),
+            "postura": crate::stance::current().key(),
+            "posa": world
+                .query_filtered::<&crate::pose::Pose, With<crate::player::PlayerVisual>>()
+                .iter(world)
+                .next()
+                .map(|p| format!("{:?}", p.current())),
+            "seduto": crate::stance::seat_yaw().is_some(),
+            // Barra Nascosto/Visto (0..1) e luce sul giocatore (ADR 0066).
+            "nascosto": (world.resource::<crate::stealth::Awareness>().max * 100.0).round() / 100.0,
+            "luce": (world.resource::<crate::stealth::Awareness>().light * 100.0).round() / 100.0,
+            // Profondità dell'acqua sotto il giocatore (m), dal pelo al fondo.
+            "profondita": terrain.map(|h| ((crate::terrain::SEA_LEVEL - h).max(0.0) * 10.0).round() / 10.0),
             "passi": crate::ambience::last_step(),
         },
         "arma": arma,

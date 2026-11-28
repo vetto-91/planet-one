@@ -127,7 +127,10 @@ pub fn player_attack(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     time: Res<Time>,
-    character: Res<crate::character::Character>,
+    (character, mut awareness): (
+        Res<crate::character::Character>,
+        ResMut<crate::stealth::Awareness>,
+    ),
 ) {
     swing.0 = (swing.0 - time.delta_secs()).max(0.0);
     if dialog.open {
@@ -146,6 +149,10 @@ pub fn player_attack(
             .read()
             .any(|e| e.button == MouseButton::Left && e.state.is_pressed());
     if !clicked || combat.attack_cd > 0.0 {
+        return;
+    }
+    // Nuotando non si colpisce né si tira con l'arco (segnalazione 2026-11-28_19-37-13).
+    if crate::player::swimming() {
         return;
     }
     let stats = crate::inventory::weapon_stats(equip.weapon);
@@ -212,10 +219,21 @@ pub fn player_attack(
             } else {
                 1.0
             };
+            // Colpo alle spalle (ADR 0066): chi non ti ha ancora visto prende il doppio.
+            let sneak = if awareness.seen_by(entity) {
+                1.0
+            } else {
+                info!("[COMBATTIMENTO] colpo di sorpresa");
+                skills::train(Skill::Stealth, 3.0);
+                // Colpito, ora ti ha visto: il colpo doppio vale una volta.
+                awareness.alert(entity);
+                SNEAK_FACTOR
+            };
             let damage = stats.damage
                 * character.stats.melee_factor()
                 * (1.0 + 0.06 * skills::rank(Skill::Blade))
-                * riposte;
+                * riposte
+                * sneak;
             hp.current = (hp.current - damage).max(0.0);
             skills::train(Skill::Blade, 4.0);
             info!("attacco su enemy {entity:?}: vita -> {:.0}", hp.current);
@@ -238,6 +256,9 @@ pub fn player_attack(
         skills::train(Skill::Defense, 6.0);
     }
 }
+
+/// Danno del colpo di sorpresa, su chi non ti ha ancora visto.
+pub const SNEAK_FACTOR: f32 = 2.0;
 
 /// Il nemico in `enemy` è abbastanza vicino da colpire il giocatore in `player`?
 pub fn in_contact(enemy: Vec3, player: Vec3) -> bool {
@@ -614,6 +635,7 @@ pub fn enemy_ai(
     >,
     mut enemies: Query<
         (
+            Entity,
             &GlobalTransform,
             &mut crate::entities::EnemyMind,
             Has<crate::quests::denaro_rubato::QuestThief>,
@@ -622,6 +644,7 @@ pub fn enemy_ai(
         With<Enemy>,
     >,
     quest: Res<crate::quests::denaro_rubato::QuestState>,
+    awareness: Res<crate::stealth::Awareness>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut assets: Local<Option<(Handle<Mesh>, Handle<StandardMaterial>)>>,
@@ -640,22 +663,22 @@ pub fn enemy_ai(
             }),
         )
     });
-    for (tf, mut mind, thief, calmed) in &mut enemies {
+    for (entity, tf, mut mind, thief, calmed) in &mut enemies {
         mind.shot_cd = (mind.shot_cd - dt).max(0.0);
         // Il ladro non attacca chi gli si avvicina senz'arma in pugno (ADR 0035); né chi è placato
         // dall'incantesimo «Calma».
         let calm = (thief && quest.thief_calm) || calmed;
         let eye = tf.translation() + Vec3::Y * 1.3;
         let dist = (target - eye).length();
-        let range = if mind.chase {
-            LOSE_RANGE
-        } else {
-            NOTICE_RANGE * (1.0 - 0.08 * skills::rank(Skill::Stealth))
-        };
+        // Chi insegue ti perde oltre `LOSE_RANGE` o dietro un muro; chi non ti ha ancora visto
+        // comincia quando la sua consapevolezza arriva a 1 (ADR 0066), o se gli arrivi addosso.
         let sees = !calm
             && !cheats.invisible
-            && dist < range
-            && clear_view(&spatial, &solids, eye, target);
+            && if mind.chase {
+                dist < LOSE_RANGE && clear_view(&spatial, &solids, eye, target)
+            } else {
+                awareness.seen_by(entity) || dist < 1.6
+            };
         // Passare vicino a un nemico senza farsi notare allena la furtività.
         if !sees && !mind.chase && !calm && !cheats.invisible && dist < NOTICE_RANGE * 1.6 {
             skills::train(Skill::Stealth, dt * 0.5);

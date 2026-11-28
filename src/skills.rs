@@ -380,12 +380,12 @@ pub const ACTIVE_TALENTS: [(Skill, &str, &str); 5] = [
     (
         Skill::Swimming,
         "Apnea dei Pescatori di Perle",
-        "[Ctrl] in acqua profonda ti immergi fino al fondale (fiato 20 s, di più col talento)",
+        "sott'acqua 10 s di fiato in più e nuoti più svelto",
     ),
     (
         Skill::Athletics,
         "Scatto di Ermes",
-        "[X] un balzo rapido in avanti (20 di vigore)",
+        "[Alt] un balzo rapido in avanti (20 di vigore)",
     ),
     (
         Skill::Blade,
