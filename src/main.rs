@@ -290,6 +290,18 @@ fn main() -> AppExit {
         .add_plugins(ambience::plugin)
         .add_plugins(terrain::plugin)
         .init_resource::<camera::FlyCamera>()
+        .init_resource::<camera::CameraShake>()
+        .init_resource::<player::JumpRequest>()
+        .add_systems(
+            PreUpdate,
+            player::record_jump.after(bevy::input::InputSystems),
+        )
+        .add_systems(
+            PostUpdate,
+            camera::measure_shake
+                .after(bevy::transform::TransformSystems::Propagate)
+                .run_if(in_state(AppState::Playing)),
+        )
         .add_systems(
             PreUpdate,
             (debug_place::shortcuts, camera::fly_keys)

@@ -1712,6 +1712,70 @@ mod tests {
             .collect()
     }
 
+    /// Quota della mesh in (x, z): cerca il triangolo che contiene il punto.
+    fn mesh_height(mesh: &Mesh, x: f32, z: f32) -> Option<f32> {
+        let Some(VertexAttributeValues::Float32x3(pos)) = mesh.attribute(Mesh::ATTRIBUTE_POSITION)
+        else {
+            return None;
+        };
+        let Some(Indices::U32(idx)) = mesh.indices() else {
+            return None;
+        };
+        let p = Vec2::new(x, z);
+        idx.as_chunks::<3>().0.iter().find_map(|t| {
+            let v = t.map(|i| Vec3::from(pos[i as usize]));
+            let (a, b, c) = (v[0].xz(), v[1].xz(), v[2].xz());
+            let den = (b.y - c.y) * (a.x - c.x) + (c.x - b.x) * (a.y - c.y);
+            if den.abs() < 1e-9 {
+                return None;
+            }
+            let l1 = ((b.y - c.y) * (p.x - c.x) + (c.x - b.x) * (p.y - c.y)) / den;
+            let l2 = ((c.y - a.y) * (p.x - c.x) + (a.x - c.x) * (p.y - c.y)) / den;
+            let l3 = 1.0 - l1 - l2;
+            (l1 >= -1e-5 && l2 >= -1e-5 && l3 >= -1e-5)
+                .then(|| l1 * v[0].y + l2 * v[1].y + l3 * v[2].y)
+        })
+    }
+
+    /// La collisione del terreno è la stessa superficie che si vede: stessi vertici e stessa
+    /// diagonale in ogni quadrato. Se la diagonale fosse l'altra, su un pendio irregolare i piedi
+    /// affonderebbero o resterebbero sospesi di qualche centimetro a ogni passo (segnalazione
+    /// 2026-11-28_20-40-15).
+    #[test]
+    fn the_terrain_collider_is_the_surface_that_is_drawn() {
+        crate::region::set(crate::region::Region::Isola);
+        let n = (size() / step()).round() as usize + 1;
+        // Quote irregolari: ogni quadrato ha i due triangoli ben diversi.
+        let h: Vec<f32> = (0..n * n)
+            .map(|i| {
+                let (x, z) = ((i % n) as f32, (i / n) as f32);
+                (x * 1.7).sin() * 0.6 + (z * 2.3).cos() * 0.5 + ((x * z) * 0.37).sin() * 0.4
+            })
+            .collect();
+        let field = Field { n, h };
+        let mesh = build_terrain_mesh(&field);
+        let collider = build_terrain_collider(&field);
+        let mut worst = 0.0f32;
+        for k in 0..50 {
+            // Punti sparsi a caso (deterministici) dentro la parte centrale della griglia.
+            let x = ((k as f32 * 12.9898).sin() * 43758.547).fract() * 40.0;
+            let z = ((k as f32 * 78.233).sin() * 12345.678).fract() * 40.0;
+            let drawn = mesh_height(&mesh, x, z).expect("punto sulla mesh");
+            let (dist, _) = collider
+                .cast_ray(
+                    Vec3::ZERO,
+                    Quat::IDENTITY,
+                    Vec3::new(x, 50.0, z),
+                    Vec3::NEG_Y,
+                    100.0,
+                    true,
+                )
+                .expect("il raggio tocca il terreno");
+            worst = worst.max((50.0 - dist - drawn).abs());
+        }
+        assert!(worst < 0.005, "mesh e collisione differiscono di {worst} m");
+    }
+
     #[test]
     fn compact_overlay_draws_the_same_triangles() {
         let n = 21usize;

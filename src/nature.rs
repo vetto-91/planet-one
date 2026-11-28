@@ -414,8 +414,13 @@ struct Chunk {
     rocks: [Vec<Place>; 3],
     grass: Vec<Place>,
     flowers: [Vec<Place>; 4],
-    colliders: Vec<(Vec3, f32, bool)>,
+    /// Tronchi: piede e raggio.
+    colliders: Vec<(Vec3, f32)>,
 }
+
+/// Altezza (m) della collisione dei tronchi: due volte e mezza il giocatore (1,7 m), così sopra non
+/// si passa fra i rami (segnalazione 2026-11-28_19-42-00). Prima era 2,6 m.
+pub const TREE_COLLIDER_H: f32 = 4.25;
 
 /// Decide cosa cresce dove.
 #[allow(clippy::too_many_lines)]
@@ -510,9 +515,7 @@ fn plant(
         } else {
             chunk.firs[v].push(place);
         }
-        chunk
-            .colliders
-            .push((at + Vec3::Y * 1.0, 0.32 * place.scale, false));
+        chunk.colliders.push((at, 0.32 * place.scale));
     }
     for c in grid(3.0) {
         let p = jitter(c, 3.0, 11.0);
@@ -539,14 +542,14 @@ fn plant(
             let scale = 0.35 + hash01(c, 23.0).powi(2) * 1.3;
             let v = (hash01(c, 24.0) * 3.0) as usize % 3;
             let chunk = chunks.entry(key(p)).or_default();
+            // Ogni sasso, anche il più piccolo, ha la collisione della sua forma (in
+            // `spawn_chunks`): prima solo quelli sopra 0,65 e come mezze sfere più larghe del
+            // sasso (segnalazioni 2026-11-28_20-42-06, 20-47-20).
             chunk.rocks[v].push(Place {
                 pos: at - Vec3::Y * 0.08 * scale,
                 yaw: hash01(c, 25.0) * std::f32::consts::TAU,
                 scale,
             });
-            if scale > 0.65 {
-                chunk.colliders.push((at, scale * 0.75, true));
-            }
         }
     }
     // Prati: erba alta e fiori a macchie, fuori dal fitto.
@@ -618,6 +621,8 @@ struct Kit {
     stone: Handle<StandardMaterial>,
     flowers: Handle<StandardMaterial>,
     grass: Handle<StandardMaterial>,
+    /// Collisione di ogni variante di sasso (guscio convesso a scala 1).
+    rock_hulls: [Collider; 3],
     protos: Protos,
 }
 
@@ -739,8 +744,21 @@ fn make_kit(
         stone: pbr.get(crate::pbr::Mat::Stone),
         flowers: vertex_colors(materials),
         grass: vertex_colors(materials),
+        // Una volta per variante: le copie la scalano e la ruotano col loro `Transform`.
+        rock_hulls: [0, 1, 2].map(|v| rock_hull(&protos.rock[v].pos)),
         protos,
     }
+}
+
+/// Vertici del sasso della variante `v` (a scala 1), per le prove.
+#[cfg(test)]
+pub(crate) fn rock_points(v: usize) -> Vec<Vec3> {
+    attr3(&rock([0.7, 2.9, 5.1][v]), Mesh::ATTRIBUTE_POSITION)
+}
+
+/// Collisione di un sasso: il guscio convesso dei vertici della sua mesh.
+fn rock_hull(points: &[Vec3]) -> Collider {
+    Collider::convex_hull(points).unwrap_or_else(|| Collider::sphere(0.6))
 }
 
 /// Costruisce i riquadri.
@@ -818,13 +836,20 @@ fn spawn_chunks(
                 Visibility::default(),
             ))
             .with_children(|root| {
-                for (at, radius, rock) in &c.colliders {
-                    if *rock {
-                        root.spawn((Collider::sphere(*radius), Transform::from_translation(*at)));
-                    } else {
+                for (at, radius) in &c.colliders {
+                    root.spawn((
+                        Collider::cylinder(*radius, TREE_COLLIDER_H),
+                        Transform::from_translation(*at + Vec3::Y * (TREE_COLLIDER_H / 2.0 - 0.4)),
+                    ));
+                }
+                // Sassi: il guscio convesso della loro mesh, scalato e ruotato come la copia.
+                for (v, places) in c.rocks.iter().enumerate() {
+                    for place in places {
                         root.spawn((
-                            Collider::cylinder(*radius, 2.6),
-                            Transform::from_translation(*at),
+                            kit.rock_hulls[v].clone(),
+                            Transform::from_translation(place.pos)
+                                .with_rotation(Quat::from_rotation_y(place.yaw))
+                                .with_scale(Vec3::splat(place.scale)),
                         ));
                     }
                 }

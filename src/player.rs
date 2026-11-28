@@ -72,6 +72,13 @@ pub struct GroundedState {
     pub swimming: bool,
     /// Verso orizzontale in cui un telo scivoloso ([`Slippery`]) spinge giù (zero se non lo si tocca).
     pub slide: Vec3,
+    /// Salto in corso, finché si sale: solo allora la velocità verso l'alto resta. Senza salto,
+    /// quella che viene dallo scivolare su un pendio, un sasso o un gradino si annulla.
+    pub jumping: bool,
+    /// Al passo prima il corpo era appoggiato (si segue un gradino in discesa).
+    pub snapped_last: bool,
+    /// Quanto può scendere il corpo prima di poggiare (forma intera, vedi [`support_drop`]).
+    pub support: Option<f32>,
 }
 
 impl Default for GroundedState {
@@ -83,9 +90,28 @@ impl Default for GroundedState {
             last_ground_hit: 0.0,
             swimming: false,
             slide: Vec3::ZERO,
+            jumping: false,
+            snapped_last: false,
+            support: None,
         }
     }
 }
+
+/// Spazio premuto e non ancora usato da un passo fisico. `just_pressed` vale un solo fotogramma:
+/// letto in `FixedUpdate`, che sopra i 64 FPS in molti fotogrammi non gira, la pressione andava
+/// persa e il salto «spesso non funzionava» (segnalazione 2026-11-28_19-31-48).
+#[derive(Resource, Default)]
+pub struct JumpRequest(pub bool);
+
+/// Sistema (PreUpdate, dopo l'input): prenota il salto per il prossimo passo fisico.
+pub fn record_jump(keys: Res<ButtonInput<KeyCode>>, mut request: ResMut<JumpRequest>) {
+    if keys.just_pressed(KeyCode::Space) {
+        request.0 = true;
+    }
+}
+
+/// Distanza (m) dei piedi dal suolo entro cui si salta sempre, anche mentre una salita spinge in su.
+const JUMP_GROUND_GAP: f32 = 0.25;
 
 /// Velocità di camminata (m/s).
 const WALK_SPEED: f32 = 5.0;
@@ -211,14 +237,22 @@ pub fn update_grounded(
     grounds: Query<Entity, With<Ground>>,
     bodies: Query<&RigidBody>,
     slippery: Query<(), With<Slippery>>,
-    mut players: Query<(Entity, &GlobalTransform, &mut GroundedState), With<Player>>,
+    mut players: Query<(Entity, &Transform, &Collider, &mut GroundedState), With<Player>>,
     time: Res<Time>,
     field: Option<Res<crate::terrain::TerrainField>>,
     terrains: Query<Entity, With<crate::terrain::TerrainMesh>>,
 ) {
-    for (entity, transform, mut state) in &mut players {
-        let center = transform.translation();
+    for (entity, transform, collider, mut state) in &mut players {
+        let center = transform.translation;
         let filter = solid_filter(entity, center, field.as_deref(), &terrains);
+        state.support = support_drop(
+            &spatial_query,
+            collider,
+            center,
+            &filter,
+            &|e| !slippery.contains(e) && is_footing(e, &grounds, &bodies),
+            STEP_DOWN_SNAP - FEET_BELOW_CENTER,
+        );
 
         // Raccoglie il hit più vicino tra centro e 4 offset laterali.
         let mut best: Option<RayHitData> = None;
@@ -265,7 +299,7 @@ pub fn update_grounded(
 ///   (così in caduta libera non si ferma a mezz'aria).
 /// - Salto: valido se grounded_now OPPURE coyote_left > 0 OPPURE un hit fisico
 ///   recente (last_ground_hit > 0), e non in forte ascesa (anti double-jump).
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn movement(
     keys: Res<ButtonInput<KeyCode>>,
     cameras: Query<&GlobalTransform, With<Camera3d>>,
@@ -282,7 +316,11 @@ pub fn movement(
     cheats: Res<crate::shell::Cheats>,
     load: Res<crate::character::Load>,
     field: Option<Res<crate::terrain::TerrainField>>,
-    (vitals, mut dash): (Option<Res<crate::vitals::Vitals>>, Option<ResMut<Dash>>),
+    (vitals, mut dash, mut request): (
+        Option<Res<crate::vitals::Vitals>>,
+        Option<ResMut<Dash>>,
+        Option<ResMut<JumpRequest>>,
+    ),
 ) {
     let Ok(camera) = cameras.single() else {
         return;
@@ -351,7 +389,11 @@ pub fn movement(
 
     // Buffer del salto: se Space viene premuto, resta "prenotato" per
     // JUMP_BUFFER_TIME secondi e viene consumato appena si puo' saltare.
-    let jump_pressed = keys.just_pressed(KeyCode::Space);
+    let jump_pressed = request
+        .as_mut()
+        .map_or(keys.just_pressed(KeyCode::Space), |r| {
+            std::mem::take(&mut r.0)
+        });
 
     for (mut velocity, mut state, mut buffer, transform) in &mut players {
         // In acqua si va più piano; dove è profonda si nuota (galleggia, Spazio per salire).
@@ -405,19 +447,44 @@ pub fn movement(
             let pull = if diving { 1.6 } else { 2.5 };
             velocity.y = ((target + stroke - transform.translation.y) * 4.0).clamp(-pull, 2.5);
             state.coyote_left = 0.0;
+            state.jumping = false;
+            state.snapped_last = false;
             continue;
         }
 
-        // Snap al terreno solo se molto vicino (non in caduta libera).
-        let snapped = state.grounded_now && state.ground_dist <= GROUND_SNAP_DISTANCE;
+        // Il salto finisce quando si smette di salire.
+        if state.jumping && velocity.y <= 0.0 {
+            state.jumping = false;
+        }
+        // Snap al terreno solo se molto vicino (non in caduta libera). Chi era appoggiato al passo
+        // prima segue anche un gradino in discesa: prima, scendendo le scale di corsa, a ogni
+        // gradino si cadeva e si «volava» per mezzo secondo.
+        let reach = if state.snapped_last && !state.jumping {
+            STEP_DOWN_SNAP
+        } else {
+            GROUND_SNAP_DISTANCE
+        };
+        let snapped = state.grounded_now && state.ground_dist <= reach;
+        state.snapped_last = snapped;
+        // Senza salto la spinta verso l'alto di un pendio, un sasso o un gradino non si conserva
+        // da un passo all'altro: prima, in cima a un sasso o a una rampa, il corpo continuava a
+        // salire e saltellava anche camminando (segnalazioni 2026-11-28_19-50-24, 20-41-51).
+        if snapped && !state.jumping && velocity.y > 0.0 {
+            velocity.y = 0.0;
+        }
         if snapped && velocity.y <= 0.0 {
             // Appoggiato: si scende fino al suolo in questo stesso passo (lo sweep di
             // MoveAndSlide si ferma al contatto). Prima la velocità verticale era solo azzerata:
             // in discesa il corpo restava sospeso finché lo spazio superava lo snap, poi cadeva
             // e si riappoggiava, a gradini (il «saltellare» della camminata).
-            let gap = state.ground_dist - FEET_BELOW_CENTER;
+            // Il corpo scende quanto la sua forma permette: appoggiato sullo spigolo di un
+            // gradino resta lì anche se sotto il centro il suolo è più basso.
+            let gap = state
+                .support
+                .unwrap_or(state.ground_dist - FEET_BELOW_CENTER)
+                .min(state.ground_dist - FEET_BELOW_CENTER);
             velocity.y = if gap > SNAP_SLACK {
-                -(gap / time.delta_secs()).min(MAX_SNAP_SPEED)
+                -(gap / time.delta_secs()).min(step_down_speed(gap))
             } else {
                 0.0
             };
@@ -434,10 +501,18 @@ pub fn movement(
 
         // Salto: buffer attivo + (coyote OR hit recente OR grounded) +
         // non in forte ascesa (anti double-jump).
+        // A un palmo da terra si salta sempre, anche se una salita spinge in su; altrimenti
+        // valgono coyote e contatto recente, se non si sta già salendo.
+        let close = state.grounded_now && state.ground_dist - FEET_BELOW_CENTER <= JUMP_GROUND_GAP;
         let can_jump = buffer.time_left > 0.0
-            && (state.grounded_now || state.coyote_left > 0.0 || state.last_ground_hit > 0.0)
-            && velocity.y <= MAX_RISE_FOR_JUMP;
+            && !state.jumping
+            && (close
+                || ((state.grounded_now
+                    || state.coyote_left > 0.0
+                    || state.last_ground_hit > 0.0)
+                    && velocity.y <= MAX_RISE_FOR_JUMP));
         if can_jump {
+            state.jumping = true;
             velocity.y = JUMP_SPEED * (1.0 + 0.04 * skills::rank(Skill::Acrobatics));
             skills::train(Skill::Acrobatics, 1.0);
             crate::vitals::spend(crate::vitals::JUMP_COST);
@@ -482,13 +557,16 @@ fn solid_filter(
 /// Se durante lo sweep c'è un contatto con normale verso l'alto (>= 0.5),
 /// `last_ground_hit` viene ricaricato a GROUND_HIT_RECENT: questo rende il
 /// salto affidabile anche quando i raycast non vedono il terreno (pendenze).
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn run_move_and_slide(
     move_and_slide: MoveAndSlide,
+    spatial: SpatialQuery,
     time: Res<Time>,
     cheats: Res<crate::shell::Cheats>,
     field: Option<Res<crate::terrain::TerrainField>>,
     terrains: Query<Entity, With<crate::terrain::TerrainMesh>>,
     slippery: Query<(), With<Slippery>>,
+    (grounds, bodies): (Query<Entity, With<Ground>>, Query<&RigidBody>),
     mut players: Query<
         (
             Entity,
@@ -497,8 +575,9 @@ pub fn run_move_and_slide(
             &Collider,
             &mut GroundedState,
         ),
-        With<Player>,
+        (With<Player>, Without<PlayerVisual>),
     >,
+    mut visuals: Query<&mut Transform, (With<PlayerVisual>, Without<Player>)>,
 ) {
     let dt = time.delta_secs();
     for (entity, mut transform, mut velocity, collider, mut state) in &mut players {
@@ -510,14 +589,16 @@ pub fn run_move_and_slide(
         let mut slide = Vec3::ZERO;
         // Sul telo scivoloso si viene spinti verso il bordo in discesa, fino a cadere giù.
         let push = state.slide * SLIDE_SPEED;
-        let output = move_and_slide.move_and_slide(
+        let filter = solid_filter(entity, transform.translation, field.as_deref(), &terrains);
+        let start = transform.translation;
+        let mut output = move_and_slide.move_and_slide(
             collider,
             transform.translation,
             transform.rotation,
             velocity.0 + push,
             time.delta(),
             &MoveAndSlideConfig::default(),
-            &solid_filter(entity, transform.translation, field.as_deref(), &terrains),
+            &filter,
             |hit| {
                 // Sui teli scivolosi non ci si appoggia: niente salto, si scivola giù.
                 if hit.intersects()
@@ -534,6 +615,41 @@ pub fn run_move_and_slide(
             },
         );
 
+        // Gradino: un ostacolo basso ferma il corpo appoggiato a terra. Si riprova sollevati di
+        // `PLAYER_STEP`, si avanza e ci si riappoggia sopra. Prima le scale erano rampe (e si
+        // saltellava salendo), i sassi spingevano su il corpo come trampolini.
+        let footing = |e: Entity| !slippery.contains(e) && is_footing(e, &grounds, &bodies);
+        let on_ground = state.grounded_now && !state.jumping && !state.swimming;
+        if on_ground
+            && let Some((p, v)) = step_up(
+                &move_and_slide,
+                &spatial,
+                &filter,
+                &footing,
+                collider,
+                start,
+                transform.rotation,
+                velocity.0,
+                output.position,
+                time.delta(),
+            )
+        {
+            output.position = p;
+            output.projected_velocity = v;
+            hit_ground = true;
+            // Il corpo sale subito, la figura lo raggiunge piano: niente scatti a ogni gradino.
+            for mut visual in &mut visuals {
+                visual.translation.y -= p.y - start.y;
+            }
+        }
+
+        // Anche giù per un gradino il corpo scende in un passo e la figura lo segue piano.
+        let drop = start.y - output.position.y;
+        if state.snapped_last && !state.jumping && drop > 0.08 {
+            for mut visual in &mut visuals {
+                visual.translation.y += drop;
+            }
+        }
         transform.translation = output.position;
         velocity.0 = output.projected_velocity - push;
         state.slide = slide;
@@ -544,6 +660,131 @@ pub fn run_move_and_slide(
             state.last_ground_hit = (state.last_ground_hit - dt).max(0.0);
         }
     }
+}
+
+/// Gradino più alto che il giocatore sale camminando (m): scale, sassi, soglie.
+pub(crate) const PLAYER_STEP: f32 = 0.36;
+/// Fin dove (dal centro) il suolo si segue in discesa, se al passo prima si era appoggiati: un
+/// gradino in giù.
+pub(crate) const STEP_DOWN_SNAP: f32 = FEET_BELOW_CENTER + PLAYER_STEP + 0.05;
+
+/// Quanto può scendere il corpo (m) prima di poggiare su qualcosa, entro `max`: la forma intera del
+/// corpo, così conta anche lo spigolo di un gradino che i raggi sotto il centro non vedono (dopo la
+/// salita di un gradino il corpo sta sullo spigolo, con il centro ancora sopra quello di sotto).
+/// Le pareti toccate di fianco non reggono: serve un contatto che spinga almeno un po' in su.
+pub(crate) fn support_drop(
+    spatial: &SpatialQuery,
+    collider: &Collider,
+    pos: Vec3,
+    filter: &SpatialQueryFilter,
+    footing: &dyn Fn(Entity) -> bool,
+    max: f32,
+) -> Option<f32> {
+    const LIFT: f32 = 0.02;
+    let config = ShapeCastConfig {
+        max_distance: max + LIFT,
+        ..ShapeCastConfig::DEFAULT
+    };
+    spatial
+        .cast_shape_predicate(
+            collider,
+            pos + Vec3::Y * LIFT,
+            Quat::IDENTITY,
+            Dir3::NEG_Y,
+            &config,
+            filter,
+            &|e| footing(e),
+        )
+        .filter(|h| h.normal1.y.abs().max(h.normal2.y.abs()) > 0.2)
+        .map(|h| (h.distance - LIFT).max(0.0))
+}
+
+/// Velocità massima con cui l'appoggio porta giù il corpo: oltre `GROUND_SNAP_DISTANCE` dal centro
+/// è un gradino in discesa e si scende subito, anche di corsa.
+pub(crate) fn step_down_speed(gap: f32) -> f32 {
+    if gap + FEET_BELOW_CENTER > GROUND_SNAP_DISTANCE {
+        16.0
+    } else {
+        MAX_SNAP_SPEED
+    }
+}
+
+/// Prova a salire un gradino: se lo scorrimento normale ha fatto meno di metà della strada voluta,
+/// riprova da `PLAYER_STEP` più in alto e, se così si va avanti e sotto c'è un appoggio, restituisce
+/// la posizione riappoggiata sul gradino e la velocità senza componente verticale.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn step_up(
+    ms: &MoveAndSlide,
+    spatial: &SpatialQuery,
+    filter: &SpatialQueryFilter,
+    footing: &dyn Fn(Entity) -> bool,
+    collider: &Collider,
+    start: Vec3,
+    rot: Quat,
+    velocity: Vec3,
+    reached: Vec3,
+    dt: std::time::Duration,
+) -> Option<(Vec3, Vec3)> {
+    let secs = dt.as_secs_f32().max(1e-4);
+    let flat = Vec3::new(velocity.x, 0.0, velocity.z);
+    let want = flat.length() * secs;
+    let got = (reached - start).xz().length();
+    if want < 1e-4 || got >= want * 0.5 {
+        return None;
+    }
+    // Quanto è alto il gradino: un raggio verso il basso appena oltre il bordo della capsula. Ci si
+    // alza solo di tanto (più un filo): alzandosi sempre del massimo, all'inizio di una scala sotto
+    // il solaio la testa lo toccava e non si saliva.
+    let dir = flat.normalize_or_zero();
+    let feet = start.y - FEET_BELOW_CENTER;
+    let probe = Vec3::new(start.x, feet + PLAYER_STEP + 0.05, start.z) + dir * 0.43;
+    let rise = spatial
+        .cast_ray_predicate(probe, Dir3::NEG_Y, PLAYER_STEP + 0.1, true, filter, &|e| {
+            footing(e)
+        })
+        .filter(|h| h.normal.y >= MIN_GROUND_NORMAL_Y)
+        .map(|h| probe.y - h.distance - feet)?;
+    if !(0.02..=PLAYER_STEP).contains(&rise) {
+        return None;
+    }
+    let lifted = start + Vec3::Y * (rise + 0.03);
+    if !spatial
+        .shape_intersections(collider, lifted, rot, filter)
+        .is_empty()
+    {
+        return None; // Soffitto o trave: non c'è posto per salire.
+    }
+    let high = ms.move_and_slide(
+        collider,
+        lifted,
+        rot,
+        flat,
+        dt,
+        &MoveAndSlideConfig::default(),
+        filter,
+        |_| MoveAndSlideHitResponse::Accept,
+    );
+    let ahead = (high.position - start).xz().length();
+    if ahead <= got + want * 0.3 {
+        return None;
+    }
+    let d = crate::entities::ground_distance(
+        spatial,
+        filter,
+        footing,
+        high.position,
+        PLAYER_STEP + FEET_BELOW_CENTER + 0.05,
+        flat.normalize_or_zero().xz() * 0.43,
+    )?;
+    let mut p = high.position;
+    p.y -= d - FEET_BELOW_CENTER;
+    // Solo gradini veri: non si «sale» su qualcosa più basso di dove si era.
+    if p.y < start.y + 0.02 {
+        return None;
+    }
+    let mut v = high.projected_velocity;
+    v.y = 0.0;
+    Some((p, v))
 }
 
 /// Inclinazione del corpo che nuota in avanti (rad) e quanto si alza (m): a galla, testa e schiena

@@ -1300,6 +1300,9 @@ pub fn snapshot(world: &mut World) -> Value {
             "pitch": (world.resource::<OrbitCamera>().pitch.to_degrees() * 10.0).round() / 10.0,
             "prima_persona": world.resource::<OrbitCamera>().mode
                 == crate::camera::CameraMode::FirstPerson,
+            // Tremolio della camera rispetto al corpo (cm, ultimi 120 fotogrammi).
+            "scossa": (world.resource::<crate::camera::CameraShake>().rms_cm() * 100.0).round()
+                / 100.0,
         },
         "anelli": world.resource::<crate::archery::Trial>().hits,
         "prova_arco": world.resource::<crate::archery::Trial>().passed,

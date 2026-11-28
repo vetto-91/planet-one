@@ -153,6 +153,69 @@ const PITCH_MAX: f32 = 1.35;
 const FOLLOW_SMOOTHNESS: f32 = 8.0;
 /// Offset verticale del punto osservato in terza persona (petto del pg).
 const LOOK_AT_HEIGHT: f32 = 1.0;
+/// Smorzamento verticale del punto osservato (1/s): segue i gradini senza scatti.
+const FOCUS_Y_SMOOTHNESS: f32 = 14.0;
+
+/// Frazione di strada da fare in `dt` per uno smorzamento `rate` (1/s), uguale a ogni frequenza
+/// di fotogrammi: con `rate·dt` la camera era più rigida a 30 FPS che a 160.
+pub fn smoothing(rate: f32, dt: f32) -> f32 {
+    1.0 - (-rate * dt).exp()
+}
+
+/// Quanto la camera trema rispetto al corpo disegnato (pilota automatico, `/camera/scossa`).
+#[derive(Resource, Default)]
+pub struct CameraShake {
+    offsets: std::collections::VecDeque<Vec3>,
+    /// Scarti al quadrato dell'ultimo secondo circa (m²), per la media.
+    samples: std::collections::VecDeque<f32>,
+}
+
+impl CameraShake {
+    /// Scarto quadratico medio (cm) della variazione seconda della distanza camera-corpo: zero se
+    /// la camera segue il corpo in modo liscio, alto se a ogni fotogramma va avanti e indietro.
+    pub fn rms_cm(&self) -> f32 {
+        if self.samples.is_empty() {
+            return 0.0;
+        }
+        (self.samples.iter().sum::<f32>() / self.samples.len() as f32).sqrt() * 100.0
+    }
+
+    fn push(&mut self, offset: Vec3) {
+        self.offsets.push_back(offset);
+        if self.offsets.len() > 3 {
+            self.offsets.pop_front();
+        }
+        if let [a, b, c] = [0, 1, 2].map(|i| self.offsets.get(i).copied())
+            && let (Some(a), Some(b), Some(c)) = (a, b, c)
+        {
+            let jerk = (c - 2.0 * b + a).length_squared();
+            // Un salto lungo (viaggio, riposizionamento) non è tremolio.
+            if jerk < 1.0 {
+                self.samples.push_back(jerk);
+                if self.samples.len() > 120 {
+                    self.samples.pop_front();
+                }
+            }
+        }
+    }
+}
+
+/// Sistema (PostUpdate, dopo la propagazione): misura come si muove la camera rispetto al corpo
+/// davvero disegnato in questo fotogramma.
+pub fn measure_shake(
+    mut shake: ResMut<CameraShake>,
+    players: Query<&GlobalTransform, With<Player>>,
+    cameras: Query<&GlobalTransform, With<Camera3d>>,
+) {
+    if let (Ok(p), Ok(c)) = (players.single(), cameras.single()) {
+        shake.push(c.translation() - p.translation());
+    }
+}
+
+/// Altezza degli occhi sopra il centro del corpo in prima persona.
+fn eye_height() -> f32 {
+    FIRST_PERSON_EYE
+}
 /// Offset degli occhi rispetto al centro della capsula del player (prima persona): gli occhi del
 /// modello stanno a 1,70 m da terra, il centro della capsula a 0,85 m.
 const FIRST_PERSON_EYE: f32 = 0.85;
@@ -361,22 +424,40 @@ pub fn mode_input(keys: Res<ButtonInput<KeyCode>>, mut state: ResMut<OrbitCamera
 /// Posiziona la camera: in terza persona orbita attorno al player con
 /// smoothing; in prima persona va agli occhi del player e guarda nella
 /// sua stessa direzione (crosshair sincronizzata).
+#[allow(clippy::type_complexity)]
 pub fn follow(
     state: Res<OrbitCamera>,
     spatial: avian3d::prelude::SpatialQuery,
     blockers: Query<(), With<BlocksCamera>>,
-    players: Query<&GlobalTransform, With<Player>>,
+    // Il `Transform` del corpo, non il `GlobalTransform`: l'interpolazione fra i passi fissi lo
+    // aggiorna prima di `Update` (`RunFixedMainLoopSystems::AfterFixedMainLoop`), mentre il
+    // `GlobalTransform` si ricalcola solo in `PostUpdate` ed era quello del fotogramma prima. La
+    // camera restava indietro di un fotogramma rispetto al corpo disegnato, di uno spazio che
+    // cambiava con la durata del fotogramma: in corsa e nuotando di lato tutto vibrava
+    // (segnalazioni 2026-11-28_19-29-24, 19-38-14). Il corpo non ha genitore.
+    players: Query<&Transform, (With<Player>, Without<Camera3d>)>,
     mut cameras: Query<&mut Transform, (With<Camera3d>, Without<Player>)>,
     time: Res<Time>,
-    (mut fly, mut debug, field): (
+    (mut fly, mut debug, field, mut focus_y): (
         ResMut<FlyCamera>,
         ResMut<crate::debug_place::DebugPlace>,
         Option<Res<crate::terrain::TerrainField>>,
+        Local<Option<f32>>,
     ),
 ) {
     let (Ok(player), Ok(mut camera)) = (players.single(), cameras.single_mut()) else {
         return;
     };
+    let dt = time.delta_secs();
+    // In verticale il punto osservato segue con uno smorzamento suo: un gradino o un sasso non
+    // scuotono la vista. Dopo un salto lungo (viaggio, caduta) si riparte da dov'è il corpo.
+    let body_y = player.translation.y;
+    let fy = match *focus_y {
+        Some(y) if (y - body_y).abs() < 2.0 => y + (body_y - y) * smoothing(FOCUS_Y_SMOOTHNESS, dt),
+        _ => body_y,
+    };
+    *focus_y = Some(fy);
+    let body = Vec3::new(player.translation.x, fy, player.translation.z);
     let flying = debug.on && debug.fly;
     if flying && !fly.active {
         // Si parte da dove si trova la camera, guardando dove guardava.
@@ -422,7 +503,7 @@ pub fn follow(
     match state.mode {
         CameraMode::ThirdPerson => {
             // Offset orbitale attorno al punto osservato (come prima).
-            let focus = player.translation() + Vec3::Y * LOOK_AT_HEIGHT;
+            let focus = body + Vec3::Y * LOOK_AT_HEIGHT;
             let offset = Vec3::new(
                 state.pitch.cos() * state.yaw.sin(),
                 state.pitch.sin(),
@@ -445,7 +526,7 @@ pub fn follow(
                 target = focus + *dir * (hit.distance - 0.25).max(0.4);
                 clipped = true;
             }
-            let alpha = (FOLLOW_SMOOTHNESS * time.delta_secs()).clamp(0.0, 1.0);
+            let alpha = smoothing(FOLLOW_SMOOTHNESS, dt);
             camera.translation = if clipped {
                 target // contro un muro: subito vicino, senza passare attraverso
             } else {
@@ -468,7 +549,7 @@ pub fn follow(
             // nascosta si vedeva dentro il colletto (segnalazione 2026-11-18_22-41-55).
             let lean = (state.pitch / 1.54).clamp(0.0, 1.0);
             let ahead = Quat::from_rotation_y(state.yaw) * Vec3::NEG_Z * (0.12 + 0.24 * lean);
-            camera.translation = player.translation() + Vec3::Y * FIRST_PERSON_EYE + ahead;
+            camera.translation = body + Vec3::Y * eye_height() + ahead;
             camera.rotation = rot;
         }
     }

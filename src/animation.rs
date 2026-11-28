@@ -87,16 +87,24 @@ impl Anim {
     }
 }
 
-/// Locomozione alla velocità `speed` (m/s): stato e velocità della clip.
+/// Velocità a terra (m/s) delle clip di camminata, corsa e scatto a velocità 1: quella a cui il piede
+/// d'appoggio non scivola, misurata dal file delle animazioni (`clip_ground_speeds`). Prima si
+/// usavano 1,35, 4,8 e 8: di corsa le gambe facevano passi troppo lunghi e lenti per quanto il
+/// corpo avanzava, i piedi scivolavano (segnalazione 2026-11-28_20-15-22).
+pub const WALK_CLIP_SPEED: f32 = 0.95;
+pub const JOG_CLIP_SPEED: f32 = 3.2;
+pub const SPRINT_CLIP_SPEED: f32 = 5.0;
+
+/// Locomozione alla velocità `speed` (m/s): stato e velocità della clip, che segue quella del corpo.
 pub fn locomotion(speed: f32, armed: bool) -> (Anim, f32) {
     if speed < 0.25 {
         (if armed { Anim::SwordIdle } else { Anim::Idle }, 1.0)
-    } else if speed < 2.6 {
-        (Anim::Walk, (speed / 1.35).clamp(0.6, 1.3))
-    } else if speed < 6.5 {
-        (Anim::Jog, (speed / 4.8).clamp(0.7, 1.3))
+    } else if speed < 2.0 {
+        (Anim::Walk, (speed / WALK_CLIP_SPEED).clamp(0.5, 1.9))
+    } else if speed < 6.2 {
+        (Anim::Jog, (speed / JOG_CLIP_SPEED).clamp(0.6, 1.9))
     } else {
-        (Anim::Sprint, (speed / 8.0).clamp(0.8, 1.3))
+        (Anim::Sprint, (speed / SPRINT_CLIP_SPEED).clamp(0.8, 1.9))
     }
 }
 
@@ -376,10 +384,165 @@ mod tests {
         assert_eq!(locomotion(1.3, false).0, Anim::Walk);
         assert_eq!(locomotion(6.0, false).0, Anim::Jog);
         assert_eq!(locomotion(10.0, false).0, Anim::Sprint);
-        // La clip della camminata degli NPC va quasi a velocità naturale.
-        assert!((locomotion(1.3, false).1 - 0.96).abs() < 0.05);
+        // La clip va alla velocità del corpo: i piedi non scivolano.
+        assert!((locomotion(1.3, false).1 * WALK_CLIP_SPEED - 1.3).abs() < 0.01);
+        assert!((locomotion(5.0, false).1 * JOG_CLIP_SPEED - 5.0).abs() < 0.01);
+        assert!((locomotion(7.75, false).1 * SPRINT_CLIP_SPEED - 7.75).abs() < 0.01);
         // Più si va veloci, più la clip accelera.
         assert!(locomotion(6.0, false).1 > locomotion(3.0, false).1);
+    }
+
+    /// Velocità a terra (m/s) che ogni clip di locomozione richiede perché il piede d'appoggio non
+    /// scivoli: dal file delle animazioni, con la cinematica delle ossa fino ai piedi. Si lancia a
+    /// mano (`cargo test clip_ground_speeds -- --ignored --nocapture`) quando cambiano le clip.
+    #[test]
+    #[ignore]
+    fn clip_ground_speeds() {
+        for (name, speed) in measure_clip_speeds() {
+            println!("{name}: {speed:.2} m/s");
+        }
+    }
+
+    /// Misura le velocità a terra delle clip di locomozione.
+    fn measure_clip_speeds() -> Vec<(String, f32)> {
+        use serde_json::Value;
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/models/characters");
+        let j: Value =
+            serde_json::from_str(&std::fs::read_to_string(dir.join("animations.gltf")).unwrap())
+                .unwrap();
+        let bin = std::fs::read(dir.join("animations.bin")).unwrap();
+        let floats = |acc: usize| -> Vec<f32> {
+            let a = &j["accessors"][acc];
+            let view = &j["bufferViews"][a["bufferView"].as_u64().unwrap() as usize];
+            let off = view["byteOffset"].as_u64().unwrap_or(0) as usize
+                + a["byteOffset"].as_u64().unwrap_or(0) as usize;
+            let comps = match a["type"].as_str().unwrap() {
+                "SCALAR" => 1,
+                "VEC3" => 3,
+                "VEC4" => 4,
+                t => panic!("{t}"),
+            };
+            let n = a["count"].as_u64().unwrap() as usize * comps;
+            (0..n)
+                .map(|i| f32::from_le_bytes(bin[off + i * 4..off + i * 4 + 4].try_into().unwrap()))
+                .collect()
+        };
+        let nodes = j["nodes"].as_array().unwrap();
+        let mut parent = vec![None; nodes.len()];
+        for (i, n) in nodes.iter().enumerate() {
+            for c in n["children"].as_array().into_iter().flatten() {
+                parent[c.as_u64().unwrap() as usize] = Some(i);
+            }
+        }
+        let rest: Vec<Transform> = nodes
+            .iter()
+            .map(|n| {
+                let v = |k: &str, d: &[f32]| -> Vec<f32> {
+                    n[k].as_array()
+                        .map(|a| a.iter().map(|x| x.as_f64().unwrap() as f32).collect())
+                        .unwrap_or(d.to_vec())
+                };
+                let t = v("translation", &[0.0; 3]);
+                let r = v("rotation", &[0.0, 0.0, 0.0, 1.0]);
+                let s = v("scale", &[1.0; 3]);
+                Transform {
+                    translation: Vec3::new(t[0], t[1], t[2]),
+                    rotation: Quat::from_xyzw(r[0], r[1], r[2], r[3]),
+                    scale: Vec3::new(s[0], s[1], s[2]),
+                }
+            })
+            .collect();
+        let find = |name: &str| {
+            nodes
+                .iter()
+                .position(|n| n["name"].as_str() == Some(name))
+                .unwrap()
+        };
+        let (foot_l, foot_r, root) = (find("ball_l"), find("ball_r"), find("root"));
+        let mut out = Vec::new();
+        for anim in j["animations"].as_array().unwrap() {
+            let name = anim["name"].as_str().unwrap().to_string();
+            if !["Walk_Loop", "Jog_Fwd_Loop", "Sprint_Loop"].contains(&name.as_str()) {
+                continue;
+            }
+            let samplers = anim["samplers"].as_array().unwrap();
+            let mut channels = Vec::new();
+            let mut times = Vec::new();
+            for ch in anim["channels"].as_array().unwrap() {
+                let node = ch["target"]["node"].as_u64().unwrap() as usize;
+                let path = ch["target"]["path"].as_str().unwrap().to_string();
+                let s = &samplers[ch["sampler"].as_u64().unwrap() as usize];
+                let input = floats(s["input"].as_u64().unwrap() as usize);
+                let output = floats(s["output"].as_u64().unwrap() as usize);
+                if input.len() > times.len() {
+                    times = input.clone();
+                }
+                channels.push((node, path, input, output));
+            }
+            // Posizione dei due piedi nello spazio del modello (root escluso: la clip è sul posto).
+            let pose_at = |k: usize| -> (Vec3, Vec3) {
+                let mut local = rest.clone();
+                for (node, path, input, output) in &channels {
+                    let i = k.min(input.len() - 1);
+                    match path.as_str() {
+                        "translation" => {
+                            local[*node].translation = Vec3::from_slice(&output[i * 3..i * 3 + 3])
+                        }
+                        "rotation" => {
+                            local[*node].rotation = Quat::from_slice(&output[i * 4..i * 4 + 4])
+                        }
+                        "scale" => local[*node].scale = Vec3::from_slice(&output[i * 3..i * 3 + 3]),
+                        _ => {}
+                    }
+                }
+                let world = |mut n: usize| {
+                    let mut m = Mat4::IDENTITY;
+                    loop {
+                        m = local[n].to_matrix() * m;
+                        match parent[n] {
+                            Some(p) if n != root => n = p,
+                            _ => break,
+                        }
+                    }
+                    m.transform_point3(Vec3::ZERO)
+                };
+                (world(foot_l), world(foot_r))
+            };
+            let poses: Vec<(Vec3, Vec3)> = (0..times.len()).map(pose_at).collect();
+            // Il piede più basso è quello d'appoggio: la sua velocità all'indietro è quella del corpo.
+            let (mut dist, mut secs) = (0.0, 0.0);
+            for k in 1..poses.len() {
+                let dt = times[k] - times[k - 1];
+                let (a, b) = (poses[k - 1], poses[k]);
+                let (p0, p1) = if a.0.y < a.1.y {
+                    (a.0, b.0)
+                } else {
+                    (a.1, b.1)
+                };
+                let d = p1 - p0;
+                dist += Vec2::new(d.x, d.z).length();
+                secs += dt;
+            }
+            // Controllo: escursione avanti-indietro di un piede e durata del ciclo.
+            let (lo, hi) = poses.iter().fold((f32::MAX, f32::MIN), |(lo, hi), p| {
+                let along = Vec2::new(p.0.x, p.0.z);
+                // L'asse del passo è quello con l'escursione maggiore.
+                let v = if (along.x).abs() > (along.y).abs() {
+                    along.x
+                } else {
+                    along.y
+                };
+                (lo.min(v), hi.max(v))
+            });
+            println!(
+                "{name}: escursione {:.2} m, ciclo {:.2} s, durata campioni {}",
+                hi - lo,
+                times.last().unwrap() - times[0],
+                times.len()
+            );
+            out.push((name, dist / secs));
+        }
+        out
     }
 
     #[test]
