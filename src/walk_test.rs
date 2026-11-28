@@ -7,12 +7,17 @@ use avian3d::prelude::*;
 use bevy::prelude::*;
 use std::time::Duration;
 
+/// Velocità del passo d'abitante (m/s); le prove di corsa usano quella del giocatore in scatto.
 const SPEED: f32 = 2.4;
+const RUN_SPEED: f32 = 7.75;
 const GRAVITY: f32 = 20.0;
 const STEP: f32 = 1.0 / 60.0;
 
 #[derive(Component)]
 struct Walker {
+    speed: f32,
+    air: u32,
+    max_air: u32,
     path: Vec<Vec3>,
     next: usize,
     vy: f32,
@@ -20,17 +25,21 @@ struct Walker {
     done: bool,
 }
 
+/// Un passo del giocatore di prova: stesso appoggio a terra e stessa salita dei gradini del
+/// giocatore vero (`player::movement`, `player::step_up`).
 fn walk(
     ms: MoveAndSlide,
+    spatial: SpatialQuery,
     time: Res<Time>,
     mut q: Query<(Entity, &mut Transform, &Collider, &mut Walker)>,
 ) {
+    use crate::player::{FEET_BELOW_CENTER, GROUND_SNAP_DISTANCE, SNAP_SLACK};
     for (e, mut t, c, mut w) in &mut q {
         if w.done {
             continue;
         }
         w.ticks += 1;
-        let target = w.path[w.next] + Vec3::Y * 0.9;
+        let target = w.path[w.next] + Vec3::Y * FEET_BELOW_CENTER;
         let to = target - t.translation;
         let flat = Vec3::new(to.x, 0.0, to.z);
         if flat.length() < 0.22 && to.y.abs() < 0.7 {
@@ -41,29 +50,87 @@ fn walk(
             continue;
         }
         let dir = flat.normalize_or_zero();
-        w.vy -= GRAVITY * STEP;
-        let vel = Vec3::new(dir.x * SPEED, w.vy, dir.z * SPEED);
-        let out = ms.move_and_slide(
+        let filter = SpatialQueryFilter::from_excluded_entities([e]);
+        let footing = |_: Entity| true;
+        let reach = if w.air == 0 && w.ticks > 1 {
+            crate::player::STEP_DOWN_SNAP
+        } else {
+            GROUND_SNAP_DISTANCE
+        };
+        let gap = crate::entities::ground_distance(
+            &spatial,
+            &filter,
+            &footing,
+            t.translation,
+            1.5,
+            Vec2::ZERO,
+        )
+        .filter(|d| *d <= reach);
+        let support = crate::player::support_drop(
+            &spatial,
             c,
             t.translation,
+            &filter,
+            &footing,
+            crate::player::STEP_DOWN_SNAP - FEET_BELOW_CENTER,
+        );
+        match gap {
+            Some(d) => {
+                let below = support
+                    .unwrap_or(d - FEET_BELOW_CENTER)
+                    .min(d - FEET_BELOW_CENTER);
+                w.vy = if below > SNAP_SLACK {
+                    -(below / STEP).min(crate::player::step_down_speed(below))
+                } else {
+                    0.0
+                };
+            }
+            None => w.vy -= GRAVITY * STEP,
+        }
+        let vel = Vec3::new(dir.x * w.speed, w.vy, dir.z * w.speed);
+        let start = t.translation;
+        let out = ms.move_and_slide(
+            c,
+            start,
             t.rotation,
             vel,
             time.delta(),
             &MoveAndSlideConfig::default(),
-            &SpatialQueryFilter::from_excluded_entities([e]),
+            &filter,
             |_| MoveAndSlideHitResponse::Accept,
         );
-        t.translation = out.position;
-        w.vy = if out.projected_velocity.y.abs() < 0.01 {
-            -1.0
-        } else {
-            out.projected_velocity.y.min(0.0)
-        };
+        let (p, v) = gap
+            .and_then(|_| {
+                crate::player::step_up(
+                    &ms,
+                    &spatial,
+                    &filter,
+                    &footing,
+                    c,
+                    start,
+                    t.rotation,
+                    vel,
+                    out.position,
+                    time.delta(),
+                )
+            })
+            .unwrap_or((out.position, out.projected_velocity));
+        // Passi di fila senza appoggio: sulle scale non si deve mai «volare».
+        w.air = if gap.is_none() { w.air + 1 } else { 0 };
+        w.max_air = w.max_air.max(w.air);
+        t.translation = p;
+        w.vy = v.y.min(0.0);
     }
 }
 
 /// Percorre `path` dentro `int`; restituisce `Err(posizione)` se non arriva in tempo.
 pub fn can_walk(int: &Interior, path: &[Vec3]) -> Result<(), String> {
+    can_walk_at(int, path, SPEED).map(|_| ())
+}
+
+/// Come [`can_walk`], a velocità `speed` (m/s); se arriva, restituisce il numero più lungo di passi
+/// fisici di fila fatti senza appoggio.
+pub fn can_walk_at(int: &Interior, path: &[Vec3], speed: f32) -> Result<u32, String> {
     let mut app = App::new();
     app.add_plugins((
         MinimalPlugins,
@@ -84,14 +151,26 @@ pub fn can_walk(int: &Interior, path: &[Vec3]) -> Result<(), String> {
             Transform::from_translation(*c).with_rotation(*rot),
         ));
     }
-    for (c, s) in int.ground.iter().chain(&int.walls).chain(&int.furniture) {
+    for (c, s) in int
+        .ground
+        .iter()
+        .chain(&int.steps)
+        .chain(&int.walls)
+        .chain(&int.furniture)
+    {
         app.world_mut().spawn((
             RigidBody::Static,
             Collider::cuboid(s.x, s.y, s.z),
             Transform::from_translation(*c),
         ));
     }
-    let start = path[0] + Vec3::Y * 0.95;
+    for points in &int.hulls {
+        if let Some(hull) = Collider::convex_hull(points) {
+            app.world_mut()
+                .spawn((RigidBody::Static, hull, Transform::default()));
+        }
+    }
+    let start = path[0] + Vec3::Y * (crate::player::FEET_BELOW_CENTER + 0.1);
     let id = app
         .world_mut()
         .spawn((
@@ -99,6 +178,9 @@ pub fn can_walk(int: &Interior, path: &[Vec3]) -> Result<(), String> {
             Collider::capsule(0.35, 1.0),
             Transform::from_translation(start),
             Walker {
+                speed,
+                air: 0,
+                max_air: 0,
                 path: path.to_vec(),
                 next: 1,
                 vy: 0.0,
@@ -111,8 +193,10 @@ pub fn can_walk(int: &Interior, path: &[Vec3]) -> Result<(), String> {
     app.cleanup();
     for _ in 0..(60 * 60) {
         app.update();
-        if app.world().get::<Walker>(id).is_some_and(|w| w.done) {
-            return Ok(());
+        if let Some(w) = app.world().get::<Walker>(id)
+            && w.done
+        {
+            return Ok(w.max_air);
         }
     }
     let w = app.world().get::<Walker>(id).unwrap();
@@ -205,7 +289,7 @@ mod tests {
                 // Dal piede dell'ultima rampa (le rampe di sotto le prova `every_bed_…`) su fino in
                 // cima e fuori dal vano, nel sottotetto. Il primo gradino è un pianerottolo pieno:
                 // la capsula della prova non sale gli scalini, si parte già sulla rampa.
-                let (c, rot, size) = *int.ramps.last().unwrap();
+                let (c, rot, size) = *int.flights.last().unwrap();
                 let (x, n) = (rot * Vec3::X, rot * Vec3::Y);
                 let mid = c + n * (size.y / 2.0);
                 let low = mid - x * (size.x / 2.0);
@@ -239,7 +323,7 @@ mod tests {
     /// Percorso lungo le rampe della chiocciola: dall'inizio della prima ai suoi punti d'arrivo.
     fn helix_path(int: &Interior, from_y: f32) -> Vec<Vec3> {
         let ends: Vec<(Vec3, Vec3)> = int
-            .ramps
+            .flights
             .iter()
             .map(|(c, rot, s)| {
                 let x = *rot * Vec3::X;
@@ -279,6 +363,67 @@ mod tests {
             }
             if let Err(e) = can_walk(&int, &path) {
                 bad.push(format!("{name}: {e} (di {} gradini)", path.len()));
+            }
+        }
+        assert!(bad.is_empty(), "{}", bad.join("\n"));
+    }
+
+    /// Di corsa sopra una fila di sassi veri (le stesse collisioni del gioco, scale 0,35-0,9): si
+    /// passa e non si salta via (segnalazione 2026-11-28_20-41-51).
+    #[test]
+    fn rocks_can_be_run_over_without_hopping() {
+        let mut int = Interior::default();
+        int.ground
+            .push((Vec3::new(0.0, -0.5, 10.0), Vec3::new(10.0, 1.0, 40.0)));
+        let mut rocks = Vec::new();
+        for i in 0..8 {
+            let scale = 0.35 + 0.08 * i as f32;
+            let at = Vec3::new(0.0, -0.08 * scale, 2.0 + 2.6 * i as f32);
+            let points: Vec<Vec3> = crate::nature::rock_points(i % 3)
+                .into_iter()
+                .map(|p| at + Quat::from_rotation_y(i as f32) * p * scale)
+                .collect();
+            rocks.push(points);
+        }
+        int.hulls = rocks;
+        let path = [Vec3::ZERO, Vec3::new(0.0, 0.0, 24.0)];
+        for speed in [SPEED, RUN_SPEED] {
+            match can_walk_at(&int, &path, speed) {
+                Ok(air) => assert!(air <= 3, "a {speed} m/s: {air} passi senza appoggio"),
+                Err(e) => panic!("a {speed} m/s: {e}"),
+            }
+        }
+    }
+
+    /// Di corsa su e giù per le scale delle case e della torre: si arriva e non si lascia mai terra
+    /// per più di un passo fisico (segnalazione 2026-11-28_19-50-24: in corsa si saltellava).
+    #[test]
+    fn stairs_can_be_run_up_and_down_without_hopping() {
+        let mut bad = Vec::new();
+        let tower = {
+            let mut b = crate::buildings::B::default();
+            let mut int = Interior::default();
+            crate::places::build("torre-rovina", &mut b, &mut int);
+            int
+        };
+        let mut cases: Vec<(String, Interior, Vec<Vec3>)> = Vec::new();
+        for k in ["casa-media", "locanda", "caserma"] {
+            let int = model(k, 7).interior;
+            let route = int.routes[1].clone();
+            cases.push((k.to_string(), int, route));
+        }
+        let up = helix_path(&tower, 0.0);
+        cases.push(("torre in rovina".into(), tower, up));
+        for (name, int, route) in cases {
+            for (dir, path) in [
+                ("su", route.clone()),
+                ("giù", route.iter().rev().copied().collect()),
+            ] {
+                match can_walk_at(&int, &path, RUN_SPEED) {
+                    Ok(air) if air <= 3 => {}
+                    Ok(air) => bad.push(format!("{name} {dir}: {air} passi senza appoggio")),
+                    Err(e) => bad.push(format!("{name} {dir}: {e}")),
+                }
             }
         }
         assert!(bad.is_empty(), "{}", bad.join("\n"));

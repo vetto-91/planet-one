@@ -36,7 +36,11 @@ pub fn stow_weapon_while_running(
     let Ok((animator, bones)) = animators.single() else {
         return;
     };
-    let (parent, pos, rot) = match (animator.running(), bones.back) {
+    // Anche nuotando, sdraiati e accovacciati l'arma va sulla schiena: le mani servono ad altro.
+    let stowed = animator.running()
+        || crate::player::swimming()
+        || crate::stance::current() != crate::stance::Stance::Standing;
+    let (parent, pos, rot) = match (stowed, bones.back) {
         // Con la bisaccia l'arma va sopra di essa, non dentro.
         (true, Some(back)) => (
             back,

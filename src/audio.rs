@@ -350,7 +350,9 @@ pub fn apply_music_volume(
         } else if sink.is_paused() {
             sink.play();
         }
-        let target = Volume::Linear(settings.music_volume * duck.level * track.gain);
+        let target = Volume::Linear(
+            settings.music_volume * duck.level * track.gain * crate::diving::muffle(),
+        );
         if sink.volume() != target {
             sink.set_volume(target);
         }

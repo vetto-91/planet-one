@@ -349,7 +349,7 @@ pub const ENEMY_STEP: f32 = 0.55;
 
 /// Distanza dal centro al suolo d'appoggio più alto sotto il corpo (centro e quattro raggi attorno,
 /// come `player::update_grounded`, più uno spostato di `ahead`), entro `reach`.
-fn ground_distance(
+pub(crate) fn ground_distance(
     spatial: &SpatialQuery,
     filter: &SpatialQueryFilter,
     footing: &dyn Fn(Entity) -> bool,

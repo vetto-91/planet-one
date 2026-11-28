@@ -140,8 +140,16 @@ pub struct Interior {
     pub furniture: Vec<(Vec3, Vec3)>,
     /// Pavimenti e gradini: `Ground` per il controllo di appoggio.
     pub ground: Vec<(Vec3, Vec3)>,
-    /// Rampe delle scale: (centro, rotazione, dimensioni lunghezza/spessore/larghezza), `Ground`.
+    /// Rampe vere (la discesa della grotta): (centro, rotazione, dimensioni lunghezza/spessore/
+    /// larghezza), `Ground`.
     pub ramps: Vec<(Vec3, Quat, Vec3)>,
+    /// Linee delle scale, come le rampe ma senza collisione: servono ai percorsi e alle prove. Si
+    /// cammina sui gradini (`steps`), che il giocatore sale uno per uno (ADR 0066).
+    pub flights: Vec<(Vec3, Quat, Vec3)>,
+    /// Gradini delle scale: scatole calpestabili (`Ground`), come si vedono.
+    pub steps: Vec<(Vec3, Vec3)>,
+    /// Forme convesse (vertici locali): la collisione è il loro guscio (fieno, scafi).
+    pub hulls: Vec<Vec<Vec3>>,
     pub beds: Vec<Bed>,
     /// Luci interne, una per piano.
     pub lights: Vec<Vec3>,
@@ -226,6 +234,18 @@ impl Rng {
     fn pick<T: Copy>(&mut self, v: &[T]) -> T {
         v[self.next() as usize % v.len()]
     }
+}
+
+/// Vertici di una piramide a base quadrata (centro della base, semilato, altezza), per il guscio
+/// convesso della collisione.
+pub(crate) fn pyramid_points(base: Vec3, half: f32, h: f32) -> Vec<Vec3> {
+    vec![
+        base + Vec3::new(-half, 0.0, -half),
+        base + Vec3::new(half, 0.0, -half),
+        base + Vec3::new(half, 0.0, half),
+        base + Vec3::new(-half, 0.0, half),
+        base + Vec3::Y * h,
+    ]
 }
 
 /// Spessore delle lastre dei tetti per la camera (sotto la superficie della falda).
@@ -1505,6 +1525,61 @@ fn cart(b: &mut B, int: &mut Interior) -> Vec<(Vec3, Vec3)> {
     ]
 }
 
+/// Scatola ruotata: le sei facce di `size` centrate in `t` (traslazione e rotazione).
+pub(crate) fn oriented_box(b: &mut B, t: Transform, size: Vec3, col: Col) {
+    let h = size / 2.0;
+    let p = |x: f32, y: f32, z: f32| t.transform_point(Vec3::new(x * h.x, y * h.y, z * h.z));
+    let n = |v: Vec3| t.rotation * v;
+    b.quad(
+        p(-1., 1., -1.),
+        p(1., 1., -1.),
+        p(1., 1., 1.),
+        p(-1., 1., 1.),
+        n(Vec3::Y),
+        col,
+    );
+    b.quad(
+        p(-1., -1., -1.),
+        p(1., -1., -1.),
+        p(1., -1., 1.),
+        p(-1., -1., 1.),
+        n(Vec3::NEG_Y),
+        col,
+    );
+    b.quad(
+        p(-1., -1., 1.),
+        p(1., -1., 1.),
+        p(1., 1., 1.),
+        p(-1., 1., 1.),
+        n(Vec3::Z),
+        col,
+    );
+    b.quad(
+        p(-1., -1., -1.),
+        p(1., -1., -1.),
+        p(1., 1., -1.),
+        p(-1., 1., -1.),
+        n(Vec3::NEG_Z),
+        col,
+    );
+    b.quad(
+        p(1., -1., -1.),
+        p(1., -1., 1.),
+        p(1., 1., 1.),
+        p(1., 1., -1.),
+        n(Vec3::X),
+        col,
+    );
+    b.quad(
+        p(-1., -1., -1.),
+        p(-1., -1., 1.),
+        p(-1., 1., 1.),
+        p(-1., 1., -1.),
+        n(Vec3::NEG_X),
+        col,
+    );
+}
+
 /// Legnaia: tettoia a uno spiovente su quattro pali, con la legna spaccata accatastata sotto e una
 /// scaletta sul fianco (Pietro ci sale la sera per guardare la porticina, ADR 0045).
 fn woodshed(b: &mut B, r: &mut Rng) -> Vec<(Vec3, Vec3)> {
@@ -1522,10 +1597,14 @@ fn woodshed(b: &mut B, r: &mut Rng) -> Vec<(Vec3, Vec3)> {
     let tilt = ((BACK - FRONT) / (2.0 * D)).atan();
     let roof = Transform::from_xyz(0.0, (BACK + FRONT) / 2.0 + 0.06, 0.0)
         .with_rotation(Quat::from_rotation_x(tilt));
+    // Le assi ruotano con il tetto: prima erano scatole dritte alla stessa quota, il tetto si
+    // vedeva piatto mentre la collisione era inclinata (segnalazione 2026-11-28_19-56-10).
     for k in 0..9 {
         let x = -W - 0.15 + k as f32 * (2.0 * W + 0.3) / 8.5;
-        let c = roof.transform_point(Vec3::new(x + 0.18, 0.0, 0.0));
-        b.cuboid_c(c, Vec3::new(0.34, 0.04, 2.0 * D + 0.4), TIMBER);
+        let plank =
+            Transform::from_translation(roof.transform_point(Vec3::new(x + 0.18, 0.0, 0.0)))
+                .with_rotation(roof.rotation);
+        oriented_box(b, plank, Vec3::new(0.34, 0.04, 2.0 * D + 0.4), TIMBER);
     }
     // La tettoia è solida: ci si sale con la scaletta (segnalazione 2026-11-19_21-58-28).
     let edge = |z: f32| roof.transform_point(Vec3::new(0.0, 0.02, z));
@@ -2115,6 +2194,32 @@ fn pier(b: &mut B, int: &mut Interior) -> Vec<(Vec3, Vec3)> {
 }
 
 /// Barca a remi (si stende lungo Z, prua verso +Z).
+/// Quota (locale) del pagliolato della barca: sopra il pelo dell'acqua (la barca galleggia
+/// `BOAT_DRAFT` sotto la sua origine, vedi `world_props`).
+pub const BOAT_FLOOR: f32 = 0.0;
+/// Di quanto l'origine della barca sta sopra il mare quando galleggia.
+pub const BOAT_FLOAT: f32 = 0.1;
+
+/// Collisioni della barca (locali): pagliolato calpestabile, fianchi, poppa e prua piene.
+fn boat_colliders(int: &mut Interior) {
+    let v = Vec3::new;
+    int.ground
+        .push((v(0.0, BOAT_FLOOR - 0.02, -0.15), v(0.82, 0.04, 2.3)));
+    for s in [-1.0f32, 1.0] {
+        int.walls.push((v(s * 0.58, 0.25, -0.2), v(0.08, 0.5, 2.4)));
+    }
+    int.walls.push((v(0.0, 0.25, -1.4), v(1.2, 0.5, 0.08)));
+    // La prua: il cuneo fra i due fianchi che si chiudono.
+    int.hulls.push(vec![
+        v(-0.6, 0.45, 1.0),
+        v(0.6, 0.45, 1.0),
+        v(-0.3, -0.2, 1.2),
+        v(0.3, -0.2, 1.2),
+        v(0.0, -0.1, 1.5),
+        v(0.0, 0.52, 1.8),
+    ]);
+}
+
 fn boat(b: &mut B, r: &mut Rng) {
     let hull: Col = r.pick(&[
         [0.45, 0.3, 0.18, 1.0],
@@ -2182,11 +2287,23 @@ fn boat(b: &mut B, r: &mut Rng) {
         Vec3::NEG_Z,
         hull,
     );
-    // Pagliolato sul fondo, panche e remi.
+    // Pagliolato sopra la linea dell'acqua, da fianco a fianco e fin dentro la prua: prima stava sul
+    // fondo, sotto il pelo del mare, e dentro la barca si vedeva l'acqua (segnalazione
+    // 2026-11-28_20-37-43).
+    let floor = BOAT_FLOOR;
+    let half = bot_x + (top_x - bot_x) * (floor - bot_y) / (top_y - bot_y) - 0.015;
+    let boards: Col = [0.35, 0.25, 0.15, 1.0];
     b.cuboid(
-        v(-bot_x + 0.04, bot_y + 0.02, stern + 0.2),
-        v(bot_x - 0.04, bot_y + 0.06, bow),
-        [0.35, 0.25, 0.15, 1.0],
+        v(-half, floor - 0.04, stern + 0.12),
+        v(half, floor, bow + 0.05),
+        boards,
+    );
+    b.tri(
+        v(-half, floor, bow + 0.05),
+        v(half, floor, bow + 0.05),
+        v(0.0, floor, bow + 0.42),
+        Vec3::Y,
+        boards,
     );
     for (z, half) in [(-0.6f32, 0.52), (0.2, 0.5)] {
         b.cuboid_c(v(0.0, 0.3, z), v(2.0 * half, 0.06, 0.28), wood);
@@ -2393,6 +2510,9 @@ pub fn model(kind: &str, seed: u32) -> Building {
         }
         "barca" => {
             boat(&mut b, &mut r);
+            // Prima la barca non aveva collisione: la si attraversava (segnalazione
+            // 2026-11-28_20-37-43).
+            boat_colliders(&mut int);
             (1.3, 3.2, Vec::new())
         }
         // Arco di pietra del Nord: due piloni e un architrave, a cavallo del sentiero.
@@ -2526,18 +2646,11 @@ pub fn model(kind: &str, seed: u32) -> Building {
             );
             let (base, half, h) = (1.1, 1.15, 1.4);
             b.pyramid(Vec3::new(0.0, base, 0.0), half, h, [0.8, 0.62, 0.22, 1.0]);
-            // Il cono con le sue quattro falde: prima un cubo alto 1,8 m e sui versanti le gambe
-            // sprofondavano nel fieno (segnalazione 2026-11-19_20-38-31).
-            let apex = Vec3::new(0.0, base + h, 0.0);
-            for (dir, along) in [
-                (Vec3::Z, Vec3::X),
-                (Vec3::NEG_Z, Vec3::X),
-                (Vec3::X, Vec3::Z),
-                (Vec3::NEG_X, Vec3::Z),
-            ] {
-                let eave = Vec3::new(0.0, base, 0.0) + dir * half;
-                b.slabs.push(roof_slab(eave, apex, along, 2.0 * half));
-            }
+            // Il cono è il guscio della piramide stessa: prima quattro lastre rettangolari sotto
+            // facce triangolari, che verso la punta sporgevano di un metro per lato
+            // (segnalazione 2026-11-28_19-40-23).
+            int.hulls
+                .push(pyramid_points(Vec3::new(0.0, base, 0.0), half, h));
             (
                 1.8,
                 1.8,
@@ -2913,6 +3026,88 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// Distanza del primo triangolo lungo il raggio (da entrambi i lati), se c'è.
+    fn ray_dist(tris: &[[Vec3; 3]], o: Vec3, d: Vec3) -> Option<f32> {
+        tris.iter()
+            .filter_map(|t| {
+                let (e1, e2) = (t[1] - t[0], t[2] - t[0]);
+                let h = d.cross(e2);
+                let a = e1.dot(h);
+                if a.abs() < 1e-7 {
+                    return None;
+                }
+                let f = 1.0 / a;
+                let sv = o - t[0];
+                let u = f * sv.dot(h);
+                let q = sv.cross(e1);
+                let v = f * d.dot(q);
+                let dist = f * e2.dot(q);
+                ((0.0..=1.0).contains(&u) && v >= 0.0 && u + v <= 1.0 && dist > 1e-3)
+                    .then_some(dist)
+            })
+            .reduce(f32::min)
+    }
+
+    /// Ogni tetto si cammina dove si vede: la faccia di sopra di ogni lastra di collisione sta
+    /// sotto la falda disegnata, a pochi centimetri (segnalazioni 2026-11-28_19-56-10, 20-27-12).
+    /// Si guarda dall'alto, lungo la normale della lastra, nella parte interna della lastra.
+    #[test]
+    fn every_roof_slab_lies_under_the_drawn_roof() {
+        const KINDS: [&str; 15] = [
+            "casa-piccola",
+            "casa-media",
+            "casa-grande",
+            "locanda",
+            "caserma",
+            "fabbro",
+            "forno",
+            "stalla",
+            "chiesa",
+            "arcere",
+            "faro",
+            "legnaia",
+            "bancarella-erbe",
+            "pozzo",
+            "porticina",
+        ];
+        let mut bad = Vec::new();
+        for kind in KINDS {
+            for seed in [1u32, 7] {
+                let m = model(kind, seed);
+                let tris = triangles(&m);
+                for (i, (c, rot, size)) in m.interior.roofs.iter().enumerate() {
+                    let up = *rot * Vec3::Y;
+                    let top = *c + up * size.y / 2.0;
+                    let (ax, az) = (*rot * Vec3::X, *rot * Vec3::Z);
+                    let (mut off, mut n) = (Vec::new(), 0);
+                    for a in [-0.35f32, -0.15, 0.0, 0.15, 0.35] {
+                        for b in [-0.35f32, -0.15, 0.0, 0.15, 0.35] {
+                            let p = top + ax * size.x * a + az * size.z * b;
+                            n += 1;
+                            // Dall'alto: la prima superficie disegnata sopra la lastra.
+                            let d = ray_dist(&tris, p + up * 2.0, -up).map(|d| 2.0 - d);
+                            match d {
+                                Some(gap) if (-0.03..=0.25).contains(&gap) => {}
+                                other => off.push(other),
+                            }
+                        }
+                    }
+                    if off.len() * 4 > n {
+                        bad.push(format!(
+                            "{kind}/{seed} lastra {i} (centro {c:.2?}, {size:.2?}): {} punti su {n} \
+                             lontani dalla falda: {:?}",
+                            off.len(),
+                            off.iter()
+                                .map(|g| g.map_or("niente".into(), |g| format!("{g:.2}")))
+                                .collect::<Vec<String>>()
+                        ));
+                    }
+                }
+            }
+        }
+        assert!(bad.is_empty(), "{}", bad.join("\n"));
     }
 
     #[test]

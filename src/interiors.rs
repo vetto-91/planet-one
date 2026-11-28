@@ -29,6 +29,8 @@ const STAIR_WIDTH: f32 = 1.05;
 const LANE: f32 = 0.75;
 /// Spessore dei solai.
 const SLAB: f32 = 0.18;
+/// Quanto il vano scala si allarga prima del primo gradino (m), per la testa di chi sale.
+const STAIR_HEAD: f32 = 0.5;
 
 /// Stanza: rettangolo libero e quota del pavimento.
 #[derive(Clone, Copy, Debug)]
@@ -105,18 +107,41 @@ fn step(b: &mut B, int: &mut Interior, xa: f32, xb: f32, za: f32, zb: f32, lower
     int.ground.push((c, s));
 }
 
-/// Gradino solo da vedere: si cammina sulla rampa che lo accompagna (`ramp`), perché gli spigoli
-/// fra gradini di scatole fanno incastrare il giocatore.
+/// Gradino della scala: si vede e ci si cammina sopra. Prima era solo da vedere e si camminava su
+/// una rampa liscia a metà altezza dei gradini, perché gli spigoli fermavano il giocatore: ora il
+/// giocatore sale i gradini (`player::step_up`) e la scala si sente a scalini, non come una
+/// rampa (segnalazioni 2026-11-28_19-48-31, 20-42-46).
 #[allow(clippy::too_many_arguments)]
-fn step_visual(b: &mut B, xa: f32, xb: f32, za: f32, zb: f32, lower: f32, top: f32) {
+fn step_visual(
+    b: &mut B,
+    int: &mut Interior,
+    xa: f32,
+    xb: f32,
+    za: f32,
+    zb: f32,
+    lower: f32,
+    top: f32,
+) {
     let c = Vec3::new((xa + xb) / 2.0, (lower + top) / 2.0, (za + zb) / 2.0);
     let s = Vec3::new(xb - xa + 0.005, top - lower, zb - za + 0.005);
     b.cuboid_c(c, s, WOOD_DARK);
+    int.steps.push((c, s));
 }
 
-/// Rampa liscia lungo la scala, da `a` a `b` (punti sulla mezzeria della rampa), larga `width`.
-/// È ciò su cui si cammina: passa a metà altezza dei gradini.
+/// Linea di una scala, da `a` a `b` (punti sulla mezzeria, a metà altezza dei gradini), larga
+/// `width`: senza collisione, serve ai percorsi e alle prove.
 pub(crate) fn ramp(int: &mut Interior, a: Vec3, b: Vec3, width: f32) {
+    let shape = ramp_shape(a, b, width);
+    int.flights.push(shape);
+}
+
+/// Rampa vera, liscia e calpestabile (la discesa della grotta).
+pub(crate) fn solid_ramp(int: &mut Interior, a: Vec3, b: Vec3, width: f32) {
+    let shape = ramp_shape(a, b, width);
+    int.ramps.push(shape);
+}
+
+fn ramp_shape(a: Vec3, b: Vec3, width: f32) -> (Vec3, Quat, Vec3) {
     const THICK: f32 = 0.5;
     let line = b - a;
     let x = line.normalize();
@@ -126,8 +151,7 @@ pub(crate) fn ramp(int: &mut Interior, a: Vec3, b: Vec3, width: f32) {
     let z = x.cross(n);
     let rot = Quat::from_mat3(&Mat3::from_cols(x, n, z));
     let center = (a + b) / 2.0 - n * (THICK / 2.0);
-    int.ramps
-        .push((center, rot, Vec3::new(line.length(), THICK, width)));
+    (center, rot, Vec3::new(line.length(), THICK, width))
 }
 
 /// Solai e scale: `ys` sono le quote dei pavimenti dal basso verso l'alto, l'ultima è il sottotetto.
@@ -173,7 +197,7 @@ pub(crate) fn floors_and_stairs(
                     // Pianerottolo pieno fino al muro: serve davvero da pavimento.
                     step(b, int, tx0, tx1, za, zb, lower, t);
                 } else {
-                    step_visual(b, tx0, tx1, za, zb, lower, t);
+                    step_visual(b, int, tx0, tx1, za, zb, lower, t);
                 }
             }
             let cx = (tx0 + tx1) / 2.0;
@@ -193,7 +217,9 @@ pub(crate) fn floors_and_stairs(
                 Vec3::new(tx0 - 0.6, upper, start + len),
             ]);
             layout.routes.push(walk.clone());
-            (tx0, tx1, start, top)
+            // Il vano comincia mezzo metro prima della scala: sopra i primi gradini serve spazio
+            // per la testa di chi sale un gradino alla volta (prima c'era 1,74 m sopra il secondo).
+            (tx0, tx1, (start - STAIR_HEAD).max(z0), top)
         } else {
             let forward = i % 2 == 0;
             let origin = if forward { x0 + LANE } else { x1 - LANE };
@@ -204,7 +230,7 @@ pub(crate) fn floors_and_stairs(
                     origin + dir * (k + 1) as f32 * RUN,
                 );
                 let t = lower + (k + 1) as f32 * rise;
-                step_visual(b, p.min(q), p.max(q), z0, z0 + STAIR_WIDTH, lower, t);
+                step_visual(b, int, p.min(q), p.max(q), z0, z0 + STAIR_WIDTH, lower, t);
             }
             let end = origin + dir * len;
             let cz = z0 + STAIR_WIDTH / 2.0;
@@ -229,7 +255,8 @@ pub(crate) fn floors_and_stairs(
                 Vec3::new(end, upper, front),
             ]);
             layout.routes.push(walk.clone());
-            (origin.min(end), origin.max(end), z0, z0 + STAIR_WIDTH)
+            let foot = (origin - dir * STAIR_HEAD).clamp(x0, x1);
+            (foot.min(end), foot.max(end), z0, z0 + STAIR_WIDTH)
         };
         slab_with_hole(b, int, rect, hole, upper);
     }
@@ -343,7 +370,7 @@ pub(crate) fn square_helix_ending(
         let cell = lap[(k + start) % len];
         let top = y0 + (k + 1) as f32 * rise;
         let lower = (top - THICK).max(y0);
-        step_visual(b, cell.0, cell.1, cell.2, cell.3, lower, top);
+        step_visual(b, int, cell.0, cell.1, cell.2, cell.3, lower, top);
         let width = 0.5_f32.min((cell.1 - cell.0).max(cell.3 - cell.2));
         let at = Vec3::new((cell.0 + cell.1) / 2.0, top, (cell.2 + cell.3) / 2.0);
         if k == 0 {
@@ -883,7 +910,7 @@ pub(crate) fn lighthouse_interior(b: &mut B, int: &mut Interior, y0: f32, y1: f3
         if k == 0 {
             step(b, int, tx0, tx1, za, zb, y0, y0 + rise);
         } else {
-            step_visual(b, tx0, tx1, za, zb, y0, y0 + (k + 1) as f32 * rise);
+            step_visual(b, int, tx0, tx1, za, zb, y0, y0 + (k + 1) as f32 * rise);
         }
     }
     let cx = (tx0 + tx1) / 2.0;
@@ -992,8 +1019,8 @@ mod tests {
         floors_and_stairs(&mut b, &mut int, (-3.28, 3.28, -2.78, 2.78), &ys, 1.84);
         assert!((top_of(&int) - 7.94).abs() < 1e-3);
         // Ogni rampa sale di poco più dell'alzata di un gradino ogni pedata.
-        assert_eq!(int.ramps.len(), 3);
-        for (_, rot, size) in &int.ramps {
+        assert_eq!(int.flights.len(), 3);
+        for (_, rot, size) in &int.flights {
             let slope = (*rot * Vec3::X).y.abs();
             assert!(slope < 0.8, "pendenza {slope}");
             assert!(size.z >= STAIR_WIDTH - 0.01);
@@ -1043,9 +1070,9 @@ mod tests {
         assert!((top_of(&int).max(ramp_top(&int)) - 8.0).abs() < 1e-3);
     }
 
-    /// Quota più alta raggiunta dalle rampe.
+    /// Quota più alta raggiunta dalle scale.
     fn ramp_top(int: &Interior) -> f32 {
-        int.ramps
+        int.flights
             .iter()
             .map(|(c, rot, s)| {
                 let x = *rot * Vec3::X;

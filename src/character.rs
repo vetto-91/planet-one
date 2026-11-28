@@ -443,7 +443,7 @@ pub fn tick_effects(time: Res<Time>, mut effects: ResMut<ActiveEffects>) {
     }
 }
 
-/// Sistema (egui): pannello del personaggio, tasto C. A sinistra statistiche e peso, a destra
+/// Sistema (egui): pannello del personaggio, tasto K. A sinistra statistiche e peso, a destra
 /// livello, abilità e talenti (ADR 0038).
 pub fn character_window(
     mut contexts: EguiContexts,

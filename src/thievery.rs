@@ -440,6 +440,18 @@ pub fn pocket_coins(name: &str, day: u32) -> u32 {
     2 + (crate::containers::roll(name, day) * 7.0) as u32
 }
 
+/// Probabilità di riuscita di un furto secondo quanto ti stanno guardando gli altri (0..1).
+pub fn watched_chance(chance: f32, watched: f32) -> f32 {
+    let bonus = if watched < 0.2 {
+        0.12
+    } else if watched >= 0.98 {
+        -0.25
+    } else {
+        -0.1 * watched
+    };
+    (chance + bonus).clamp(0.02, 0.98)
+}
+
 /// Si è alle spalle di chi guarda verso `forward`?
 pub fn behind(npc: Vec3, forward: Vec3, player: Vec3) -> bool {
     let to = (player - npc).with_y(0.0);
@@ -466,6 +478,7 @@ pub fn pickpocket(
     mut nearest: ResMut<crate::entities::NearestInteract>,
     mut barks: ResMut<crate::quests::Barks>,
     mut session: ResMut<crate::save::Session>,
+    awareness: Res<crate::stealth::Awareness>,
 ) {
     if dialog.open {
         return;
@@ -474,10 +487,11 @@ pub fn pickpocket(
         return;
     };
     let p = player.translation();
-    // Il modello degli abitanti guarda verso +Z locale.
+    // Gli abitanti guardano verso il loro -Z (`villagers::yaw_towards`, lo «sguardo» del pilota
+    // automatico): prima qui si usava +Z e «alle spalle» era in realtà davanti.
     let target = npcs
         .iter()
-        .filter(|(_, t, ..)| behind(t.translation(), t.rotation() * Vec3::Z, p))
+        .filter(|(_, t, ..)| behind(t.translation(), t.rotation() * Vec3::NEG_Z, p))
         .min_by(|a, b| {
             a.1.translation()
                 .distance(p)
@@ -518,6 +532,9 @@ pub fn pickpocket(
         night,
         slip,
     );
+    // Se nessun altro sta guardando riesce più spesso; sotto gli occhi di qualcuno molto meno
+    // (ADR 0066).
+    let chance = watched_chance(chance, awareness.max_except(entity));
     if thievery.next_roll(&name) >= chance {
         let fine = FINE.min(coins);
         inventory.consume(ItemKind::Coin, fine);
@@ -532,10 +549,13 @@ pub fn pickpocket(
         // Le guardie vicine hanno visto tutto: altra multa e niente più fiducia (ADR 0045).
         let p_here = p;
         let (sight, guard_fine) = crate::karma::guard_watch(crate::karma::fame());
+        // Le guardie che ti stavano guardando (barra a metà) o a un passo; prima bastava stare entro
+        // la distanza, anche voltate dall'altra parte.
         for (guard_entity, gt, guard, _) in npcs.iter().filter(|(e, t, n, _)| {
             *e != entity
                 && n.name.starts_with("Guardia")
                 && t.translation().distance(p_here) <= sight
+                && (awareness.of(*e) >= 0.5 || t.translation().distance(p_here) <= 3.0)
         }) {
             let _ = gt;
             let extra = guard_fine.min(inventory.qty(ItemKind::Coin));
@@ -672,7 +692,7 @@ pub fn pick_enemy_pockets(
     let p = player.translation();
     let Some((entity, _, mut mind)) = enemies
         .iter_mut()
-        .filter(|(_, t, m)| !m.chase && behind(t.translation(), t.rotation() * Vec3::Z, p))
+        .filter(|(_, t, m)| !m.chase && behind(t.translation(), t.rotation() * Vec3::NEG_Z, p))
         .min_by(|a, b| {
             a.1.translation()
                 .distance(p)

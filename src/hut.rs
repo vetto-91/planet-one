@@ -1761,7 +1761,7 @@ pub fn update_los_blockers(
     }
 }
 
-/// Anima porta e imposte; attiva/disattiva il collider del pannello della porta.
+/// Anima porta e imposte; il pannello della porta è solido da fermo (chiuso o aperto).
 /// Ferme, non scrivono nulla: con centinaia di imposte e vetri nel paese ogni scrittura della
 /// trasformazione costa una propagazione a ogni fotogramma (ADR 0056, ADR 0060).
 pub fn animate_hinges(
@@ -1785,7 +1785,10 @@ pub fn animate_hinges(
             tf.rotation = rotation;
         }
         if let Some(children) = children {
-            let blocking = !st.on && h.angle.abs() < 0.05;
+            // Ferma, chiusa o aperta, la porta è solida; si attraversa solo mentre gira, così non
+            // spinge chi le sta accanto. Prima aperta non aveva collisione e la si attraversava
+            // (segnalazione 2026-11-28_19-47-31).
+            let blocking = (h.angle - target).abs() < 0.05;
             for child in children.iter() {
                 let Ok(disabled) = colliders.get(child) else {
                     continue;

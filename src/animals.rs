@@ -77,6 +77,8 @@ struct Grazer {
     rng: u32,
     /// Non scappa dal giocatore (la pecora smarrita di EC-04, che ti segue).
     tame: bool,
+    /// Secondi passati fermi contro un ostacolo o fuori dal pascolo senza riuscire a tornare.
+    stuck: f32,
 }
 
 /// La pecora smarrita di EC-04 (ADR 0046, aggiornamento): impigliata nei rovi finché non la si
@@ -175,13 +177,49 @@ fn pick_spot(rng: &mut u32, home: Vec2, radius: f32, ok: impl Fn(Vec2) -> bool) 
     })
 }
 
-/// Punto più lontano dal giocatore in direzione opposta, se ci si può andare.
+/// Punto lontano dal giocatore in direzione opposta, se ci si può andare: si scappa dovunque
+/// sull'isola, poi si torna al pascolo (segnalazione 2026-11-28_20-20-02).
 fn flee_spot(pos: Vec2, from: Vec2, ok: impl Fn(Vec2) -> bool) -> Option<Vec2> {
     let away = (pos - from).normalize_or(Vec2::X);
-    [0.0f32, 0.6, -0.6, 1.2, -1.2].into_iter().find_map(|turn| {
-        let p = pos + Vec2::from_angle(turn).rotate(away) * 7.0;
-        ok(p).then_some(p)
+    [10.0f32, 6.0, 3.5].into_iter().find_map(|dist| {
+        [0.0f32, 0.5, -0.5, 1.0, -1.0, 1.6, -1.6]
+            .into_iter()
+            .find_map(|turn| {
+                let p = pos + Vec2::from_angle(turn).rotate(away) * dist;
+                ok(p).then_some(p)
+            })
     })
+}
+
+/// Metà lunghezza del corpo (m) di mucca e pecora.
+const GRAZER_HALF_LENGTH: [f32; 2] = [0.95, 0.65];
+/// Distanza minima fra i centri di due animali (m).
+const GRAZER_SPACE: [f32; 2] = [2.1, 1.5];
+/// Dopo quanti secondi incastrato un animale torna al pascolo (se il giocatore non c'è).
+const STUCK_SECS: f32 = 20.0;
+
+/// Spinta (m/s) che allontana un animale da quelli troppo vicini.
+fn separation(me: Entity, pos: Vec2, kind: usize, others: &[(Entity, Vec2, usize)]) -> Vec2 {
+    others
+        .iter()
+        .filter(|(e, ..)| *e != me)
+        .filter_map(|(e, p, k)| {
+            let space = (GRAZER_SPACE[kind.min(1)] + GRAZER_SPACE[(*k).min(1)]) / 2.0;
+            let d = pos - *p;
+            let len = d.length();
+            (len < space).then(|| {
+                // Due animali nello stesso punto: si separano in versi opposti.
+                let dir = if len >= 1e-3 {
+                    d / len
+                } else if me.to_bits() > e.to_bits() {
+                    Vec2::X
+                } else {
+                    Vec2::NEG_X
+                };
+                dir * (space - len)
+            })
+        })
+        .fold(Vec2::ZERO, |a, b| a + b)
 }
 
 /// Avvicina l'angolo `yaw` a `want` senza fare il giro lungo.
@@ -190,7 +228,9 @@ fn turn_to(yaw: f32, want: f32, step: f32) -> f32 {
     yaw + delta.clamp(-step, step)
 }
 
-/// Un ostacolo solido (muro, albero, altro animale, giocatore) sta davanti a `from` entro `dist`?
+/// Un ostacolo solido (muro, albero, altro animale, giocatore) sta davanti a `from` entro `dist`,
+/// per una sfera di raggio `radius`?
+#[allow(clippy::too_many_arguments)]
 fn blocked_ahead(
     spatial: &SpatialQuery,
     grounds: &Query<(), With<crate::scene::Ground>>,
@@ -199,14 +239,16 @@ fn blocked_ahead(
     from: Vec3,
     dir: Vec2,
     dist: f32,
+    radius: f32,
 ) -> bool {
     let Ok(d) = Dir3::new(Vec3::new(dir.x, 0.0, dir.y)) else {
         return false;
     };
-    // Una sfera piccola invece di un raggio: il raggio passava di sbieco sugli spigoli.
+    // Una sfera invece di un raggio: il raggio passava di sbieco sugli spigoli e accanto agli altri
+    // animali.
     spatial
         .cast_shape_predicate(
-            &Collider::sphere(0.12),
+            &Collider::sphere(radius),
             from,
             Quat::IDENTITY,
             d,
@@ -443,6 +485,7 @@ fn populate(
                         player: None,
                         rng: seed.wrapping_add(1) | 1,
                         tame: false,
+                        stuck: 0.0,
                     },
                     Transform::from_xyz(pos.x, field.height_at(pos.x, pos.y), pos.y),
                     Visibility::default(),
@@ -679,9 +722,20 @@ fn move_grazers(
     let dt = time.delta_secs();
     let me = me.translation.xz();
     let awake = daylight(clock.hour, clock.sunrise, clock.sunset) > 0.3;
+    // Dove stanno tutti, per scostarsi l'uno dall'altro: corpi cinematici, la fisica non li separa
+    // e le mucche restavano compenetrate e incastrate (segnalazione 2026-11-28_20-18-39).
+    let others: Vec<(Entity, Vec2, usize)> =
+        grazers.iter().map(|(e, g, _)| (e, g.pos, g.kind)).collect();
     for (entity, mut g, mut t) in &mut grazers {
         let (_, _, walk, run) = GRAZERS[g.kind];
         let ok = |p: Vec2| walkable(&field, &pasture.0, p);
+        let push = separation(entity, g.pos, g.kind, &others);
+        if push != Vec2::ZERO {
+            let next = g.pos + push * dt * 2.5;
+            if ok(next) {
+                g.pos = next;
+            }
+        }
         let scared = !g.tame && g.pos.distance(me) < SHY;
         if scared && g.clip != RUN {
             let from = g.pos;
@@ -703,24 +757,44 @@ fn move_grazers(
                 let step = to.normalize() * speed * dt;
                 let next = g.pos + step;
                 let from = Vec3::new(g.pos.x, t.translation.y + 0.7, g.pos.y);
-                let stuck = blocked_ahead(&spatial, &grounds, &parents, entity, from, step, 1.3);
+                // Si guarda avanti oltre il muso (mezzo corpo più quasi un metro), con una sfera
+                // larga: prima si guardava 35 cm oltre il naso con una sfera di 12 cm.
+                let reach = GRAZER_HALF_LENGTH[g.kind.min(1)] + 0.9;
+                let stuck =
+                    blocked_ahead(&spatial, &grounds, &parents, entity, from, step, reach, 0.3);
                 if ok(next) && !stuck {
                     g.pos = next;
                     let yaw = g.yaw;
                     g.yaw = turn_to(yaw, to.x.atan2(to.y), dt * 2.2);
+                    g.stuck = 0.0;
                 } else {
                     g.target = None;
                     g.wait = 2.0;
+                    g.stuck += 2.0;
                     clip = IDLE;
                 }
             }
         } else {
             g.wait -= dt;
+            // Fuori dal pascolo (dopo una fuga) si conta il tempo per tornare.
+            if g.pos.distance(g.home) > g.radius + 2.0 {
+                g.stuck += dt;
+            }
             if g.wait <= 0.0 && awake {
                 let (home, radius) = (g.home, g.radius);
                 g.target = pick_spot(&mut g.rng, home, radius, ok);
                 g.wait = 3.0;
             }
+        }
+        // Incastrato da tempo e il giocatore lontano: torna al suo posto, senza che nessuno lo veda.
+        if g.stuck > STUCK_SECS && g.pos.distance(me) > 40.0 {
+            let (home, radius) = (g.home, g.radius);
+            if let Some(spot) = pick_spot(&mut g.rng, home, radius, ok) {
+                info!("[ANIMALI] tornato al pascolo dopo essere rimasto incastrato");
+                g.pos = spot;
+                g.target = None;
+            }
+            g.stuck = 0.0;
         }
         t.translation = Vec3::new(g.pos.x, field.height_at(g.pos.x, g.pos.y), g.pos.y);
         t.rotation = Quat::from_rotation_y(g.yaw);
@@ -793,7 +867,7 @@ fn move_hens(
             } else {
                 let step = to.normalize() * 0.55 * dt;
                 let from = Vec3::new(h.pos.x, t.translation.y + 0.3, h.pos.y);
-                if blocked_ahead(&spatial, &grounds, &parents, entity, from, step, 0.55) {
+                if blocked_ahead(&spatial, &grounds, &parents, entity, from, step, 0.55, 0.12) {
                     h.target = None;
                     h.wait = 0.5;
                 } else {
@@ -1061,6 +1135,7 @@ fn lost_sheep(
                         player: None,
                         rng: 0x5EE9 | 1,
                         tame: true,
+                        stuck: 0.0,
                     },
                     Transform::from_xyz(pos.x, field.height_at(pos.x, pos.y), pos.y),
                     Visibility::default(),
@@ -1135,6 +1210,24 @@ mod tests {
                 .collect();
             assert_eq!(names, CLIPS, "{file}");
         }
+    }
+
+    /// Due mucche una dentro l'altra si allontanano; lontane non si spingono.
+    #[test]
+    fn grazers_push_each_other_apart() {
+        let (a, b) = (Entity::from_bits(5), Entity::from_bits(9));
+        let herd = [(a, Vec2::ZERO, 0), (b, Vec2::new(0.5, 0.0), 0)];
+        let push = separation(a, Vec2::ZERO, 0, &herd);
+        assert!(push.x < -1.0, "{push:?}");
+        let far = [(a, Vec2::ZERO, 0), (b, Vec2::new(5.0, 0.0), 0)];
+        assert_eq!(separation(a, Vec2::ZERO, 0, &far), Vec2::ZERO);
+        // Nello stesso punto, in versi opposti.
+        let same = [(a, Vec2::ZERO, 0), (b, Vec2::ZERO, 0)];
+        let (pa, pb) = (
+            separation(a, Vec2::ZERO, 0, &same),
+            separation(b, Vec2::ZERO, 0, &same),
+        );
+        assert!(pa.dot(pb) < 0.0);
     }
 
     #[test]

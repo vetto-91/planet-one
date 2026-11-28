@@ -245,7 +245,7 @@ fn cave_depths(b: &mut B, int: &mut Interior) {
     let v = Vec3::new;
     // Discesa: sul varco del fondo e poi una rampa di 4 m (≈17°) fino al pavimento delle gallerie.
     cave_floor(b, int, v(-3.6, -0.2, -8.8), v(-1.4, 0.06, -8.0));
-    rooms::ramp(int, v(-2.5, 0.06, -8.0), v(-2.5, FL, -12.0), 2.2);
+    rooms::solid_ramp(int, v(-2.5, 0.06, -8.0), v(-2.5, FL, -12.0), 2.2);
     let slope = (0.06 - FL) / 4.0;
     for i in 0..4 {
         let z0 = -8.0 - i as f32;
@@ -1013,7 +1013,7 @@ fn cave(b: &mut B, int: &mut Interior) {
     // Rampa di pietra fuori dall'arco: il terreno davanti scende ripido verso il mare. La rampa
     // (≈19°) è ciò su cui si cammina; sotto, un terrapieno a gradoni la sostiene.
     let (ramp_top, ramp_end, ramp_drop) = (Z_IN + 0.4, Z_IN + 6.8, 2.16);
-    rooms::ramp(
+    rooms::solid_ramp(
         int,
         Vec3::new(0.0, 0.06, ramp_top),
         Vec3::new(0.0, 0.06 - ramp_drop, ramp_end),

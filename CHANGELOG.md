@@ -2,6 +2,81 @@
 
 Formato versione: `vMAJOR.MINOR.FEATURE.BUGFIX` (vedi [docs/VERSIONING.md](docs/VERSIONING.md)).
 
+## v0.0.72.0 — Movimento e acqua (2026-11-28)
+
+Dalle segnalazioni F12 del 28 novembre (19:29–20:50) e dalle richieste dell'autore. ADR 0066, 0067.
+
+### Movimento
+
+- **La corsa non fa più tremare lo schermo.** La camera seguiva la posizione del corpo del
+  fotogramma prima, e lo spazio cambiava con la durata del fotogramma. Ora segue quella disegnata,
+  con uno smorzamento uguale a ogni FPS. Nella prova a 2K il tremolio misurato in corsa nel paese è
+  di 1 cm.
+- **Il salto funziona sempre.** La pressione di Spazio non si perde più fra i passi della fisica; a
+  un palmo da terra si salta anche in salita.
+- **Niente saltelli** su sassi, scale e pendii: la spinta verso l'alto di una salita non resta dopo.
+- **Gradini veri.** Il giocatore sale gli ostacoli fino a 36 cm e segue i gradini in discesa, anche
+  di corsa. Le scale delle case, della torre in rovina e del faro sono a scalini come si vedono,
+  non più rampe nascoste. Il vano scala comincia mezzo metro prima, per la testa.
+- **La camminata non slitta.** Le clip vanno alla velocità misurata dal file delle animazioni
+  (0,95, 3,2 e 5 m/s): prima di corsa le gambe facevano passi troppo lunghi e lenti.
+
+### Collisioni come si vedono
+
+- Tutti i sassi, anche i piccoli, hanno la collisione della loro forma.
+- Gli alberi hanno il tronco solido fino a 4,25 m.
+- Cartelli: la tabella è solida.
+- Fieno: il cono ha la forma della piramide.
+- Il tetto della legnaia è inclinato come la collisione.
+- Le porte aperte sono solide.
+- Panchine: seduta, schienale e gambe; ci si siede con E.
+- Barche: si possono salire e il pagliolo sta sopra l'acqua.
+- Nuove prove automatiche:
+  - la mesh del terreno è uguale alla collisione;
+  - ogni tetto sta sopra la sua collisione;
+  - scale e sassi si percorrono di corsa senza lasciare terra.
+
+### Accovacciarsi, sdraiarsi, barra Nascosto/Visto e karma
+
+- **Posizioni:** C accovacciati e X sdraiati; lo stesso tasto fa rialzare, se c'è spazio sopra. Si va
+  più piano e ci si fa vedere meno.
+- **Barra «Nascosto → Sospetto → Visto»:** nemici, guardie e abitanti ti notano secondo:
+  - il campo visivo e la linea di vista;
+  - la distanza;
+  - la luce;
+  - la posizione;
+  - la corsa, che si sente anche alle spalle.
+- **Effetti della barra:**
+  - i banditi inseguono solo quando ti hanno visto;
+  - il colpo a chi non ti ha visto fa danno doppio;
+  - il borseggio riesce meglio se nessuno guarda;
+  - le guardie multano solo se ti stavano guardando;
+  - il pedinamento usa la barra;
+  - l'abilità Furtività cresce muovendosi nascosti.
+- **Karma** accanto alle monete: azzurro se buono, grigio chiaro se neutro, rosso se cattivo.
+- **Tasti spostati:** la scheda Personaggio passa a K, lo scatto ad Alt sinistro.
+- **Borseggio:** il controllo «alle spalle» guardava il davanti degli abitanti. Corretto.
+
+### Acqua
+
+- **Fondale vero.** Scende dolce vicino a riva e poi fino a 30 m d'acqua a 200 m dalla costa, con dune
+  e gradoni di roccia. Si può fare il giro dell'isola a nuoto: il confine invisibile è solo al
+  largo.
+- **A galla:** l'acqua arriva sopra le spalle e sotto il mento, le braccia remano e le gambe scalciano.
+  Nuotando, il corpo è disteso e fa le bracciate. Non trema più.
+- **Sott'acqua per tutti:**
+  - C o Ctrl per scendere, Spazio per salire; si nuota dove si guarda;
+  - fiato 15 s, di più con il Nuoto e il suo talento;
+  - nebbia verde-azzurra che scurisce con la profondità, suoni attutiti, il mare si vede da sotto.
+- **In acqua** non si colpisce, non si lanciano incantesimi e non si tira con l'arco; le armi vanno
+  sulla schiena.
+
+### Personaggi e animali
+
+- A letto gli abitanti stanno distesi, con gambe e braccia dritte.
+- Le mucche si scostano invece di compenetrarsi, fuggono dovunque sull'isola, poi tornano al pascolo.
+  Se restano incastrate lontano dal giocatore, ricompaiono al loro posto.
+
 ## v0.0.71.1 — Gli FPS non calano più col tempo (2026-11-28)
 
 Dalla prova su Windows del 28 novembre (resoconto in

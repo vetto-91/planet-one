@@ -13,6 +13,25 @@ use crate::scene::SceneNode;
 use avian3d::prelude::*;
 use bevy::prelude::*;
 
+/// Seduta della panchina (m) e quota del suo piano (centro).
+pub const BENCH_SEAT: Vec3 = Vec3::new(1.5, 0.08, 0.45);
+pub const BENCH_SEAT_Y: f32 = 0.47;
+
+/// Collisioni della panchina, come la sua mesh: seduta, schienale e quattro gambe.
+pub fn bench_colliders() -> Vec<(Vec3, Vec3)> {
+    let mut out = vec![
+        (Vec3::new(0.0, BENCH_SEAT_Y, 0.0), BENCH_SEAT),
+        (Vec3::new(0.0, 0.78, -0.2), Vec3::new(1.5, 0.36, 0.06)),
+    ];
+    for x in [-0.65, 0.65] {
+        for z in [-0.17, 0.17] {
+            // La gamba va da terra alla seduta.
+            out.push((Vec3::new(x, 0.215, z), Vec3::new(0.08, 0.43, 0.08)));
+        }
+    }
+    out
+}
+
 /// Tipi di piazzamento che hanno un modello vero (niente segnaposto F4).
 pub fn has_model(kind: &str) -> bool {
     matches!(
@@ -252,7 +271,11 @@ pub fn sync_world_props(
     let firs = crate::trees::FirAssets::new(&mut meshes, &mut materials, &asset_server);
     let stem_mesh = meshes.add(Cylinder::new(0.015, 0.41));
     let head_mesh = meshes.add(Sphere::new(0.09));
-    let seat_mesh = meshes.add(crate::pbr::with_tangents(Cuboid::new(1.5, 0.08, 0.45)));
+    let seat_mesh = meshes.add(crate::pbr::with_tangents(Cuboid::new(
+        BENCH_SEAT.x,
+        BENCH_SEAT.y,
+        BENCH_SEAT.z,
+    )));
     let back_mesh = meshes.add(crate::pbr::with_tangents(Cuboid::new(1.5, 0.36, 0.06)));
     let leg_mesh = meshes.add(crate::pbr::with_tangents(Cuboid::new(0.08, 0.7, 0.08)));
     let pole_mesh = meshes.add(crate::pbr::with_tangents(Cylinder::new(0.06, 3.4)));
@@ -368,7 +391,10 @@ pub fn sync_world_props(
                             .iter()
                             .map(|(x, z)| at(*x, *z))
                             .fold(f32::MIN, f32::max);
-                        Some((crate::terrain::SEA_LEVEL + 0.05).max(sand + 0.2))
+                        Some(
+                            (crate::terrain::SEA_LEVEL + crate::buildings::BOAT_FLOAT)
+                                .max(sand + 0.2),
+                        )
                     }
                     _ => None,
                 };
@@ -508,6 +534,19 @@ pub fn sync_world_props(
                             Transform::from_translation(center),
                             crate::scene::Ground,
                             crate::camera::BlocksCamera,
+                        ));
+                    }
+                    for points in interior.hulls {
+                        if let Some(hull) = Collider::convex_hull(&points) {
+                            c.spawn((hull, Transform::default(), crate::camera::BlocksCamera));
+                        }
+                    }
+                    // Gradini delle scale: calpestabili come i pavimenti, ma la camera ci passa.
+                    for (center, size) in interior.steps {
+                        c.spawn((
+                            Collider::cuboid(size.x, size.y, size.z),
+                            Transform::from_translation(center),
+                            crate::scene::Ground,
                         ));
                     }
                     for (center, rot, size) in interior.ramps {
@@ -998,6 +1037,12 @@ pub fn sync_world_props(
                                 Collider::cuboid(0.3, 2.8, 0.3),
                                 Transform::from_xyz(0.0, 1.25, -0.05),
                             ));
+                            // Anche la tabella: prima la si attraversava ai lati del palo
+                            // (segnalazione 2026-11-28_19-39-17).
+                            c.spawn((
+                                Collider::cuboid(1.74, 0.68, 0.12),
+                                Transform::from_xyz(0.0, 2.05, 0.0),
+                            ));
                         });
                 }
                 "albero" => {
@@ -1054,9 +1099,15 @@ pub fn sync_world_props(
                                 Visibility::Hidden,
                                 bevy::light::NotShadowCaster,
                             ));
+                            // Tronco alto due volte e mezza il giocatore: prima finiva a 2 m e
+                            // sopra si passava fra i rami (segnalazione 2026-11-28_19-42-00).
                             c.spawn((
-                                Collider::cylinder(0.3, 2.4),
-                                Transform::from_xyz(0.0, 0.8, 0.0),
+                                Collider::cylinder(0.3, crate::nature::TREE_COLLIDER_H),
+                                Transform::from_xyz(
+                                    0.0,
+                                    crate::nature::TREE_COLLIDER_H / 2.0 - 0.4,
+                                    0.0,
+                                ),
                             ));
                         });
                 }
@@ -1086,12 +1137,12 @@ pub fn sync_world_props(
                 }
                 "panchina" => {
                     commands
-                        .spawn((root, RigidBody::Static))
+                        .spawn((root, RigidBody::Static, crate::stance::Bench))
                         .with_children(|c| {
                             c.spawn((
                                 Mesh3d(seat_mesh.clone()),
                                 MeshMaterial3d(wood.clone()),
-                                Transform::from_xyz(0.0, 0.47, 0.0),
+                                Transform::from_xyz(0.0, BENCH_SEAT_Y, 0.0),
                             ));
                             c.spawn((
                                 Mesh3d(back_mesh.clone()),
@@ -1107,10 +1158,14 @@ pub fn sync_world_props(
                                     ));
                                 }
                             }
-                            c.spawn((
-                                Collider::cuboid(1.5, 1.15, 0.5),
-                                Transform::from_xyz(0.0, 0.325, 0.0),
-                            ));
+                            // Seduta, schienale e gambe, come si vedono: prima era un blocco unico
+                            // più alto della seduta (segnalazione 2026-11-28_20-43-31).
+                            for (center, size) in bench_colliders() {
+                                c.spawn((
+                                    Collider::cuboid(size.x, size.y, size.z),
+                                    Transform::from_translation(center),
+                                ));
+                            }
                         });
                 }
                 "lampione" => {

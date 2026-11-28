@@ -1,24 +1,25 @@
-//! L'apnea (ADR 0055): il talento attivo del Nuoto, «Apnea dei Pescatori di Perle».
+//! L'apnea (ADR 0055, ADR 0067).
 //!
-//! In acqua profonda, con il talento sbloccato (Nuoto grado 30), tenendo premuto `Ctrl` ci si immerge
-//! fino al fondale. Il fiato dura [`BREATH_BASE`] secondi più un poco per ogni rango del talento del
-//! Nuoto; a galla torna in fretta. Finito il fiato si risale per forza, e sott'acqua si perde vita
-//! finché non si torna su. Al largo della spiaggia del relitto c'è una cassa sommersa.
+//! In acqua profonda chiunque, tenendo premuto `C` o `Ctrl`, si immerge e nuota dove guarda; `Spazio`
+//! riporta su. Il fiato dura [`BREATH_BASE`] secondi più un poco per ogni rango del talento del Nuoto e
+//! di più con il talento attivo, «Apnea dei Pescatori di Perle», che fa anche nuotare più svelti
+//! sott'acqua. A galla il fiato torna in fretta. Finito il fiato si risale per forza, e sott'acqua si
+//! perde vita finché non si torna su. Al largo della spiaggia del relitto c'è una cassa sommersa.
 
 use crate::skills::Skill;
 use bevy::prelude::*;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
-/// Secondi di fiato senza ranghi del talento del Nuoto.
-pub const BREATH_BASE: f32 = 20.0;
+/// Secondi di fiato di chiunque (ADR 0067: sott'acqua scendono tutti).
+pub const BREATH_BASE: f32 = 15.0;
 /// Secondi in più per ogni rango del talento del Nuoto.
 pub const BREATH_PER_RANK: f32 = 4.0;
+/// Secondi in più con l'Apnea dei Pescatori di Perle (talento attivo del Nuoto).
+pub const BREATH_TALENT: f32 = 10.0;
 /// Quanto in fretta torna il fiato a galla (secondi di fiato per secondo).
 const REFILL: f32 = 6.0;
 /// Vita persa ogni secondo sott'acqua senza fiato.
 const DROWN_DAMAGE: f32 = 8.0;
-/// Il centro del corpo resta così sopra il fondale.
-pub const FLOOR_CLEAR: f32 = 0.95;
 /// Da dove si cerca il fondale per la cassa sommersa: la spiaggia del relitto, verso il largo (sud).
 const SUNKEN_FROM: Vec2 = Vec2::new(36.0, 92.0);
 /// Fondale abbastanza profondo per la cassa.
@@ -32,7 +33,15 @@ static GASPING: AtomicBool = AtomicBool::new(false);
 
 /// Fiato massimo con i ranghi del talento del Nuoto.
 pub fn breath_max() -> f32 {
-    BREATH_BASE + BREATH_PER_RANK * crate::skills::rank(Skill::Swimming)
+    BREATH_BASE
+        + BREATH_PER_RANK * crate::skills::rank(Skill::Swimming)
+        + if talent() { BREATH_TALENT } else { 0.0 }
+}
+
+/// Fattore sulla velocità a nuoto: i ranghi del Nuoto, e il talento sott'acqua ancora di più.
+pub fn swim_speed_factor() -> f32 {
+    let talent_bonus = if talent() && under() { 0.15 } else { 0.0 };
+    1.0 + 0.08 * crate::skills::rank(Skill::Swimming) + talent_bonus
 }
 
 /// Secondi di fiato rimasti (pieno all'avvio).
@@ -55,10 +64,22 @@ pub fn talent() -> bool {
     crate::skills::active_talent(Skill::Swimming)
 }
 
-/// Ci si può immergere adesso? (talento, e fiato non esaurito da poco)
+/// Ci si può immergere adesso? Chiunque, se il fiato non è finito da poco (ADR 0067; prima solo
+/// con il talento del Nuoto).
 pub fn can_dive() -> bool {
-    talent() && !GASPING.load(Ordering::Relaxed)
+    !GASPING.load(Ordering::Relaxed)
 }
+
+/// Volume dei suoni di fuori (1 all'aria, più basso con la testa sott'acqua), in bits di f32.
+static MUFFLE: AtomicU32 = AtomicU32::new(0x3F80_0000); // 1.0
+
+/// Quanto arrivano i suoni di fuori: 1 all'aria, 0,3 con la testa sott'acqua (con una dissolvenza).
+pub fn muffle() -> f32 {
+    f32::from_bits(MUFFLE.load(Ordering::Relaxed))
+}
+
+/// Volume dei suoni di fuori sott'acqua.
+const MUFFLED: f32 = 0.3;
 
 /// Il movimento dice se la testa è sott'acqua.
 pub fn set_under(under: bool) {
@@ -88,6 +109,11 @@ pub fn breathe(
     let dt = time.delta_secs();
     let max = breath_max();
     let under = under();
+    let want = if under { MUFFLED } else { 1.0 };
+    let m = muffle() + (want - muffle()) * (1.0 - (-dt * 6.0).exp());
+    // Arrivati, il valore resta fermo: i volumi non si riscrivono a ogni fotogramma (ADR 0056).
+    let m = if (m - want).abs() < 0.002 { want } else { m };
+    MUFFLE.store(m.to_bits(), Ordering::Relaxed);
     let (left, ran_out) = step_breath(breath().min(max), max, under, dt);
     set_breath(left);
     if under && left > 0.0 {
