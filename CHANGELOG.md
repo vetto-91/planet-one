@@ -2,6 +2,23 @@
 
 Formato versione: `vMAJOR.MINOR.FEATURE.BUGFIX` (vedi [docs/VERSIONING.md](docs/VERSIONING.md)).
 
+## v0.0.71.1 — Gli FPS non calano più col tempo (2026-11-28)
+
+Dalla prova su Windows del 28 novembre (resoconto in
+[docs/beta/RESOCONTO-WINDOWS-FPS.md](docs/beta/RESOCONTO-WINDOWS-FPS.md)).
+
+- **Calo di FPS durante la partita**: ogni luce che aveva fatto ombra e poi usciva dall'inquadratura
+  lasciava sei viste d'ombra nel render (difetto di Bevy 0.20.1), che venivano ripassate a ogni
+  fotogramma. A 2560×1440 le viste salivano da 6 a 54 e gli FPS scendevano da 165 a circa 80; solo il
+  viaggio al continente le azzerava. Ora quelle viste si tolgono (`graphics::drop_stale_light_views`):
+  nella stessa partita di 74 minuti gli FPS di giorno restano piani a 238 di media (erano 112), di
+  sera a 189 (erano 130).
+- **Resoconto della prova su Windows**: quattro partite del pilota automatico, con storia di
+  `[PERF]`, diagnosi, temperatura e frequenza della scheda video, viaggi e confronto prima e dopo la
+  correzione.
+
+Questa release è solo per Windows.
+
 ## v0.0.71.0 — Misure delle prestazioni e correzioni della beta 068 (2026-11-27)
 
 ADR 0064, 0065.
