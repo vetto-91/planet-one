@@ -583,7 +583,8 @@ fn update_ambience(
     for (mut bed, mut sink) in &mut loops {
         let i = BEDS.iter().position(|(b, _)| *b == bed.bed).unwrap_or(0);
         bed.level += (targets[i] - bed.level) * k;
-        let target = Volume::Linear(master * bed.gain * bed.level);
+        // Con la testa sott'acqua i suoni di fuori arrivano attutiti (ADR 0067).
+        let target = Volume::Linear(master * bed.gain * bed.level * crate::diving::muffle());
         if sink.volume() != target {
             sink.set_volume(target);
         }

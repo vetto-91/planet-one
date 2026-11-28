@@ -403,7 +403,8 @@ pub fn update_fog(
     mut commands: Commands,
     state: Res<WeatherState>,
     clock: Res<GameClock>,
-    mut cameras: Query<(Entity, Option<&mut DistanceFog>), With<Camera3d>>,
+    field: Option<Res<crate::terrain::TerrainField>>,
+    mut cameras: Query<(Entity, &GlobalTransform, Option<&mut DistanceFog>), With<Camera3d>>,
 ) {
     let elev = crate::daynight::sun_dir(clock.day_fraction().floor(), clock.hour).y;
     let day = ((elev + 0.1) / 0.35).clamp(0.0, 1.0);
@@ -411,7 +412,20 @@ pub fn update_fog(
     let grey = base * (1.0 - 0.3 * state.cloud) + Vec3::splat(state.flash * 0.6);
     let density = state.fog * 0.04 + state.rain * 0.008 + state.snow * 0.012 + state.cloud * 0.0015;
     let color = Color::srgb(grey.x, grey.y, grey.z);
-    for (e, fog) in &mut cameras {
+    for (e, cam, fog) in &mut cameras {
+        // Sott'acqua (ADR 0067): acqua verde-azzurra che si vede per una ventina di metri e scurisce
+        // scendendo, e di notte è buia.
+        let p = cam.translation();
+        let depth = underwater_depth(field.as_deref(), p);
+        let (color, density) = match depth {
+            Some(d) => {
+                let k = (d / 30.0).clamp(0.0, 1.0);
+                let water = Vec3::new(0.05, 0.27, 0.30).lerp(Vec3::new(0.01, 0.05, 0.08), k)
+                    * (0.15 + 0.85 * day);
+                (Color::srgb(water.x, water.y, water.z), 0.09 + 0.05 * k)
+            }
+            None => (color, density),
+        };
         let new = DistanceFog {
             color,
             directional_light_color: Color::NONE,
@@ -425,6 +439,17 @@ pub fn update_fog(
             }
         }
     }
+}
+
+/// Quanto la camera è sotto il pelo del mare o del laghetto (m), se lo è.
+pub fn underwater_depth(field: Option<&crate::terrain::TerrainField>, p: Vec3) -> Option<f32> {
+    let field = field?;
+    let level = match field.lake() {
+        Some((c, r, lake)) if c.distance(p.xz()) < r => lake,
+        _ if field.in_sea(p.x, p.z) => crate::terrain::SEA_LEVEL,
+        _ => return None,
+    };
+    (p.y < level - 0.05 && field.height_at(p.x, p.z) < p.y).then_some(level - p.y)
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -761,7 +786,7 @@ pub fn update_weather_audio(
         } else {
             ((state.wind - 1.0) / 8.0).clamp(0.0, 1.0) * 0.8 + 0.05 * state.cloud
         };
-        let target = Volume::Linear(master * level * inside);
+        let target = Volume::Linear(master * level * inside * crate::diving::muffle());
         if sink.volume() != target {
             sink.set_volume(target);
         }

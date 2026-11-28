@@ -211,6 +211,13 @@ impl TerrainField {
 
     /// Quota (m) del terreno in (x, z), interpolazione bilineare tra i vertici.
     pub fn height_at(&self, x: f32, z: f32) -> f32 {
+        // Fuori dalla griglia dell'isola c'è il fondale dell'anello (ADR 0067), non il bordo.
+        let half = size() / 2.0;
+        if (x.abs() > half || z.abs() > half)
+            && crate::region::current() == crate::region::Region::Isola
+        {
+            return crate::seabed::island_seabed(x, z);
+        }
         let max = (self.n - 1) as f32;
         let fx = ((x + size() / 2.0) / step()).clamp(0.0, max);
         let fz = ((z + size() / 2.0) / step()).clamp(0.0, max);
@@ -485,7 +492,14 @@ pub fn update_terrain(
                 .collect()
         })
         .unwrap_or_default();
-    let fence = cliff_fence(&field, &island);
+    // Sull'isola il mare è aperto fino al confine lontano (`seabed::limit_wall`): niente muro
+    // davanti alle scogliere né dove il fondale scende (ADR 0067). Sul continente resta com'era.
+    let isola = island.coast.is_none();
+    let (shore_mask, fence) = if isola {
+        (vec![false; field.h.len()], vec![false; field.h.len()])
+    } else {
+        (shore_mask, cliff_fence(&field, &island))
+    };
     let barrier = build_barrier(&field, &shore_mask, &fence, &piers);
     // La linea di riva (onde, gabbiani, paletti del debug) resta alla battigia, non alla barriera.
     let shore = shore_points(&field, &flood_ocean(&field, WAVE_LINE));
@@ -636,6 +650,9 @@ pub fn update_terrain(
                 perceptual_roughness: 0.2,
                 metallic: 0.0,
                 normal_map_texture: Some(waves.clone()),
+                // Da sott'acqua si vede la superficie (ADR 0067): prima era un foglio solo da sopra.
+                cull_mode: None,
+                double_sided: true,
                 ..Default::default()
             },
             extension: DistanceFade::sea(),
@@ -745,6 +762,36 @@ pub fn update_terrain(
         DebugRender::none(),
         Transform::default(),
     ));
+    if isola {
+        // Il fondale oltre la griglia, fino al confine del mare, e il muro del confine.
+        commands.spawn((
+            SceneNode,
+            TerrainExtra,
+            Ground,
+            RigidBody::Static,
+            crate::seabed::ring_collider(),
+            DebugRender::none(),
+            Mesh3d(meshes.add(gpu(crate::seabed::ring_mesh()))),
+            MeshMaterial3d(materials.add(StandardMaterial {
+                base_color: Color::srgb(0.72, 0.68, 0.58),
+                ..crate::pbr::material(
+                    &asset_server,
+                    "sand",
+                    crate::seabed::ring_uv_repeat(SAND_TILE_M),
+                )
+            })),
+            Transform::default(),
+            bevy::light::NotShadowCaster,
+        ));
+        commands.spawn((
+            SceneNode,
+            TerrainExtra,
+            RigidBody::Static,
+            crate::seabed::limit_wall(),
+            DebugRender::none(),
+            Transform::default(),
+        ));
+    }
     commands
         .entity(entity)
         .insert((Mesh3d(mesh_handle), collider));
@@ -842,7 +889,7 @@ fn smooth(e0: f32, e1: f32, x: f32) -> f32 {
 }
 
 /// Raggio dell'isola nella direzione dell'angolo `a` (m): costa frastagliata.
-fn island_radius(a: f32) -> f32 {
+pub(crate) fn island_radius(a: f32) -> f32 {
     let (c, s) = (a.cos(), a.sin());
     // Rumore periodico: campionato su un cerchio, così si chiude senza cucitura.
     let n1 = noise2(c * 2.2 + 11.0, s * 2.2 + 7.0);
@@ -987,7 +1034,8 @@ fn island_height(
     let land = land + height * cliff * smooth(0.66, 0.84, m);
     let start = 0.72 + (0.94 - 0.72) * cliff;
     let end = 1.0 + (0.995 - 1.0) * cliff;
-    land + (-3.5 - land) * smooth(start, end, m)
+    // Il mare: il fondale scende man mano che ci si allontana dalla costa (ADR 0067).
+    land + (crate::seabed::island_seabed(x, z) - land) * smooth(start, end, m)
 }
 
 fn build_field(
