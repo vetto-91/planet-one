@@ -2,6 +2,30 @@
 
 Formato versione: `vMAJOR.MINOR.FEATURE.BUGFIX` (vedi [docs/VERSIONING.md](docs/VERSIONING.md)).
 
+## Non ancora rilasciato — Correzioni
+
+- **Scala di rendering**: tornando al 100% la scena e l'interfaccia restavano sgranate, alla misura
+  dell'immagine ridotta (succedeva anche dopo `diagnosi`). Bevy ricalcola il target della camera solo
+  se cambia la proiezione o la finestra: ora si segnala. Copione `prove/scala-ritorno.txt`, nitidezza
+  misurata uguale a prima.
+- **`diagnosi`**: un riquadro dice a che prova si è e quanti secondi mancano, poi «Diagnosi FINITA:
+  premi F12».
+- **F12**:
+  - sulle inquadrature successive si può aggiungere la nota alla stessa segnalazione o aprirne una
+    nuova;
+  - «Annulla» cancella la foto appena fatta (con la cartella, se era la prima);
+  - ogni foto tenuta riscrive `log.txt` e `prestazioni.txt`.
+- **Windows**:
+  - ore locali nel log e nei nomi delle segnalazioni (prima erano in UTC);
+  - `installa_ia.bat` nel pacchetto: doppio clic per Ollama, modello e voce;
+  - `setup_ai.ps1` mostra bene le lettere accentate;
+  - il log dice se dialoghi con la IA, voce e microfono ci sono e cosa installare (righe `[AI]`);
+  - i suggerimenti nel menu indicano lo script giusto per il sistema.
+- **Pilota automatico**:
+  - `vai` cammina sulle strade del paese e schiva gli ostacoli invece di fermarsi contro le case;
+  - `scegli` dice quali scelte c'erano quando non trova quella chiesta;
+  - `beta_check.sh` confronta le foto anche con ffmpeg, se ImageMagick non legge i PNG.
+
 ## v0.0.73.0 — Una voce per ogni personaggio (2026-11-29)
 
 ADR 0069. Contiene anche le correzioni del tag v0.0.72.1, mai pubblicato come release (sezione sotto).
