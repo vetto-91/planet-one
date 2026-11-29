@@ -1,0 +1,15 @@
+# Barche (segnalazione 2026-11-28_20-37-43, v0.0.71.1): «le barche non hanno collision ed imbarcano
+# acqua». Dalla v0.0.72.0 il pagliolato sta sopra il pelo del mare e lo scafo ha i suoi collider: dal
+# molo si scende nella barca e ci si sta in piedi, asciutti.
+god on
+ia off
+meteo sereno
+ora 11
+tp 5.8 1.5 105.6
+aspetta 3
+verifica /giocatore/pos/1 > -0.6
+camera 170 50 4
+foto barca-dentro
+camera 80 25 6
+foto barca-fianco
+esci
