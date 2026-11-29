@@ -12,8 +12,8 @@
 #   ./scripts/setup_ai.sh --ollama --amd           # in più il supporto alle schede AMD (ROCm, ~1 GB)
 #   ./scripts/setup_ai.sh --pull                   # solo il modello, se Ollama c'è già
 #   MODEL=gemma4:e2b ./scripts/setup_ai.sh --pull  # modello più leggero
-#   ./scripts/setup_ai.sh --tts                    # Piper + voce it_IT-riccardo-x_low
-#   ./scripts/setup_ai.sh --tts --voice it_IT-paola-medium
+#   ./scripts/setup_ai.sh --tts                    # Piper + le tre voci dei personaggi (riccardo, paola, serena)
+#   ./scripts/setup_ai.sh --tts --voice it_IT-paola-medium   # una voce sola
 #   ./scripts/setup_ai.sh --tts --all-it           # tutte le voci italiane (da provare e scegliere)
 #   ./scripts/setup_ai.sh --stt                    # whisper.cpp (compilato qui) + ggml-base.bin (148 MB)
 #   aggiungi --yes per non chiedere conferma, --dry-run per vedere cosa verrebbe scaricato
@@ -32,8 +32,10 @@ WHISPER_MODEL="ggml-base.bin"
 WHISPER_MODEL_SHA256="60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe"
 VOICES_URL="https://huggingface.co/rhasspy/piper-voices/resolve/main/it/it_IT"
 IT_VOICES="riccardo/x_low paola/medium serena/medium serena/high"
+# Le voci base dei profili dei personaggi (assets/audio/voci/profili.txt, ADR 0068).
+GAME_VOICES="riccardo/x_low paola/medium serena/medium"
 
-PULL=0; OLLAMA=0; AMD=0; TTS=0; STT=0; ALL=0; YES=0; DRY=0; VOICE="it_IT-riccardo-x_low"
+PULL=0; OLLAMA=0; AMD=0; TTS=0; STT=0; ALL=0; YES=0; DRY=0; VOICE=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --pull) PULL=1 ;;
@@ -138,7 +140,7 @@ if [ "$TTS" = 1 ]; then
     *) echo "Piper: piattaforma non supportata da questo script ($(uname -s)-$(uname -m))."; exit 1 ;;
   esac
   PIPER_URL="https://github.com/rhasspy/piper/releases/download/$PIPER_TAG/$ASSET"
-  if [ "$ALL" = 1 ]; then LIST="$IT_VOICES"; else
+  if [ "$ALL" = 1 ]; then LIST="$IT_VOICES"; elif [ -z "$VOICE" ]; then LIST="$GAME_VOICES"; else
     # it_IT-<nome>-<qualità> -> <nome>/<qualità>
     n="${VOICE#it_IT-}"; LIST="${n%-*}/${n##*-}"
   fi

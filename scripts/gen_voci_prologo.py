@@ -6,16 +6,18 @@ dette da chi è nella condizione `quando: parla <abitante>` della tappa) e delle
 (`assets/world/segreti.txt`, dette dall'abitante della sezione) e dei compagni di strada
 (`assets/world/compagni.txt`, righe «chiave: battuta» nella sezione del compagno) e dei fumetti
 (`assets/world/battute.txt`, stesso formato). Per ogni battuta scrive
-`assets/audio/voci/prologo/<abitante>-<hash>.ogg`, con la voce della persona in `assets/ai/<abitante>.txt`.
+`assets/audio/voci/prologo/<abitante>-<hash>.ogg`, con la voce del suo profilo
+(`assets/audio/voci/profili.txt`, ADR 0068).
 
 L'hash è FNV-1a a 64 bit del testo della battuta così com'è nel file (con `{nome}`): il gioco lo
 ricalcola (`voice::line_clip`) e trova la clip senza bisogno di una mappa. Nella voce `{nome}` diventa
 «viaggiatore», perché il nome del giocatore non si può registrare prima.
 
-Genera solo i clip mancanti (`--force` li rifà tutti) e toglie quelli di battute che non esistono più.
+Genera solo i clip mancanti (`--force` li rifà tutti; con `--solo NOME` solo quelli di un personaggio) e
+toglie quelli di battute che non esistono più.
 Richiede Piper e le voci italiane installate: `./scripts/setup_ai.sh --tts`.
 
-Uso: scripts/gen_voci_prologo.py [--force] [--piper PERCORSO] [--elenco]
+Uso: scripts/gen_voci_prologo.py [--force] [--solo NOME] [--piper PERCORSO] [--elenco]
 """
 import argparse
 import re
@@ -24,7 +26,7 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from gen_tts_voci import convert_to_ogg, data_dir, find_piper, synthesize  # noqa: E402
+from gen_tts_voci import convert_to_ogg, find_piper, load_profiles, synthesize  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 MISSIONS = [ROOT / f"assets/quests/prologo/{n}.txt" for n in ("missioni", "secondarie", "eventi")]
@@ -32,9 +34,7 @@ SECRETS = ROOT / "assets/world/segreti.txt"
 COMPANIONS = ROOT / "assets/world/compagni.txt"
 BARKS = ROOT / "assets/world/battute.txt"
 VILLAGERS = ROOT / "assets/world/abitanti.txt"
-PERSONE = ROOT / "assets/ai"
 OUT = ROOT / "assets/audio/voci/prologo"
-MALE = "it_IT-riccardo-x_low"
 
 
 def fnv1a(text: str) -> str:
@@ -123,9 +123,8 @@ def bark_lines(path: Path):
     return out
 
 
-# Voce narrante delle scene raccontate (la traversata, `src/cutscene.rs`), un po' più lenta.
+# Voce narrante delle scene raccontate (la traversata, `src/cutscene.rs`): profilo «Narratore».
 NARRATOR = "Narratore"
-NARRATOR_VOICE = ("it_IT-paola-medium", 1.12)
 # Funzioni Rust con le righe delle scene raccontate: (file, nome della funzione).
 NARRATED = [(ROOT / "src/cutscene.rs", "departure_lines"), (ROOT / "src/crossing.rs", "return_lines")]
 
@@ -144,24 +143,6 @@ def narration_lines():
     return out
 
 
-def persona(speaker: str):
-    if speaker == NARRATOR:
-        return NARRATOR_VOICE
-    voce, scale = MALE, 1.0
-    path = PERSONE / f"{slug(speaker)}.txt"
-    if path.is_file():
-        for raw in path.read_text(encoding="utf-8").splitlines():
-            line = raw.strip()
-            if line.startswith("voce:"):
-                voce = line.split(":", 1)[1].strip() or MALE
-            elif line.startswith("velocita:"):
-                try:
-                    scale = float(line.split(":", 1)[1].strip().replace(",", "."))
-                except ValueError:
-                    pass
-    return voce, scale
-
-
 def spoken(line: str) -> str:
     return line.replace("{nome}", "viaggiatore")
 
@@ -170,6 +151,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--force", action="store_true")
     ap.add_argument("--piper")
+    ap.add_argument("--solo", help="solo le battute di questo personaggio")
     ap.add_argument("--elenco", action="store_true", help="mostra le battute senza generare nulla")
     args = ap.parse_args()
     pairs = [p for path in MISSIONS for p in mission_lines(path)] + secret_lines(SECRETS) + companion_lines(COMPANIONS) + bark_lines(BARKS) + narration_lines()
@@ -179,20 +161,22 @@ def main():
             print(f"{name}\t{s}\t{l}")
         print(f"{len(wanted)} battute")
         return
+    profiles = load_profiles()
+    missing = sorted({s for s, _ in wanted.values() if slug(s) not in profiles})
+    if missing:
+        sys.exit(f"Nessun profilo di voce per: {', '.join(missing)} (scripts/assign_voci.py)")
     piper = find_piper(args.piper)
     OUT.mkdir(parents=True, exist_ok=True)
     made = 0
     for name, (speaker, line) in sorted(wanted.items()):
+        if args.solo and slug(speaker) != slug(args.solo):
+            continue
         out = OUT / f"{name}.ogg"
         if out.exists() and not args.force:
             continue
-        voce, scale = persona(speaker)
-        model = data_dir() / "ai" / "voices" / f"{voce}.onnx"
-        if not model.is_file():
-            sys.exit(f"Voce non installata: {model.name}")
         with tempfile.TemporaryDirectory() as tmp:
             wav = Path(tmp) / "clip.wav"
-            synthesize(piper, model, scale, spoken(line), wav)
+            synthesize(piper, profiles[slug(speaker)], spoken(line), wav)
             convert_to_ogg(wav, out)
         made += 1
         print(f"  {name}: {line}")

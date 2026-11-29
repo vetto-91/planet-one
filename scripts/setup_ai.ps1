@@ -8,12 +8,12 @@
 #   .\scripts\setup_ai.ps1 -Ollama                 # Ollama del gioco + modello di testo
 #   .\scripts\setup_ai.ps1 -Ollama -Amd            # in più il supporto alle schede AMD (ROCm)
 #   .\scripts\setup_ai.ps1 -Pull                   # solo il modello, se Ollama c'è già
-#   .\scripts\setup_ai.ps1 -Tts                    # Piper + voce it_IT-riccardo-x_low
-#   .\scripts\setup_ai.ps1 -Tts -Voice it_IT-paola-medium
+#   .\scripts\setup_ai.ps1 -Tts                    # Piper + le tre voci dei personaggi (riccardo, paola, serena)
+#   .\scripts\setup_ai.ps1 -Tts -Voice it_IT-paola-medium   # una voce sola
 #   .\scripts\setup_ai.ps1 -Tts -AllIt             # tutte le voci italiane (da provare)
 #   aggiungi -Yes per non chiedere conferma, -DryRun per vedere cosa verrebbe scaricato
 # I download sono l'unico momento in cui serve internet (una tantum); dopo, tutto offline.
-param([switch]$Ollama, [switch]$Amd, [switch]$Pull, [switch]$Tts, [switch]$Stt, [switch]$AllIt, [switch]$Yes, [switch]$DryRun, [string]$Voice = "it_IT-riccardo-x_low")
+param([switch]$Ollama, [switch]$Amd, [switch]$Pull, [switch]$Tts, [switch]$Stt, [switch]$AllIt, [switch]$Yes, [switch]$DryRun, [string]$Voice = "")
 
 $model = if ($env:MODEL) { $env:MODEL } else { "gemma4:e4b" }
 $ollamaTag = "v0.40.18"
@@ -95,6 +95,7 @@ if ($Tts) {
     $asset = "piper_windows_amd64.zip"
     $piperUrl = "https://github.com/rhasspy/piper/releases/download/$piperTag/$asset"
     if ($AllIt) { $list = @("riccardo/x_low", "paola/medium", "serena/medium", "serena/high") }
+    elseif (-not $Voice) { $list = @("riccardo/x_low", "paola/medium", "serena/medium") }  # voci dei profili (ADR 0068)
     else { $n = $Voice -replace '^it_IT-', ''; $i = $n.LastIndexOf('-'); $list = @($n.Substring(0, $i) + "/" + $n.Substring($i + 1)) }
     Write-Host ""
     Write-Host "Voce (TTS locale): verranno scaricati, UNA TANTUM, da fonti ufficiali:"
