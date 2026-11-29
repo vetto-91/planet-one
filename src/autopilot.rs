@@ -672,7 +672,20 @@ pub fn run_autopilot(
                 keys.press(KeyCode::Enter);
                 pilot.held.push((PilotKey::Key(KeyCode::Enter), 0.05, true));
             }
-            None => pilot.fail(0, format!("scegli {wanted}: nessuna scelta così")),
+            // Il resoconto dice cosa c'era: scelte mostrate, dialogo aperto, chi parla, a che riga.
+            None => pilot.fail(
+                0,
+                format!(
+                    "scegli {wanted}: nessuna scelta così (scelte {:?}, dialogo {}, scegliendo {}, \
+                     chi {:?}, riga {}/{})",
+                    dialog.choices,
+                    if dialog.open { "aperto" } else { "chiuso" },
+                    dialog.choosing,
+                    dialog.speaker,
+                    dialog.index + 1,
+                    dialog.lines.len()
+                ),
+            ),
         }
     }
     if pilot.wait > 0.0 {
