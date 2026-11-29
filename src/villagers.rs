@@ -310,6 +310,39 @@ fn follow(
     }
 }
 
+/// Una guardia corre verso `target` e si ferma a un passo, per colpire.
+#[allow(clippy::too_many_arguments)]
+fn charge(
+    tf: &mut Transform,
+    vis: &mut Visibility,
+    npc: &mut Npc,
+    field: &TerrainField,
+    piers: &[(Vec2, f32)],
+    target: Vec3,
+    dt: f32,
+) {
+    *vis = Visibility::Visible;
+    npc.mode = NpcMode::Ready;
+    let here = Vec2::new(tf.translation.x, tf.translation.z);
+    let to = target.xz() - here;
+    let dist = to.length();
+    let next = if dist > crate::guards::STRIKE_KEEP {
+        here + to.normalize_or_zero()
+            * (crate::guards::RUN * dt).min(dist - crate::guards::STRIKE_KEEP)
+    } else {
+        here
+    };
+    tf.translation = Vec3::new(
+        next.x,
+        ground_y(field, piers, next.x, next.y) + CENTER_Y,
+        next.y,
+    );
+    if dist > 0.3 {
+        let want = Quat::from_rotation_y(yaw_towards(to));
+        tf.rotation = tf.rotation.slerp(want, (8.0 * dt).clamp(0.0, 1.0));
+    }
+}
+
 /// Componente di un abitante (routine).
 #[derive(Component)]
 pub struct Villager {
@@ -342,6 +375,36 @@ pub struct Villager {
     ghost: f32,
     /// Secondi che aspetta fermo, guardato dal giocatore (`HAIL_WAIT` al massimo).
     hail: f32,
+    /// Guardia in azione: il punto verso cui corre (un bandito, o il giocatore che l'ha
+    /// aggredita). Lo decide `guards::guards_act`; finché c'è, vale più della routine.
+    defend: Option<Vec3>,
+    /// Ha appena smesso di difendere: la routine riparte da dove si trova.
+    defended: bool,
+}
+
+impl Villager {
+    /// È una guardia (non il guardiano del faro, che ha solo la lanterna).
+    pub fn is_guard(&self) -> bool {
+        self.def.guard && self.def.name != "Ettore"
+    }
+
+    /// Una guardia a piedi e sveglia, che può correre in aiuto (non quelle di ronda sulle mura,
+    /// né chi riposa alla caserma, né il guardiano del faro).
+    pub fn guard_on_foot(&self) -> bool {
+        self.is_guard()
+            && self.def.wall.is_none()
+            && !self.hidden
+            && self.phase != Phase::Rest
+            && !self.following
+    }
+
+    /// Corre verso `at` (o torna alla sua giornata con `None`).
+    pub fn set_defend(&mut self, at: Option<Vec3>) {
+        if self.defend.is_some() && at.is_none() {
+            self.defended = true;
+        }
+        self.defend = at;
+    }
 }
 
 /// Stato di un abitante nel salvataggio.
@@ -720,6 +783,8 @@ pub fn spawn_villager(
                 stuck: 0.0,
                 ghost: 0.0,
                 hail: 0.0,
+                defend: None,
+                defended: false,
             },
             RigidBody::Kinematic,
             Collider::capsule(0.35, 1.0),
@@ -1305,6 +1370,21 @@ pub fn villager_routine(
             && v.def.wall.is_none()
             && (v.phase == Phase::Called || want == Phase::Called)
         {
+            v.path.clear();
+            v.phase = if matches!(want, Phase::Night | Phase::Rest) {
+                Phase::Work
+            } else {
+                Phase::Night
+            };
+        }
+        // Una guardia in azione corre verso il bandito (o verso chi l'ha aggredita); quando smette,
+        // la sua giornata riparte da dove si trova (stesso trucco del cambio di fase qui sopra).
+        if let Some(target) = v.defend {
+            charge(&mut tf, &mut vis, &mut npc, &field, piers, target, dt);
+            v.path.clear();
+            continue;
+        }
+        if std::mem::take(&mut v.defended) {
             v.path.clear();
             v.phase = if matches!(want, Phase::Night | Phase::Rest) {
                 Phase::Work

@@ -22,6 +22,7 @@ const HELP: &[(&str, &str)] = &[
     ("pulisci", "svuota la shell"),
     ("reset", "ricostruisce la scena"),
     ("god [on|off]", "invulnerabile"),
+    ("bandito", "un bandito a otto passi, già all'inseguimento"),
     (
         "noclip [on|off]",
         "attraversa i muri e vola (Spazio sale, Ctrl scende)",
@@ -254,6 +255,7 @@ pub enum Cmd {
     /// Viaggio in un'altra regione del mondo.
     Region(crate::region::Region),
     God(Option<bool>),
+    Bandit,
     Noclip(Option<bool>),
     Invisible(Option<bool>),
     Teleport(Target),
@@ -458,6 +460,7 @@ pub fn parse(line: &str) -> Result<Cmd, String> {
             None => Err("uso: copione <file>".into()),
         },
         "god" | "godmode" => Ok(Cmd::God(switch(args.first())?)),
+        "bandito" => Ok(Cmd::Bandit),
         "noclip" => Ok(Cmd::Noclip(switch(args.first())?)),
         "invisibile" | "invis" => Ok(Cmd::Invisible(switch(args.first())?)),
         "tp" | "teletrasporto" => parse_teleport(args),
@@ -844,6 +847,10 @@ fn run(cmd: Cmd, shell: &mut Shell, ctx: &mut ShellCtx) {
         Cmd::God(v) => {
             let on = apply_switch(&mut ctx.cheats.god, v);
             shell.say(format!("godmode {}", on_off(on)));
+        }
+        Cmd::Bandit => {
+            crate::guards::request_bandit();
+            shell.say("un bandito ti ha visto");
         }
         Cmd::Noclip(v) => {
             let on = apply_switch(&mut ctx.cheats.noclip, v);

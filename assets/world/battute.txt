@@ -56,6 +56,92 @@ duello-inizio: In guardia! Piano, eh: è solo una prova.
 duello-colpo: Ahi! Bel colpo. Un'altra volta!
 duello-fine: Basta, basta! Così si impara. Adesso so dove sbaglio.
 difesa: Arrivano dal bosco! Stammi vicino, io tengo la strada!
+# Guardie in azione (guards.rs): contro un bandito, se aggredite, all'arresto.
+aiuto: Ehi, tu! Giù le armi, subito!
+aggredita: Sei impazzito? All'armi, all'armi!
+arresto: Giù a terra! In nome della legge, sei in arresto.
 
 [Guardia Aldo]
 difesa: Avanti, ragazzo! Tienila, quella strada!
+# Guardie in azione (guards.rs): contro un bandito, se aggredite, all'arresto.
+aiuto: Fermo lì, brigante! Lascia stare quella persona!
+aggredita: Ah, così? Hai alzato le mani su una guardia!
+arresto: Basta così. Sei in arresto.
+
+[Guardia Bruno]
+# Guardie in azione (guards.rs): contro un bandito, se aggredite, all'arresto.
+aiuto: Ehi, tu! Giù le armi, subito!
+aggredita: Sei impazzito? All'armi, all'armi!
+arresto: Giù a terra! In nome della legge, sei in arresto.
+
+[Guardia Ennio]
+# Guardie in azione (guards.rs): contro un bandito, se aggredite, all'arresto.
+aiuto: Alla larga dalla gente del paese, canaglia!
+aggredita: Questa la paghi cara. Guardie!
+arresto: Fine della corsa. Vieni con noi, alla caserma.
+
+[Guardia Carlo]
+# Guardie in azione (guards.rs): contro un bandito, se aggredite, all'arresto.
+aiuto: Fermo lì, brigante! Lascia stare quella persona!
+aggredita: Ah, così? Hai alzato le mani su una guardia!
+arresto: Basta così. Sei in arresto.
+
+[Guardia Fausto]
+# Guardie in azione (guards.rs): contro un bandito, se aggredite, all'arresto.
+aiuto: Alla larga dalla gente del paese, canaglia!
+aggredita: Questa la paghi cara. Guardie!
+arresto: Fine della corsa. Vieni con noi, alla caserma.
+
+[Guardia Gino]
+# Guardie in azione (guards.rs): contro un bandito, se aggredite, all'arresto.
+aiuto: Fermo lì, brigante! Lascia stare quella persona!
+aggredita: Ah, così? Hai alzato le mani su una guardia!
+arresto: Basta così. Sei in arresto.
+
+[Guardia Ivo]
+# Guardie in azione (guards.rs): contro un bandito, se aggredite, all'arresto.
+aiuto: Ehi, tu! Giù le armi, subito!
+aggredita: Sei impazzito? All'armi, all'armi!
+arresto: Giù a terra! In nome della legge, sei in arresto.
+
+[Guardia Livio]
+# Guardie in azione (guards.rs): contro un bandito, se aggredite, all'arresto.
+aiuto: Alla larga dalla gente del paese, canaglia!
+aggredita: Questa la paghi cara. Guardie!
+arresto: Fine della corsa. Vieni con noi, alla caserma.
+
+[Guardia Mario]
+# Guardie in azione (guards.rs): contro un bandito, se aggredite, all'arresto.
+aiuto: Fermo lì, brigante! Lascia stare quella persona!
+aggredita: Ah, così? Hai alzato le mani su una guardia!
+arresto: Basta così. Sei in arresto.
+
+[Capitano Dario]
+# Guardie in azione (guards.rs): contro un bandito, se aggredite, all'arresto.
+aiuto: Ehi, tu! Giù le armi, subito!
+aggredita: Sei impazzito? All'armi, all'armi!
+arresto: Giù a terra! In nome della legge, sei in arresto.
+
+[Guardia Greta]
+# Guardie in azione (guards.rs): contro un bandito, se aggredite, all'arresto.
+aiuto: Alla larga dalla gente del paese, canaglia!
+aggredita: Questa la paghi cara. Guardie!
+arresto: Fine della corsa. Vieni con noi, alla caserma.
+
+[Guardia Tancredi]
+# Guardie in azione (guards.rs): contro un bandito, se aggredite, all'arresto.
+aiuto: Fermo lì, brigante! Lascia stare quella persona!
+aggredita: Ah, così? Hai alzato le mani su una guardia!
+arresto: Basta così. Sei in arresto.
+
+[Guardia Vespero]
+# Guardie in azione (guards.rs): contro un bandito, se aggredite, all'arresto.
+aiuto: Ehi, tu! Giù le armi, subito!
+aggredita: Sei impazzito? All'armi, all'armi!
+arresto: Giù a terra! In nome della legge, sei in arresto.
+
+[Narratore]
+# L'arresto (guards.rs): la scena raccontata mentre le guardie ti portano in cella.
+arresto-1: Le guardie ti bloccano a terra, ti legano le mani e ti trascinano alla caserma.
+arresto-2: Passano le ore in una cella fredda, sulla paglia, con la porta chiusa a chiave.
+arresto-3: Poi la porta si riapre: paghi la multa e ti rimettono in strada.

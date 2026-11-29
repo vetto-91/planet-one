@@ -462,6 +462,7 @@ pub fn update_darts(
         (&GlobalTransform, &mut crate::combat::EnemyHealth),
         With<crate::entities::Enemy>,
     >,
+    guards: Query<(Entity, &GlobalTransform), With<crate::guards::GuardHealth>>,
 ) {
     let dt = time.delta_secs();
     for (e, mut tf, mut dart) in &mut darts {
@@ -486,14 +487,25 @@ pub fn update_darts(
         }
         tf.translation += step;
         let mid = from + step / 2.0;
+        let mut hit = false;
         for (et, mut hp) in &mut enemies {
             if hp.current > 0.0 && et.translation().distance(mid) < 1.2 {
                 hp.current = (hp.current - dart.damage).max(0.0);
                 skills::train(Skill::Magic, 4.0);
                 info!("[MAGIA] dardo su nemico: vita -> {:.0}", hp.current);
                 commands.entity(e).despawn();
+                hit = true;
                 break;
             }
+        }
+        // Anche una guardia, se le si tira addosso (`guards`).
+        if !hit
+            && let Some((g, _)) = guards
+                .iter()
+                .find(|(_, gt)| gt.translation().distance(mid) < 1.2)
+        {
+            crate::guards::hit(g, dart.damage);
+            commands.entity(e).despawn();
         }
     }
 }

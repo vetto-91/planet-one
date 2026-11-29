@@ -127,9 +127,10 @@ pub fn player_attack(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     time: Res<Time>,
-    (character, mut awareness): (
+    (character, mut awareness, guards): (
         Res<crate::character::Character>,
         ResMut<crate::stealth::Awareness>,
+        Query<(Entity, &GlobalTransform), With<crate::guards::GuardHealth>>,
     ),
 ) {
     swing.0 = (swing.0 - time.delta_secs()).max(0.0);
@@ -207,6 +208,16 @@ pub fn player_attack(
     swing.0 = SWING_TIME;
     crate::vitals::spend(crate::vitals::SWING_COST);
     if hit.is_empty() {
+        // Nessun nemico davanti: una guardia a portata prende il colpo (`guards`, l'allarme).
+        if let Some((g, _)) = guards
+            .iter()
+            .map(|(g, t)| (g, t.translation() - p))
+            .filter(|(_, to)| to.length() <= stats.range && to.normalize_or_zero().dot(pf) >= 0.3)
+            .min_by(|a, b| a.1.length().total_cmp(&b.1.length()))
+        {
+            combat.attack_cd = stats.cooldown;
+            crate::guards::hit(g, stats.damage * character.stats.melee_factor());
+        }
         return;
     }
     combat.attack_cd = stats.cooldown;
@@ -308,6 +319,7 @@ pub fn update_arrows(
     solids: Query<(), ArrowSolids>,
     mut arrows: Query<(Entity, &mut Transform, &mut Arrow)>,
     mut enemies: Query<(&GlobalTransform, &mut EnemyHealth), With<Enemy>>,
+    guards: Query<(Entity, &GlobalTransform), With<crate::guards::GuardHealth>>,
 ) {
     let dt = time.delta_secs();
     for (e, mut tf, mut a) in &mut arrows {
@@ -349,6 +361,15 @@ pub fn update_arrows(
                 hit = true;
                 break;
             }
+        }
+        // Anche una guardia (`guards`): la freccia la ferisce e scatta l'allarme.
+        if !hit
+            && let Some((g, _)) = guards
+                .iter()
+                .find(|(_, gt)| gt.translation().distance(mid) < 1.1)
+        {
+            crate::guards::hit(g, ARROW_DAMAGE * a.power);
+            hit = true;
         }
         if hit {
             commands.entity(e).despawn();

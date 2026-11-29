@@ -9,7 +9,7 @@ use bevy_egui::{EguiContexts, egui};
 use crate::region::Region;
 
 /// Secondi di dissolvenza all'inizio.
-const FADE_SECS: f32 = 1.2;
+pub const FADE_SECS: f32 = 1.2;
 
 /// Secondi di una riga: il tempo di leggerla con calma (e di sentirla dalla voce narrante, che dice
 /// circa 17 caratteri al secondo); prima erano 3,2 s per tutte e le righe lunghe correvano via

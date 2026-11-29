@@ -1466,6 +1466,19 @@ pub fn snapshot(world: &mut World) -> Value {
         .map(|w| w.physical_width());
     state["vista"]["bersaglio_x"] = json!(target.map(|t| t.x));
     state["vista"]["finestra_x"] = json!(window);
+    // Le guardie (segnalazione 2026-11-28_19-44-18): allarme, arresto in corso, nemici vivi.
+    let alarm = world
+        .get_resource::<crate::guards::GuardAlarm>()
+        .is_some_and(|a| a.hostile);
+    let arrest = world
+        .get_resource::<crate::guards::Arrest>()
+        .is_some_and(|a| a.pending);
+    let chasing = world
+        .query_filtered::<(&crate::combat::EnemyHealth, &crate::entities::EnemyMind), With<crate::entities::Enemy>>()
+        .iter(world)
+        .filter(|(h, m)| h.current > 0.0 && m.chase)
+        .count();
+    state["guardie"] = json!({ "allarme": alarm, "arresto": arrest, "inseguono": chasing });
     state
 }
 

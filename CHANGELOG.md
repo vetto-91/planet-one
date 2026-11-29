@@ -2,6 +2,16 @@
 
 Formato versione: `vMAJOR.MINOR.FEATURE.BUGFIX` (vedi [docs/VERSIONING.md](docs/VERSIONING.md)).
 
+## In sviluppo — Le guardie
+
+- **Le guardie difendono il giocatore** (ADR 0071): un bandito che ti insegue vicino a una guardia, anche
+  dentro il paese, se la trova addosso («Fermo lì, brigante!») e cade sotto la sua lancia.
+- **Aggredire una guardia** (un colpo, una freccia, un dardo) mette in allarme tutte le guardie vicine:
+  ti inseguono e ti colpiscono. Con poca vita non muori: vieni **arrestato**. Cella alla caserma, multa
+  di metà delle monete, qualche ora che passa, poi di nuovo in strada davanti alla caserma. Scappando
+  lontano dalle guardie per un po', l'allarme cessa.
+- Shell: `bandito` fa comparire un bandito già all'inseguimento. Copione `prove/guardie.txt`.
+
 ## v0.0.76.0 — Il fuoco crepita, chi si scotta si lamenta (2026-11-29)
 
 - **Il fuoco crepita**: falò, focolari e caminetti accesi e il braciere del faro hanno il rumore della

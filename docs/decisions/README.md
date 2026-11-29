@@ -95,3 +95,4 @@ Pro, contro, impatto sul codice e sulla roadmap.
 | 0068 | Il terreno appartiene a una regione, e il controllo degli appoggi | accettato |
 | 0069 | Una voce per personaggio | accettato |
 | 0070 | Il ruscello in un canale, sempre visibile, fino al mare | accettato |
+| 0071 | Le guardie difendono il giocatore e arrestano chi le aggredisce | accettato |

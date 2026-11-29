@@ -1,0 +1,32 @@
+# Guardie (segnalazione 2026-11-28_19-44-18): 1) un bandito che insegue il giocatore vicino a una
+# guardia se la trova addosso e cade; 2) chi colpisce una guardia mette in allarme le guardie, e con
+# poca vita viene arrestato (cella, multa di metà delle monete, poi fuori dalla caserma).
+ia off
+meteo sereno
+ora 11
+tp guardia carlo
+aspetta 3
+dump inizio
+bandito
+attendi /guardie/inseguono = 0 25
+dump dopo-bandito
+foto bandito
+# 2) Aggredire una guardia.
+# Il colpo va dove è girato il personaggio: ci si avvicina camminando, poi si colpisce.
+aspetta 6
+tp -4 1 23.4
+aspetta 1
+vai guardia carlo
+aspetta 4
+guarda guardia carlo
+premi click
+aspetta 0.5
+verifica /guardie/allarme = true
+attendi /guardie/arresto = true 40
+foto arresto
+attendi /guardie/arresto = false 40
+# Partita nuova: 30 monete, la multa è la metà.
+verifica /inventario/Coin = 15
+dump dopo-arresto
+foto fuori-caserma
+esci
