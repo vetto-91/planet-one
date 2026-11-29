@@ -1,0 +1,63 @@
+# FPS al faro a inquadrature ferme, di giorno e di notte (dopo il faro nuovo, v0.0.75.0): tre
+# misure per inquadratura (stato-<vista>-<n>.json, campo fps). Da lanciare senza limite di FPS
+# (PLANET_ONE_HEADLESS=libero) per confrontare due versioni. Misura del 2026-11-29, 1920×1080, mediana
+# di 24 misure per vista: notte dal mare 143 FPS con la v0.0.74.0, 154 con la v0.0.76.0; ai piedi del
+# faro 78 e 80. Il faro nuovo non costa FPS; l’«1% peggiore» del copione `faro` viene dai cambi di
+# vista (teletrasporti, materiali nuovi da preparare).
+god on
+ia off
+meteo sereno
+ora 12
+noclip on
+tp -14 15 118
+camera 0 4 5
+aspetta 6
+dump giorno-mare-1
+aspetta 1
+dump giorno-mare-2
+aspetta 1
+dump giorno-mare-3
+tp -14 7.6 94
+prima-persona
+camera 0 5
+aspetta 4
+dump giorno-vano-1
+aspetta 1
+dump giorno-vano-2
+aspetta 1
+dump giorno-vano-3
+prima-persona off
+tp 0 3 70
+camera 180 5 10
+aspetta 4
+dump giorno-paese-1
+aspetta 1
+dump giorno-paese-2
+aspetta 1
+dump giorno-paese-3
+ora 22
+tp -14 15 118
+camera 0 4 5
+aspetta 6
+dump notte-mare-1
+aspetta 1
+dump notte-mare-2
+aspetta 1
+dump notte-mare-3
+tp 0 3 70
+camera 180 5 10
+aspetta 4
+dump notte-paese-1
+aspetta 1
+dump notte-paese-2
+aspetta 1
+dump notte-paese-3
+tp -14 3 104
+camera 0 8 10
+aspetta 4
+dump notte-piede-1
+aspetta 1
+dump notte-piede-2
+aspetta 1
+dump notte-piede-3
+esci
