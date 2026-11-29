@@ -404,10 +404,16 @@ pub const WELL_SHAFT_HOLE: (Vec2, Vec2) = (
 );
 /// Quota (locale del pozzo) dell'acqua: quella della vasca nella Camera di Risonanza, 4 m sotto il
 /// bordo (segnalazioni 2026-11-18_22-36-48 e 23-57-19: il pozzo sembrava una pozzanghera).
-pub const WELL_WATER_Y: f32 = RES_FLOOR + 0.34;
+/// Sta sopra il fondo della vasca e sotto il suo bordo: prima era 1 cm sotto la pietra della vasca,
+/// che la copriva (segnalazione 2026-11-28_19-57-43: «nel pozzo manca l'acqua»).
+pub const WELL_WATER_Y: f32 = RES_FLOOR + 0.32;
 /// Pavimento e soffitto della camera (quote locali del pozzo).
 const RES_FLOOR: f32 = -3.4;
 const RES_CEIL: f32 = -0.6;
+/// Fondo della vasca sotto il pozzo: l'acqua (`WELL_WATER_Y`) le sta 22 cm sopra.
+const TUB_BED: f32 = RES_FLOOR + 0.1;
+/// Semilato interno della vasca (fino al bordo).
+pub const WELL_TUB_IN: f32 = 1.55;
 const COPPER_COL: Col = [0.42, 0.2, 0.09, 1.0];
 
 /// La camera sotto il pozzo: una stanza di pietra con la colonna del pozzo che scende in una vasca,
@@ -470,26 +476,37 @@ pub fn resonance_chamber(b: &mut B, int: &mut Interior) {
     // dall'alto si vede l'acqua della vasca giù in fondo.
     let (o, i) = (1.0, WELL_SHAFT);
     for (min, max) in [
-        (v(-o, RES_FLOOR + 0.3, -o), v(o, -0.05, -i)),
-        (v(-o, RES_FLOOR + 0.3, i), v(o, -0.05, o)),
-        (v(-o, RES_FLOOR + 0.3, -i), v(-i, -0.05, i)),
-        (v(i, RES_FLOOR + 0.3, -i), v(o, -0.05, i)),
+        (v(-o, TUB_BED, -o), v(o, -0.05, -i)),
+        (v(-o, TUB_BED, i), v(o, -0.05, o)),
+        (v(-o, TUB_BED, -i), v(-i, -0.05, i)),
+        (v(i, TUB_BED, -i), v(o, -0.05, i)),
     ] {
         rock(b, int, min, max);
     }
-    b.cuboid(
-        v(-1.8, RES_FLOOR, -1.8),
-        v(1.8, RES_FLOOR + 0.35, 1.8),
-        STONE_DARK,
-    );
-    int.walls
-        .push((v(0.0, RES_FLOOR + 0.17, 0.0), v(3.6, 0.35, 3.6)));
+    // La vasca: fondo basso e un bordo tutto attorno, con l'acqua in mezzo (`WELL_WATER_Y`) che
+    // si vede sia dalla camera sia dall'alto, giù per la canna.
+    b.cuboid(v(-1.8, RES_FLOOR, -1.8), v(1.8, TUB_BED, 1.8), STONE_DARK);
+    const TUB_RIM: f32 = RES_FLOOR + 0.45;
+    for (min, max) in [
+        (v(-1.8, TUB_BED, -1.8), v(1.8, TUB_RIM, -WELL_TUB_IN)),
+        (v(-1.8, TUB_BED, WELL_TUB_IN), v(1.8, TUB_RIM, 1.8)),
+        (
+            v(-1.8, TUB_BED, -WELL_TUB_IN),
+            v(-WELL_TUB_IN, TUB_RIM, WELL_TUB_IN),
+        ),
+        (
+            v(WELL_TUB_IN, TUB_BED, -WELL_TUB_IN),
+            v(1.8, TUB_RIM, WELL_TUB_IN),
+        ),
+    ] {
+        b.cuboid(min, max, STONE_DARK);
+    }
+    // Il collider resta un blocco unico all'altezza del bordo: nella vasca non si entra.
+    int.walls.push((
+        v(0.0, (RES_FLOOR + TUB_RIM) / 2.0, 0.0),
+        v(3.6, TUB_RIM - RES_FLOOR, 3.6),
+    ));
     b.force = Some(Mat::Plain);
-    b.cuboid_c(
-        v(0.0, RES_FLOOR + 0.3, 0.0),
-        v(3.3, 0.04, 3.3),
-        [0.05, 0.18, 0.26, 1.0],
-    );
     // Il cavo di rame: esce dalla colonna e corre verso est, dentro il muro.
     b.cuboid_c(
         v((1.0 + x1) / 2.0, -1.7, 0.0),

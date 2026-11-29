@@ -2350,9 +2350,10 @@ fn well(b: &mut B, int: &mut Interior) -> Vec<(Vec3, Vec3)> {
     }
     // L'acqua sta giù in fondo alla canna, al livello della vasca nella Camera di Risonanza
     // (la canna scende cava dentro la colonna, `places::resonance_chamber`).
+    // Un piano solo, largo quanto la vasca: si vede dalla canna e dalla camera.
     int.water.push((
         Vec3::new(0.0, crate::places::WELL_WATER_Y, 0.0),
-        Vec2::splat(IN),
+        Vec2::splat(crate::places::WELL_TUB_IN),
     ));
     for s in [-1.0f32, 1.0] {
         b.cuboid_c(

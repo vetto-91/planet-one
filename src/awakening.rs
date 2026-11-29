@@ -17,6 +17,14 @@ use crate::inventory::{Inventory, ItemKind, Relic};
 
 /// La pozza dove ci si specchia, e i quattro oggetti tra i rottami (classe, punto).
 pub const POOL: Vec2 = Vec2::new(34.0, 84.5);
+/// Buco nel terreno dentro il pozzo della spiaggia (minimo e massimo attorno a `POOL`): la canna
+/// scende quadrata fino all'acqua, 2,8 m sotto il terreno (segnalazione 2026-11-28_20-39-30).
+pub const POOL_HOLE: (Vec2, Vec2) = (Vec2::new(-0.55, -0.55), Vec2::new(0.55, 0.55));
+/// Profondità dell'acqua del pozzo sotto il terreno (m).
+const POOL_WATER_DEPTH: f32 = 2.8;
+/// Semilato della lastra di pietra attorno al pozzo: copre il bordo del buco, che segue le celle
+/// del terreno (passo 0,5 m) e può allargarsi di una cella oltre `POOL_HOLE`.
+const POOL_APRON: f32 = 1.15;
 pub const RELICS: [(Class, Vec2); 4] = [
     // Il Guerriero lontano dalle botti, che lo coprivano (segnalazione 2026-11-18_22-49-24).
     (Class::Warrior, Vec2::new(25.8, 87.2)),
@@ -172,14 +180,12 @@ pub fn stage_beach(
     let far = players.single().map_or(true, |p| {
         p.translation().xz().distance(RELICS_CENTER) > RELICS_HIDE
     });
-    if !awake_needed(&character, &missions) {
-        for e in pools.iter().chain(relics.iter().map(|(e, _)| e)) {
-            commands.entity(e).despawn();
-        }
-        return;
-    }
     let ground = |p: Vec2| Vec3::new(p.x, field.height_at(p.x, p.y), p.y);
-    if character.awakening == 0 && pools.is_empty() {
+    // Il pozzo resta anche dopo il risveglio: il terreno ha il buco della canna (`POOL_HOLE`).
+    if pools.is_empty()
+        && field.is_current()
+        && crate::region::current() == crate::region::Region::Isola
+    {
         let rock = pbr.get(crate::pbr::Mat::Stone);
         let wood = pbr.get(crate::pbr::Mat::Planks);
         // L'anello stende la texture una volta su tutto il giro (6 m) e su tutta l'altezza: la
@@ -237,10 +243,59 @@ pub fn stage_beach(
                     })),
                     Transform::from_xyz(0.0, RIM_H + 0.04, 0.0).with_rotation(upright),
                 ));
+                // La canna quadrata sotto il parapetto, fino a sotto l'acqua, e il fondo.
+                let (inner, wall) = (0.58, 0.3);
+                let deep = POOL_WATER_DEPTH + 0.5;
+                for (size, at) in [
+                    (Vec3::new(2.0 * (inner + wall), deep, wall), Vec3::Z),
+                    (Vec3::new(2.0 * (inner + wall), deep, wall), -Vec3::Z),
+                    (Vec3::new(wall, deep, 2.0 * inner), Vec3::X),
+                    (Vec3::new(wall, deep, 2.0 * inner), -Vec3::X),
+                ] {
+                    c.spawn((
+                        Mesh3d(meshes.add(crate::pbr::with_tangents(Cuboid::from_size(size)))),
+                        MeshMaterial3d(rock.clone()),
+                        Transform::from_translation(
+                            at * (inner + wall / 2.0) - Vec3::Y * (deep / 2.0 + 0.2),
+                        ),
+                    ));
+                }
                 c.spawn((
-                    Mesh3d(meshes.add(Circle::new(0.62))),
+                    Mesh3d(meshes.add(Cuboid::new(2.0 * inner, 0.1, 2.0 * inner))),
+                    MeshMaterial3d(rock.clone()),
+                    Transform::from_xyz(0.0, -deep - 0.15, 0.0),
+                ));
+                // La lastra attorno: copre il bordo del buco nel terreno, anche in pendenza.
+                // Una cornice, con la canna aperta in mezzo.
+                let side = POOL_APRON - inner;
+                for (size, at) in [
+                    (
+                        Vec3::new(2.0 * POOL_APRON, 0.5, side),
+                        Vec3::Z * (inner + side / 2.0),
+                    ),
+                    (
+                        Vec3::new(2.0 * POOL_APRON, 0.5, side),
+                        -Vec3::Z * (inner + side / 2.0),
+                    ),
+                    (
+                        Vec3::new(side, 0.5, 2.0 * inner),
+                        Vec3::X * (inner + side / 2.0),
+                    ),
+                    (
+                        Vec3::new(side, 0.5, 2.0 * inner),
+                        -Vec3::X * (inner + side / 2.0),
+                    ),
+                ] {
+                    c.spawn((
+                        Mesh3d(meshes.add(crate::pbr::with_tangents(Cuboid::from_size(size)))),
+                        MeshMaterial3d(rock.clone()),
+                        Transform::from_translation(at - Vec3::Y * 0.2),
+                    ));
+                }
+                c.spawn((
+                    Mesh3d(meshes.add(Circle::new(inner + 0.05))),
                     MeshMaterial3d(water),
-                    Transform::from_xyz(0.0, 0.2, 0.0).with_rotation(upright),
+                    Transform::from_xyz(0.0, -POOL_WATER_DEPTH, 0.0).with_rotation(upright),
                     bevy::light::NotShadowCaster,
                 ));
                 // Montanti, traversa, corda e secchio.
@@ -274,6 +329,12 @@ pub fn stage_beach(
                     crate::camera::BlocksCamera,
                 ));
             });
+    }
+    if !awake_needed(&character, &missions) {
+        for (e, _) in &relics {
+            commands.entity(e).despawn();
+        }
+        return;
     }
     if character.awakening <= 1 && relics.is_empty() {
         let iron = pbr.get(crate::pbr::Mat::Iron);
