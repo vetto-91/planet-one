@@ -2,7 +2,7 @@
 
 Formato versione: `vMAJOR.MINOR.FEATURE.BUGFIX` (vedi [docs/VERSIONING.md](docs/VERSIONING.md)).
 
-## In sviluppo — Faro
+## v0.0.75.0 — Il faro: finestre vere, cabina di vetro, fascio sul mare (2026-11-29)
 
 - **Finestre vere**: vani nel muro con vetro apribile e scuri, come nelle case; 13 lungo la torre,
   anche a est e a ovest, all'altezza degli occhi di chi sale la chiocciola, mai dietro i gradini.
