@@ -2,6 +2,23 @@
 
 Formato versione: `vMAJOR.MINOR.FEATURE.BUGFIX` (vedi [docs/VERSIONING.md](docs/VERSIONING.md)).
 
+## In sviluppo — Acqua
+
+- **Ruscello** (ADR 0070):
+  - non sparisce più da certe angolazioni: prima gli strati di sabbia e roccia, a volte disegnati
+    dopo, lo coprivano;
+  - scorre in un canale con le sponde ripide e il letto di sassi, e arriva fino al mare;
+  - niente più fessura visibile fra acqua e terreno nelle curve;
+  - l'acqua scorre: strisce di schiuma che scendono a valle, tante nelle rapide e un filo lungo le
+    sponde (ferme con le onde spente).
+- **Sorgente**: una polla fra le pietre in cima al ruscello, con l'acqua che ribolle, goccioline e un
+  gorgoglio che si sente da vicino.
+- **Pozzi**:
+  - quello della spiaggia è profondo, con l'acqua in fondo alla canna, e resta anche dopo il
+    risveglio;
+  - in quello della piazza si vede l'acqua: prima la copriva la pietra della vasca.
+- Copione `prove/acqua.txt` con le foto dei punti segnalati.
+
 ## v0.0.73.1 — Correzioni: grafica nitida, F12, Windows (2026-11-29)
 
 - **Scala di rendering**: tornando al 100% la scena e l'interfaccia restavano sgranate, alla misura

@@ -71,6 +71,7 @@ mod shop;
 mod side_scenes;
 mod skills;
 mod sky;
+mod spring;
 mod stance;
 mod stealth;
 mod tailing;
@@ -292,6 +293,7 @@ fn main() -> AppExit {
         .add_plugins(settings_ui::plugin)
         .add_plugins(main_menu::plugin)
         .add_plugins(shop::plugin)
+        .add_plugins(spring::plugin)
         .add_plugins(bells::plugin)
         .add_plugins(ambience::plugin)
         .add_plugins(terrain::plugin)

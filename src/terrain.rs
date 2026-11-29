@@ -87,6 +87,40 @@ impl MaterialExtension for DistanceFade {
     }
 }
 
+/// Acqua del ruscello: scorre e fa schiuma nelle rapide (`assets/shaders/stream.wesl`).
+pub type StreamMaterial = ExtendedMaterial<StandardMaterial, StreamFlow>;
+
+/// Parametri dello shader del ruscello: (velocità della corrente, schiuma delle rapide, -, -).
+#[derive(Asset, AsBindGroup, Reflect, Debug, Clone, Default)]
+pub struct StreamFlow {
+    #[uniform(100)]
+    pub params: Vec4,
+}
+
+/// Velocità della corrente nello shader e quanta schiuma fanno le rapide.
+pub const STREAM_FLOW: Vec4 = Vec4::new(1.0, 1.0, 0.0, 0.0);
+
+impl MaterialExtension for StreamFlow {
+    fn fragment_shader() -> ShaderRef {
+        "shaders/stream.wesl".into()
+    }
+
+    /// Come il mare: niente normali dal prepass, che sarebbero quelle del fondo sotto l'acqua.
+    fn specialize(
+        _pipeline: &bevy::pbr::MaterialExtensionPipeline,
+        descriptor: &mut bevy::render::render_resource::RenderPipelineDescriptor,
+        _layout: &bevy::mesh::MeshVertexBufferLayoutRef,
+        _key: bevy::pbr::MaterialExtensionKey<Self>,
+    ) -> Result<(), bevy::render::render_resource::SpecializedMeshPipelineError> {
+        if let Some(fragment) = descriptor.fragment.as_mut() {
+            fragment
+                .shader_defs
+                .retain(|d| d != &bevy::shader::ShaderDefVal::from("LOAD_PREPASS_NORMALS"));
+        }
+        Ok(())
+    }
+}
+
 /// Il mare è trasparente fino a `SEA_CLEAR_M` metri dalla camera e opaco da `SEA_OPAQUE_M`:
 /// la camera sta qualche metro dietro al giocatore, quindi il fondale si vede fino a una
 /// decina di metri da lui.
@@ -113,7 +147,8 @@ impl DistanceFade {
 
 /// Registra il materiale del mare e dei dischi.
 pub fn plugin(app: &mut App) {
-    app.add_plugins(MaterialPlugin::<FadeMaterial>::default());
+    app.add_plugins(MaterialPlugin::<FadeMaterial>::default())
+        .add_plugins(MaterialPlugin::<StreamMaterial>::default());
 }
 
 /// Asset e stato del terreno.
@@ -179,11 +214,24 @@ pub struct TerrainField {
     wet_points: Vec<Vec2>,
     /// Laghetto: centro, raggio e quota dell'acqua.
     lake: Option<(Vec2, f32, f32)>,
+    /// La sorgente del ruscello: centro e raggio della polla, quota dell'acqua e verso della
+    /// corrente (`spring.rs`).
+    spring: Option<Spring>,
     /// Buchi nel terreno (imbocchi sotterranei), vedi [`TerrainHole`].
     holes: Vec<TerrainHole>,
     /// La regione di cui sono queste quote. Al cambio di regione il campo vecchio va tolto
     /// (`scene::reset_scene`): letto con le coordinate dell'altra regione metteva gli oggetti in aria.
     region: crate::region::Region,
+}
+
+/// La sorgente del ruscello.
+#[derive(Clone, Copy, Debug)]
+pub struct Spring {
+    pub center: Vec2,
+    pub radius: f32,
+    pub level: f32,
+    /// Verso in cui l'acqua scende (unitario, sul piano).
+    pub flow: Vec2,
 }
 
 /// Rettangolo in cui il terreno non c'è: niente mesh e il giocatore ne ignora il collider
@@ -211,6 +259,11 @@ impl TerrainField {
     /// campo nuovo (`update_terrain`).
     pub fn is_current(&self) -> bool {
         self.region == crate::region::current()
+    }
+
+    /// La sorgente del ruscello, se la regione ne ha uno.
+    pub fn spring(&self) -> Option<Spring> {
+        self.spring
     }
 
     /// Il punto è in un buco del terreno (imbocco sotterraneo)?
@@ -295,6 +348,8 @@ fn nearest(points: &[Vec2], p: Vec2) -> f32 {
 const SAND_TILE_M: f32 = 12.0;
 const ROAD_TILE_M: f32 = 2.4;
 const ROCK_TILE_M: f32 = 6.0;
+/// Lato (m) di una piastrella dei sassi del letto del ruscello.
+const BED_TILE_M: f32 = 2.5;
 
 /// Carica la heightmap e inserisce la resource [`TerrainAssets`].
 ///
@@ -355,6 +410,7 @@ pub fn update_terrain(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut fade_materials: ResMut<Assets<FadeMaterial>>,
+    mut stream_materials: ResMut<Assets<StreamMaterial>>,
     asset_server: Res<AssetServer>,
     mut events: MessageReader<AssetEvent<Image>>,
     terrains: Query<(Entity, &Mesh3d), With<TerrainMesh>>,
@@ -447,9 +503,20 @@ pub fn update_terrain(
                         max,
                     })
                 })
-                .collect()
+                .collect::<Vec<_>>()
         })
-        .unwrap_or_default();
+        .unwrap_or_default()
+        .into_iter()
+        // La canna del pozzo della spiaggia, quello del risveglio.
+        .chain(
+            (crate::region::current() == crate::region::Region::Isola).then_some(TerrainHole {
+                center: crate::awakening::POOL,
+                yaw: 0.0,
+                min: crate::awakening::POOL_HOLE.0,
+                max: crate::awakening::POOL_HOLE.1,
+            }),
+        )
+        .collect();
     let mut mesh = build_terrain_mesh(&field);
     cut_holes(&mut mesh, &holes);
     let collider = build_terrain_collider(&field);
@@ -480,6 +547,30 @@ pub fn update_terrain(
     let dirt_mesh = build_sand_mesh(&mesh, &dirt_w);
     let rock_w = rock_weights(&field);
     let rock_mesh = build_sand_mesh(&mesh, &rock_w);
+    let bed_mesh = build_sand_mesh(&mesh, &bed_weights(&field, &water.1));
+    if let (Some(a), Some(b)) = (water.0.stream.first(), water.0.stream.last()) {
+        info!(
+            "[TERRAIN] ruscello: {} punti, dalla sorgente ({:.1}, {:.1}) alla foce ({:.1}, {:.1}); \
+             acqua alla foce {:.2} m, al mare dal punto {}",
+            water.0.stream.len(),
+            a.pos.x,
+            a.pos.y,
+            b.pos.x,
+            b.pos.y,
+            b.surface,
+            water
+                .0
+                .stream
+                .iter()
+                .position(|p| p.surface <= SEA_LEVEL + 0.02)
+                .map_or("-".to_string(), |i| i.to_string())
+        );
+    }
+    // Estremi della mesh del terreno, per il riquadro del nastro del ruscello (`water_mesh`).
+    let bounds = (
+        Vec3::new(-size() / 2.0, h_min, -size() / 2.0),
+        Vec3::new(size() / 2.0, h_max, size() / 2.0),
+    );
     let foam_mesh = build_foam_mesh(&mesh, &field, &ocean);
     let snow_mesh = build_sand_mesh(&mesh, &snow_weights(&field, &ocean, &sand_w, &road_w));
     let sea_mesh = build_sea_mesh(&field, &ocean);
@@ -557,6 +648,15 @@ pub fn update_terrain(
         surface,
         wet_points,
         lake: water.0.lake,
+        spring: water.0.spring.map(|(center, radius, level)| {
+            let ahead = water.0.stream.get(6).map_or(center, |p| p.pos);
+            Spring {
+                center,
+                radius,
+                level,
+                flow: (ahead - center).normalize_or(Vec2::X),
+            }
+        }),
         region: crate::region::current(),
     });
 
@@ -637,6 +737,21 @@ pub fn update_terrain(
         Transform::default(),
         bevy::light::NotShadowCaster,
     ));
+    // Il letto di sassi del ruscello, sotto l'acqua: dopo gli altri strati, prima della neve.
+    commands.spawn((
+        SceneNode,
+        TerrainExtra,
+        Mesh3d(meshes.add(gpu(bed_mesh))),
+        MeshMaterial3d(materials.add(StandardMaterial {
+            // Sassi bagnati: più scuri e lucidi.
+            base_color: Color::srgb(0.62, 0.6, 0.56),
+            alpha_mode: AlphaMode::Blend,
+            depth_bias: 2.0,
+            ..crate::pbr::material(&asset_server, "pebbles", Vec2::splat(size() / BED_TILE_M))
+        })),
+        Transform::default(),
+        bevy::light::NotShadowCaster,
+    ));
     // Mare, ruscello e schiuma condividono la stessa mappa delle onde.
     let mut wave_map = crate::water::wave_normals(256);
     // La mappa delle onde serve solo alla GPU (ADR 0056).
@@ -674,16 +789,26 @@ pub fn update_terrain(
         SceneNode,
         TerrainExtra,
         crate::water::StreamSurface,
-        Mesh3d(meshes.add(gpu(crate::water::water_mesh(&water.0)))),
-        MeshMaterial3d(materials.add(StandardMaterial {
-            base_color: Color::srgba(0.1, 0.3, 0.36, 0.78),
-            // Liscia e opaca di luce: con superficie lucida e normali fitte il sole fa brillantini.
-            reflectance: 0.25,
-            alpha_mode: AlphaMode::Blend,
-            depth_bias: 3.0,
-            perceptual_roughness: 0.5,
-            normal_map_texture: Some(waves),
-            ..Default::default()
+        Mesh3d(meshes.add(gpu(crate::water::water_mesh(&water.0, bounds)))),
+        MeshMaterial3d(stream_materials.add(StreamMaterial {
+            base: StandardMaterial {
+                base_color: Color::srgba(0.08, 0.26, 0.32, 0.84),
+                // Liscia e opaca di luce: con superficie lucida e normali fitte il sole fa
+                // brillantini.
+                reflectance: 0.25,
+                alpha_mode: AlphaMode::Blend,
+                // Dopo tutti gli strati del terreno (il più alto è la neve, 2,5), prima del mare.
+                depth_bias: 3.0,
+                perceptual_roughness: 0.5,
+                normal_map_texture: Some(waves),
+                // Si vede anche da sott'acqua.
+                cull_mode: None,
+                double_sided: true,
+                ..Default::default()
+            },
+            extension: StreamFlow {
+                params: STREAM_FLOW,
+            },
         })),
         Transform::default(),
         bevy::light::NotShadowCaster,
@@ -1084,6 +1209,32 @@ fn field_height(field: &Field, p: Vec2) -> f32 {
         (((w + size() / 2.0) / step()).round() as isize).clamp(0, field.n as isize - 1) as usize
     };
     field.at(i(p.x), i(p.y))
+}
+
+/// Peso del letto di sassi: pieno dove scorre l'acqua, sfumato su una cella attorno (la riva
+/// bagnata).
+fn bed_weights(field: &Field, wet: &[bool]) -> Vec<f32> {
+    let n = field.n;
+    (0..n * n)
+        .map(|i| {
+            if wet.get(i).copied().unwrap_or(false) {
+                return 1.0;
+            }
+            let (x, z) = ((i % n) as isize, (i / n) as isize);
+            let near = [(-1, 0), (1, 0), (0, -1), (0, 1)].iter().any(|(dx, dz)| {
+                let (a, b) = (x + dx, z + dz);
+                a >= 0
+                    && b >= 0
+                    && (a as usize) < n
+                    && (b as usize) < n
+                    && wet
+                        .get(b as usize * n + a as usize)
+                        .copied()
+                        .unwrap_or(false)
+            });
+            if near { 0.55 } else { 0.0 }
+        })
+        .collect()
 }
 
 /// Peso della roccia: dove il terreno è ripido.

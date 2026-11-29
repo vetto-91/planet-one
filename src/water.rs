@@ -15,10 +15,16 @@ use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 const SPEC: &str = include_str!("../assets/world/isola.txt");
 /// Passo (m) con cui si percorre il ruscello.
 const STREAM_STEP: f32 = 0.5;
-/// Larghezza della sponda che raccorda l'alveo al prato (m).
-const BANK: f32 = 2.5;
+/// Larghezza della sponda che raccorda l'alveo al prato (m): corta, il canale ha le sponde ripide
+/// (segnalazione 2026-11-28_20-46-08: «creare un bel canale di scorrimento»).
+const BANK: f32 = 1.6;
 /// Profondità al centro di ruscello e laghetto (m).
-const STREAM_DEPTH: f32 = 0.45;
+const STREAM_DEPTH: f32 = 0.75;
+/// Quanto sta l'acqua del ruscello sotto il terreno su cui scorre (m): le sponde si vedono.
+const STREAM_DROP: f32 = 0.45;
+/// Fin dove si allunga, al massimo, il ruscello oltre l'ultimo punto del file per arrivare al
+/// mare (segnalazione 2026-11-28_20-44-01: «non raggiunge il mare»).
+const MOUTH_MAX: f32 = 80.0;
 const LAKE_DEPTH: f32 = 0.9;
 /// Sotto questa quota il fondo sarebbe scambiato per riva di mare.
 const MIN_BED: f32 = -0.25;
@@ -295,6 +301,18 @@ pub struct WaterPlan {
     pub stream: Vec<StreamPoint>,
     pub half: f32,
     pub lake: Option<(Vec2, f32, f32)>,
+    /// La polla della sorgente, in cima al ruscello: centro, raggio e quota dell'acqua.
+    pub spring: Option<(Vec2, f32, f32)>,
+}
+
+/// Raggio della polla della sorgente rispetto alla mezza larghezza del ruscello.
+const SPRING_POOL: f32 = 1.7;
+
+impl WaterPlan {
+    /// Laghetto e polla della sorgente: acqua ferma e tonda, dove il nastro non serve.
+    pub fn pools(&self) -> impl Iterator<Item = (Vec2, f32, f32)> + '_ {
+        self.lake.into_iter().chain(self.spring)
+    }
 }
 
 /// Punti a passo regolare lungo la linea spezzata.
@@ -315,7 +333,7 @@ pub fn resample(line: &[Vec2], step: f32) -> Vec<Vec2> {
 
 /// Calcola la superficie: non sale mai, e nel laghetto è piatta.
 pub fn plan_water(spec: &IslandSpec, ground: impl Fn(Vec2) -> f32) -> WaterPlan {
-    let points = resample(&spec.stream, STREAM_STEP);
+    let points = resample(&to_the_sea(&spec.stream, &ground), STREAM_STEP);
     // Il laghetto sta sotto il punto più basso del suo bordo: l'acqua non resta sospesa.
     let lake_level = spec.lake.map(|(c, r)| {
         (0..24)
@@ -340,17 +358,42 @@ pub fn plan_water(spec: &IslandSpec, ground: impl Fn(Vec2) -> f32) -> WaterPlan 
         }
         // Prima del laghetto l'acqua resta sopra il suo livello, poi riprende a scendere.
         let floor = lake_level.filter(|_| !passed_lake).unwrap_or(SEA_LEVEL);
-        level = level.min(ground(pos) - 0.3).max(floor);
+        level = level.min(ground(pos) - STREAM_DROP).max(floor);
         stream.push(StreamPoint {
             pos,
             surface: level,
         });
     }
+    let spring = stream
+        .first()
+        .map(|p| (p.pos, spec.stream_half * SPRING_POOL, p.surface));
     WaterPlan {
         stream,
         half: spec.stream_half,
         lake: spec.lake.zip(lake_level).map(|((c, r), l)| (c, r, l)),
+        spring,
     }
+}
+
+/// La linea del ruscello allungata nella direzione dell'ultimo tratto finché il terreno non scende
+/// sotto il livello del mare: la foce sta dentro il mare, non sulla spiaggia.
+pub fn to_the_sea(line: &[Vec2], ground: impl Fn(Vec2) -> f32) -> Vec<Vec2> {
+    let mut out = line.to_vec();
+    let [.., a, b] = line else {
+        return out;
+    };
+    let dir = (*b - *a).normalize_or_zero();
+    if dir == Vec2::ZERO || ground(*b) < SEA_LEVEL {
+        return out;
+    }
+    let steps = (MOUTH_MAX / STREAM_STEP) as usize;
+    if let Some(end) = (1..=steps)
+        .map(|k| *b + dir * (k as f32 * STREAM_STEP))
+        .find(|p| ground(*p) < SEA_LEVEL - 0.2)
+    {
+        out.push(end);
+    }
+    out
 }
 
 /// Scava alveo e laghetto nel campo di altezze `h` (griglia `n`×`n`, passo `step`).
@@ -370,7 +413,15 @@ pub fn carve(plan: &WaterPlan, h: &mut [f32], n: usize, step: f32) -> Vec<bool> 
                 }
                 let i = iz * n + ix;
                 let t = (d / half).min(1.0);
-                let target = (surface - depth * (1.0 - t * t)).max(MIN_BED.min(original[i]));
+                // Fondo piatto e sponde ripide (t⁴), non più una conca.
+                let t4 = t * t * t * t;
+                // Alla foce il fondo scende sotto il mare: è il mare che risale nel canale.
+                let floor = if surface <= SEA_LEVEL + 0.15 {
+                    f32::MIN
+                } else {
+                    MIN_BED
+                };
+                let target = (surface - depth * (1.0 - t4)).max(floor.min(original[i]));
                 let blend = 1.0 - smooth(half, reach, d);
                 let value = original[i] + (target - original[i]) * blend;
                 if value < h[i] {
@@ -388,10 +439,13 @@ pub fn carve(plan: &WaterPlan, h: &mut [f32], n: usize, step: f32) -> Vec<bool> 
     if let Some((c, r, level)) = plan.lake {
         dig(c, r, level, LAKE_DEPTH);
     }
+    if let Some((c, r, level)) = plan.spring {
+        dig(c, r, level, STREAM_DEPTH);
+    }
     wet
 }
 
-fn mesh_from(pos: Vec<[f32; 3]>, uv: Vec<[f32; 2]>, idx: Vec<u32>) -> Mesh {
+fn mesh_from(pos: Vec<[f32; 3]>, uv: Vec<[f32; 2]>, uv1: Vec<[f32; 2]>, idx: Vec<u32>) -> Mesh {
     let n = pos.len();
     let mut m = Mesh::new(
         PrimitiveTopology::TriangleList,
@@ -400,49 +454,103 @@ fn mesh_from(pos: Vec<[f32; 3]>, uv: Vec<[f32; 2]>, idx: Vec<u32>) -> Mesh {
     m.insert_attribute(Mesh::ATTRIBUTE_POSITION, pos);
     m.insert_attribute(Mesh::ATTRIBUTE_NORMAL, vec![[0.0f32, 1.0, 0.0]; n]);
     m.insert_attribute(Mesh::ATTRIBUTE_UV_0, uv);
+    m.insert_attribute(Mesh::ATTRIBUTE_UV_1, uv1);
     m.insert_attribute(Mesh::ATTRIBUTE_TANGENT, vec![[1.0f32, 0.0, 0.0, 1.0]; n]);
     m.insert_indices(Indices::U32(idx));
     m
 }
 
+/// Pendenza dell'acqua (m di discesa per m) da cui il ruscello comincia a fare schiuma, e quella in
+/// cui è tutto bianco.
+const FOAM_SLOPE: (f32, f32) = (0.03, 0.18);
+/// Punti (a passo `STREAM_STEP`) su cui si media la pendenza per la schiuma, prima e dopo.
+const FOAM_SPAN: usize = 6;
+
 /// Nastro d'acqua del ruscello e disco del laghetto.
-pub fn water_mesh(plan: &WaterPlan) -> Mesh {
-    let (mut pos, mut uv, mut idx) = (Vec::new(), Vec::new(), Vec::new());
+///
+/// - Ai lati il nastro ha una «gonna» che scende di 60 cm sotto la sponda: dove la sponda è più
+///   bassa dell'acqua (le curve, i tratti ripidi) non si vede più la fessura fra acqua e terreno.
+/// - `UV_1.x` è la schiuma (dalla pendenza), letta dallo shader `stream.wesl`.
+/// - `bounds` sono gli estremi della mesh del terreno: due vertici senza triangoli danno al nastro
+///   lo stesso riquadro degli strati del terreno. Bevy ordina le superfici trasparenti dal centro
+///   del riquadro più il `depth_bias`: così l'acqua si disegna sempre dopo sabbia e roccia, che
+///   prima, da certe angolazioni, la coprivano (segnalazione 2026-11-28_20-44-01).
+pub fn water_mesh(plan: &WaterPlan, bounds: (Vec3, Vec3)) -> Mesh {
+    let (mut pos, mut uv, mut uv1, mut idx) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     let width = plan.half + 0.2;
+    const SKIRT_OUT: f32 = 0.5;
+    const SKIRT_DOWN: f32 = 0.6;
     let mut along = 0.0f32;
+    let in_lake = |q: Vec2| plan.pools().any(|(c, r, _)| q.distance(c) < r - 0.2);
+    // Dentro il mare c'è già il mare: il nastro si ferma alla foce.
+    let at_sea = |p: &StreamPoint| p.surface <= SEA_LEVEL + 0.02;
+    let last = plan.stream.len().saturating_sub(1);
     for (i, p) in plan.stream.iter().enumerate() {
-        let prev = plan.stream[i.saturating_sub(1)].pos;
-        let next = plan.stream[(i + 1).min(plan.stream.len() - 1)].pos;
-        let dir = (next - prev).normalize_or_zero();
-        let side = Vec2::new(-dir.y, dir.x) * width;
-        for (q, v) in [(p.pos - side, 0.0), (p.pos + side, 1.0)] {
-            pos.push([q.x, p.surface, q.y]);
-            uv.push([v, along / 3.0]);
+        let a = plan.stream[i.saturating_sub(1)];
+        let b = plan.stream[(i + 1).min(last)];
+        let dir = (b.pos - a.pos).normalize_or_zero();
+        // Pendenza media su ±3 m: l'acqua scende a gradini (un vertice del terreno ogni 0,5 m) e,
+        // punto per punto, la schiuma si accendeva a righe.
+        let (fa, fb) = (
+            plan.stream[i.saturating_sub(FOAM_SPAN)],
+            plan.stream[(i + FOAM_SPAN).min(last)],
+        );
+        let run = fa.pos.distance(fb.pos).max(0.01);
+        let foam = smooth(FOAM_SLOPE.0, FOAM_SLOPE.1, (fa.surface - fb.surface) / run);
+        let side = Vec2::new(-dir.y, dir.x);
+        let y = p.surface;
+        for (q, h, u) in [
+            (p.pos - side * (width + SKIRT_OUT), y - SKIRT_DOWN, -0.15),
+            (p.pos - side * width, y, 0.0),
+            (p.pos + side * width, y, 1.0),
+            (p.pos + side * (width + SKIRT_OUT), y - SKIRT_DOWN, 1.15),
+        ] {
+            pos.push([q.x, h, q.y]);
+            uv.push([u, along / 3.0]);
+            uv1.push([foam, 0.0]);
         }
-        // Dentro il laghetto basta la sua superficie: due strati si vedrebbero come una fascia.
-        let in_lake = |q: Vec2| plan.lake.is_some_and(|(c, r, _)| q.distance(c) < r - 0.2);
-        if i > 0 && !(in_lake(p.pos) && in_lake(prev)) {
-            let b = (pos.len() - 4) as u32;
-            idx.extend([b, b + 1, b + 2, b + 1, b + 3, b + 2]);
+        let prev = plan.stream[i.saturating_sub(1)];
+        let skip = (in_lake(p.pos) && in_lake(prev.pos)) || (at_sea(p) && at_sea(&prev));
+        if i > 0 && !skip {
+            let b = (pos.len() - 8) as u32;
+            for k in 0..3 {
+                let (l0, r0, l1, r1) = (b + k, b + k + 1, b + 4 + k, b + 5 + k);
+                idx.extend([l0, r0, l1, r0, r1, l1]);
+            }
         }
         along += STREAM_STEP;
     }
-    if let Some((c, r, level)) = plan.lake {
+    for (c, r, level) in plan.pools() {
+        // Il laghetto sborda un poco sotto la riva; la polla della sorgente sta su un pendio, e
+        // oltre il suo raggio il terreno di lato può essere più basso dell'acqua.
+        let r = if Some((c, r, level)) == plan.spring {
+            r - 0.15
+        } else {
+            r + 0.3
+        };
         let center = pos.len() as u32;
         pos.push([c.x, level, c.y]);
         uv.push([0.0, 0.0]);
+        // `UV_1.y = 1`: laghetto, niente schiuma di sponda.
+        uv1.push([0.0, 1.0]);
         const RIM: usize = 40;
         for k in 0..=RIM {
             let a = k as f32 / RIM as f32 * std::f32::consts::TAU;
-            let q = c + Vec2::new(a.cos(), a.sin()) * (r + 0.3);
+            let q = c + Vec2::new(a.cos(), a.sin()) * r;
             pos.push([q.x, level, q.y]);
             uv.push([(q.x - c.x) / 3.0, (q.y - c.y) / 3.0]);
+            uv1.push([0.0, 1.0]);
         }
         for k in 0..RIM as u32 {
             idx.extend([center, center + 2 + k, center + 1 + k]);
         }
     }
-    mesh_from(pos, uv, idx)
+    for q in [bounds.0, bounds.1] {
+        pos.push(q.to_array());
+        uv.push([0.5, 0.0]);
+        uv1.push([0.0, 0.0]);
+    }
+    mesh_from(pos, uv, uv1, idx)
 }
 
 /// Mesh di una passerella tra due sponde: tavolato leggermente arcuato, con corrimano.
@@ -558,26 +666,21 @@ pub struct ShoreFoam;
 
 /// Sistema: onde, corrente e schiuma; con le onde spente l'acqua resta ferma.
 #[allow(clippy::type_complexity)]
+#[allow(clippy::too_many_arguments)]
 pub fn animate_water(
     time: Res<Time>,
     settings: Res<crate::audio::AudioSettings>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut sea_materials: ResMut<Assets<crate::terrain::FadeMaterial>>,
     sea: Query<&MeshMaterial3d<crate::terrain::FadeMaterial>, With<SeaSurface>>,
-    stream: Query<&MeshMaterial3d<StandardMaterial>, With<StreamSurface>>,
+    mut stream_materials: ResMut<Assets<crate::terrain::StreamMaterial>>,
+    stream: Query<&MeshMaterial3d<crate::terrain::StreamMaterial>, With<StreamSurface>>,
     mut foam: Query<(&MeshMaterial3d<StandardMaterial>, &mut Visibility), With<ShoreFoam>>,
 ) {
     let on = settings.gfx.waves;
     let t = time.elapsed_secs();
-    // Il materiale torna alla GPU solo se la trasformazione cambia: con le onde spente
-    // resta fermo invece di ricaricarsi a ogni fotogramma (ADR 0056).
-    let mut set_uv = |handle: &Handle<StandardMaterial>, uv: Affine2| {
-        if materials.get(handle).is_some_and(|m| m.uv_transform != uv)
-            && let Some(mut mat) = materials.get_mut(handle)
-        {
-            mat.uv_transform = uv;
-        }
-    };
+    // I materiali tornano alla GPU solo se cambiano: con le onde spente restano fermi invece di
+    // ricaricarsi a ogni fotogramma (ADR 0056).
     // Due moti sovrapposti: la corrente che scorre e un lento respiro della scala delle onde.
     let sea_uv = if on {
         let swell = 1.0 + 0.06 * (t * 0.35).sin();
@@ -603,8 +706,22 @@ pub fn animate_water(
     } else {
         Vec2::ZERO
     };
+    // La corrente dello shader (schiuma che scende) va con le onde: spente, l'acqua è ferma.
+    let flow = if on {
+        crate::terrain::STREAM_FLOW
+    } else {
+        crate::terrain::STREAM_FLOW * Vec4::new(0.0, 1.0, 1.0, 1.0)
+    };
+    let uv = Affine2::from_translation(offset);
     for m in &stream {
-        set_uv(&m.0, Affine2::from_translation(offset));
+        if stream_materials
+            .get(&m.0)
+            .is_some_and(|m| m.base.uv_transform != uv || m.extension.params != flow)
+            && let Some(mut mat) = stream_materials.get_mut(&m.0)
+        {
+            mat.base.uv_transform = uv;
+            mat.extension.params = flow;
+        }
     }
     for (m, mut vis) in &mut foam {
         let wanted = if on {
@@ -664,6 +781,41 @@ mod tests {
         for p in plan.stream.iter().filter(|p| p.pos.distance(c) <= r) {
             assert!((p.surface - level).abs() < 1e-3);
         }
+    }
+
+    #[test]
+    fn the_stream_runs_on_into_the_sea() {
+        // Spiaggia che scende verso est: dopo l'ultimo punto il ruscello continua fino al mare.
+        let ground = |p: Vec2| 3.0 - (p.x - 100.0) * 0.1;
+        let line = [Vec2::new(90.0, 0.0), Vec2::new(100.0, 0.0)];
+        let out = to_the_sea(&line, ground);
+        let end = *out.last().unwrap();
+        assert!(end.x > 140.0 && ground(end) < SEA_LEVEL, "{end}");
+        // Già in mare, o senza mare entro `MOUTH_MAX`: la linea resta com'è.
+        assert_eq!(to_the_sea(&line, |_| -5.0).len(), 2);
+        assert_eq!(to_the_sea(&line, |_| 5.0).len(), 2);
+    }
+
+    #[test]
+    fn the_ribbon_has_the_terrain_bounds_and_skirts() {
+        let spec = parse_spec(SPEC);
+        let plan = plan_water(&spec, |p| 4.0 - p.x * 0.03);
+        let bounds = (
+            Vec3::new(-400.0, -9.0, -400.0),
+            Vec3::new(400.0, 30.0, 400.0),
+        );
+        let mesh = water_mesh(&plan, bounds);
+        let Some(bevy::mesh::VertexAttributeValues::Float32x3(pos)) =
+            mesh.attribute(Mesh::ATTRIBUTE_POSITION)
+        else {
+            panic!("posizioni");
+        };
+        let lo = pos.iter().fold(Vec3::MAX, |a, p| a.min(Vec3::from(*p)));
+        let hi = pos.iter().fold(Vec3::MIN, |a, p| a.max(Vec3::from(*p)));
+        assert_eq!((lo, hi), bounds);
+        // Ogni punto ha quattro vertici: gonna, sponda, sponda, gonna.
+        let n = mesh.count_vertices();
+        assert!(n >= plan.stream.len() * 4);
     }
 
     #[test]

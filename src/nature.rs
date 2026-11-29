@@ -207,7 +207,7 @@ fn merge(proto: &Proto, places: &[Place]) -> Mesh {
 }
 
 /// Roccia: sfera sfaccettata, deformata e schiacciata.
-fn rock(seed: f32) -> Mesh {
+pub fn rock(seed: f32) -> Mesh {
     let mut m: Mesh = Sphere::new(1.0).mesh().ico(2).expect("sfera");
     if let Some(VertexAttributeValues::Float32x3(pos)) = m.attribute_mut(Mesh::ATTRIBUTE_POSITION) {
         for p in pos.iter_mut() {

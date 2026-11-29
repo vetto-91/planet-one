@@ -174,6 +174,36 @@ pub fn synth_stream() -> Vec<u8> {
     to_wav(&make_loop(&buf, n), 0.55)
 }
 
+/// Sorgente: acqua che gorgoglia fra le pietre, bolle grosse e basse che salgono di tono sopra un
+/// fruscio cupo. Ciclo di 6 s.
+pub fn synth_spring() -> Vec<u8> {
+    let n = RATE as usize * 6;
+    let c = RATE as usize / 2;
+    let mut rng = Noise(0x5106_7E55);
+    let (mut a, mut b) = (0.0f32, 0.0f32);
+    let mut buf = vec![0.0f32; n + c];
+    for s in buf.iter_mut() {
+        let w = rng.next();
+        a += (w - a) * 0.12;
+        b += (w - b) * 0.02;
+        *s = (a - b) * 0.35;
+    }
+    let mut at = 0usize;
+    while at < n + c {
+        // Bolle a grappoli: ogni tanto una pausa più lunga.
+        let f = 160.0 + (rng.next() + 1.0) * 220.0;
+        let amp = 0.25 + (rng.next() + 1.0) * 0.25;
+        let len = (RATE as f32 * 0.09) as usize;
+        for k in 0..len.min(n + c - at) {
+            let t = k as f32 / RATE as f32;
+            buf[at + k] += (TAU * (f * t + 1400.0 * t * t)).sin() * amp * (-t * 38.0).exp();
+        }
+        let gap = if rng.next() > 0.6 { 0.18 } else { 0.03 };
+        at += (RATE as f32 * (gap + (rng.next() + 1.0) * 0.04)) as usize;
+    }
+    to_wav(&make_loop(&buf, n), 0.6)
+}
+
 /// Grilli: tre insetti con ritmo diverso, sugli stessi 6 s così il ciclo non ha cuciture.
 pub fn synth_crickets() -> Vec<u8> {
     let n = RATE as usize * 6;
@@ -855,6 +885,7 @@ mod tests {
         for wav in [
             synth_waves(),
             synth_stream(),
+            synth_spring(),
             synth_crickets(),
             synth_bird(3),
             synth_gull(5),

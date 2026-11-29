@@ -94,3 +94,4 @@ Pro, contro, impatto sul codice e sulla roadmap.
 | 0067 | Fondale profondo, confine del mare e nuoto sott'acqua | accettato |
 | 0068 | Il terreno appartiene a una regione, e il controllo degli appoggi | accettato |
 | 0069 | Una voce per personaggio | accettato |
+| 0070 | Il ruscello in un canale, sempre visibile, fino al mare | accettato |

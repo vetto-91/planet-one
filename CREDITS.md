@@ -45,6 +45,7 @@ produce `scripts/make_half_textures.py`.
 | `thatch_*` | [thatch_roof_angled](https://polyhaven.com/a/thatch_roof_angled) |
 | `cloth_*` | [hessian_230](https://polyhaven.com/a/hessian_230) |
 | `iron_*` | [rust_coarse_01](https://polyhaven.com/a/rust_coarse_01) |
+| `pebbles_*` | [river_small_rocks](https://polyhaven.com/a/river_small_rocks) (Rob Tuytel), letto del torrente |
 | `fir_bark_*`, `fir_twig_*` | corteccia e rametti di [fir_tree_01](https://polyhaven.com/a/fir_tree_01) |
 
 ### Generate con Gemini dall'autore

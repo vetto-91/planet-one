@@ -27,6 +27,7 @@ MATERIALS = {
     "thatch": "thatch_roof_angled",
     "cloth": "hessian_230",
     "iron": "rust_coarse_01",
+    "pebbles": "river_small_rocks",
 }
 ALLOWED_HOST = "https://dl.polyhaven.org/"
 
