@@ -2,7 +2,7 @@
 
 Formato versione: `vMAJOR.MINOR.FEATURE.BUGFIX` (vedi [docs/VERSIONING.md](docs/VERSIONING.md)).
 
-## In sviluppo — Acqua
+## v0.0.74.0 — Acqua: ruscello, sorgente e pozzi (2026-11-29)
 
 - **Ruscello** (ADR 0070):
   - non sparisce più da certe angolazioni: prima gli strati di sabbia e roccia, a volte disegnati
