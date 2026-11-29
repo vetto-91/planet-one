@@ -65,7 +65,21 @@ pub struct Goal {
     pub elapsed: f32,
     best: f32,
     since_best: f32,
+    /// Schivate già tentate contro un ostacolo, e secondi rimasti di quella in corso.
+    dodges: u8,
+    dodge_left: f32,
+    /// Tappe ancora da fare prima della meta (strade del paese, `villagers::road_route`).
+    waypoints: std::collections::VecDeque<Vec2>,
 }
+
+/// Una tappa intermedia è raggiunta a questa distanza (m).
+const WAYPOINT_ARRIVE: f32 = 1.5;
+
+/// Senza progressi per tanto (s) si prova a girare attorno all'ostacolo, di lato.
+const DODGE_AFTER: f32 = 1.0;
+/// Quanto dura una schivata (s) e quante se ne tentano prima di dirsi bloccati.
+const DODGE_SECS: f32 = 0.8;
+const DODGES: u8 = 4;
 
 impl Goal {
     pub fn new(target: Vec2, label: String, from: Vec2, sprint: bool) -> Self {
@@ -79,7 +93,31 @@ impl Goal {
             elapsed: 0.0,
             best: dist,
             since_best: 0.0,
+            dodges: 0,
+            dodge_left: 0.0,
+            waypoints: Default::default(),
         }
+    }
+
+    /// La meta passa per queste tappe (l'ultima è la meta vera); il tempo massimo tiene conto
+    /// della strada in più.
+    pub fn via(mut self, from: Vec2, mut route: std::collections::VecDeque<Vec2>) -> Self {
+        if route.len() < 2 {
+            return self;
+        }
+        let length: f32 = std::iter::once(from)
+            .chain(route.iter().copied())
+            .collect::<Vec<_>>()
+            .windows(2)
+            .map(|w| w[0].distance(w[1]))
+            .sum();
+        self.timeout = 15.0 + length / 2.0;
+        // Il percorso finisce già sulla meta: la prima tappa diventa il bersaglio, le altre seguono.
+        let first = route.pop_front().unwrap_or(self.target);
+        self.waypoints = route;
+        self.target = first;
+        self.best = from.distance(first);
+        self
     }
 }
 
@@ -562,8 +600,30 @@ pub fn run_autopilot(
         let release = |keys: &mut ButtonInput<KeyCode>| {
             keys.release(KeyCode::KeyW);
             keys.release(KeyCode::ShiftLeft);
+            keys.release(KeyCode::KeyA);
+            keys.release(KeyCode::KeyD);
         };
-        if dist < goal.arrive {
+        // Contro un ostacolo (banco, pozzo, carretto) si gira di lato per un attimo, alternando
+        // sinistra e destra: prima `vai` andava solo dritto e restava fermo davanti al banco.
+        if goal.dodge_left <= 0.0
+            && goal.since_best > DODGE_AFTER
+            && goal.dodges < DODGES
+            && dist >= goal.arrive
+        {
+            goal.dodges += 1;
+            goal.dodge_left = DODGE_SECS;
+            goal.since_best = 0.0;
+        }
+        if !goal.waypoints.is_empty() && dist < WAYPOINT_ARRIVE {
+            // Tappa intermedia raggiunta: avanti verso la prossima, senza fermarsi.
+            if let Some(next) = goal.waypoints.pop_front() {
+                goal.target = next;
+                goal.best = here.distance(next);
+                goal.since_best = 0.0;
+                goal.dodges = 0;
+            }
+            pilot.goal = Some(goal);
+        } else if dist < goal.arrive && goal.waypoints.is_empty() {
             release(&mut keys);
             info!(
                 "[PILOTA] arrivato a {} in {:.1} s",
@@ -582,6 +642,18 @@ pub fn run_autopilot(
             // La camera guarda il giocatore da dietro: in avanti = -(sin yaw, cos yaw).
             orbit.yaw = (-dir.x).atan2(-dir.y);
             keys.press(KeyCode::KeyW);
+            if goal.dodge_left > 0.0 {
+                goal.dodge_left -= dt;
+                let side = if goal.dodges % 2 == 1 {
+                    KeyCode::KeyA
+                } else {
+                    KeyCode::KeyD
+                };
+                keys.press(side);
+                if goal.dodge_left <= 0.0 {
+                    keys.release(side);
+                }
+            }
             if goal.sprint {
                 keys.press(KeyCode::ShiftLeft);
             }

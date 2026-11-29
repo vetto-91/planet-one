@@ -894,8 +894,16 @@ fn run(cmd: Cmd, shell: &mut Shell, ctx: &mut ShellCtx) {
                     let label = format!("({:.1}, {:.1})", dest.x, dest.z);
                     shell.say(format!("in cammino verso {label}"));
                     ctx.pilot.active = true;
-                    let mut goal =
-                        crate::autopilot::Goal::new(dest.xz(), label, t.translation.xz(), sprint);
+                    let from = t.translation.xz();
+                    // Nel paese si cammina sulle strade: in linea retta si finiva contro le case.
+                    let route = crate::villagers::road_route(
+                        &ctx.village,
+                        &ctx.place.items,
+                        from,
+                        dest.xz(),
+                    );
+                    let mut goal = crate::autopilot::Goal::new(dest.xz(), label, from, sprint)
+                        .via(from, route);
                     // Da un abitante ci si ferma a portata di voce, non addosso.
                     if is_npc {
                         goal.arrive = 2.2;

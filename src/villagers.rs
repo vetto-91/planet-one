@@ -1051,6 +1051,30 @@ impl RoadGraph {
     }
 }
 
+/// Percorso sulle strade del paese da `a` a `b`, per il pilota automatico (`vai`): una tappa per
+/// incrocio e `b` in fondo. Se uno dei due punti è lontano dalle strade (oltre 15 m) o sono vicini
+/// fra loro (meno di 10 m), si va dritti: solo `b`.
+pub fn road_route(
+    info: &crate::village::VillageInfo,
+    items: &[crate::debug_place::Placement],
+    a: Vec2,
+    b: Vec2,
+) -> VecDeque<Vec2> {
+    if info.spec.roads.is_empty() || a.distance(b) < 10.0 {
+        return VecDeque::from([b]);
+    }
+    let graph = RoadGraph::build_around(&info.spec.roads, &road_obstacles(items));
+    let near = |p: Vec2| {
+        graph
+            .nearest(p)
+            .is_some_and(|i| graph.nodes[i].distance(p) < 15.0)
+    };
+    if !near(a) || !near(b) {
+        return VecDeque::from([b]);
+    }
+    graph.route(a, b)
+}
+
 /// Quota del piano di un molo se (x, z) ne cade nell'impronta (ponte: x ±1,2, z da -2 a 12).
 #[cfg(test)]
 fn pier_deck_at(items: &[crate::debug_place::Placement], x: f32, z: f32) -> Option<f32> {
