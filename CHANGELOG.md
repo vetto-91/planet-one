@@ -2,7 +2,7 @@
 
 Formato versione: `vMAJOR.MINOR.FEATURE.BUGFIX` (vedi [docs/VERSIONING.md](docs/VERSIONING.md)).
 
-## Non ancora rilasciato — Correzioni
+## v0.0.73.1 — Correzioni: grafica nitida, F12, Windows (2026-11-29)
 
 - **Scala di rendering**: tornando al 100% la scena e l'interfaccia restavano sgranate, alla misura
   dell'immagine ridotta (succedeva anche dopo `diagnosi`). Bevy ricalcola il target della camera solo

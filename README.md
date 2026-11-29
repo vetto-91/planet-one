@@ -5,7 +5,8 @@ RPG 3D open source in terza persona, con grafica realistica PBR. Scritto in **Ru
 [egui](https://github.com/emilk/egui). Un naufrago si risveglia sulla spiaggia dell'Isola di Fontevivo
 senza ricordare nulla: la storia del Prologo lo porta fino al Continente del Nord.
 
-> **Stato**: ultimo rilascio **`v0.0.73.0`** (fase 15.17: una voce per ogni personaggio, oggetti al loro posto
+> **Stato**: ultimo rilascio **`v0.0.73.1`** (correzioni: grafica nitida dopo la scala ridotta, F12 con «Annulla»,
+> `installa_ia.bat` su Windows; fase 15.17: una voce per ogni personaggio, oggetti al loro posto
 > dopo un cambio di regione, pacchetto Linux per glibc 2.35; prima, fase 15.16: movimento senza tremolio e scale a
 > gradini, collisioni come si vedono, accovacciarsi e sdraiarsi con la barra Nascosto/Visto, karma
 > nell'HUD, fondale fino a 30 m e nuoto sott'acqua). La IA locale è
