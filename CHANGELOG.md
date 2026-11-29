@@ -8,6 +8,10 @@ Formato versione: `vMAJOR.MINOR.FEATURE.BUGFIX` (vedi [docs/VERSIONING.md](docs/
   (`-f linux=true`) e chiede al massimo glibc 2.35. Quello della v0.0.72.0, costruito in locale su
   Ubuntu 26.04, chiedeva glibc 2.43 e non partiva («manca GLIBC_2.43»); è stato sostituito nella
   release. `scripts/package_linux.sh` avvisa se il pacchetto chiede una glibc più nuova.
+- **Pacchetto Linux con glibc 2.35 anche in locale**: `scripts/package_linux.sh vX.Y.Z.W --glibc-2.35`
+  collega contro un sysroot di Ubuntu 22.04 (`scripts/sysroot_jammy.sh`: pacchetti ufficiali con firma e
+  hash verificati, estratti senza installarli) e prova l'eseguibile con la glibc 2.35 prima di
+  impacchettarlo.
 - Il pilota automatico non perde più il salto (`record_jump` dopo `run_autopilot`): il copione
   `movimento` passa.
 

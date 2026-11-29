@@ -24,6 +24,16 @@ di sviluppo (Linux).
   2.43 e non partiva sui sistemi più vecchi («manca GLIBC_2.43»). Ora chiede al massimo glibc 2.35, cioè
   Ubuntu 22.04, Debian 12, Fedora 36 e successivi. `scripts/package_linux.sh` resta per le prove e
   avvisa se il pacchetto chiede una glibc più nuova della 2.35.
+- **Seconda via, nel container** (29-11-2026): `scripts/sysroot_jammy.sh` scarica da archive.ubuntu.com
+  glibc, libgcc, ALSA e udev di Ubuntu 22.04, ne verifica firma e hash, e li estrae senza installarli in
+  `~/.local/share/planet-one-build/sysroot-jammy/`. `scripts/package_linux.sh vX.Y.Z.W --glibc-2.35`
+  collega contro quel sysroot, in `target/jammy/`:
+  - toglie dall'ambiente `LIBRARY_PATH`, `CPATH` e `PKG_CONFIG_PATH`;
+  - mette in testa le cartelle del sysroot con `-L` e `-B`, perché anche con `--sysroot` gcc cerca
+    prima in `/usr/lib/x86_64-linux-gnu`;
+  - compila il C dei crate con `--sysroot`;
+  - avvia l'eseguibile col loader e le librerie di jammy, in modalità guardiano, prima di impacchettare.
+  Il pacchetto ha le stesse librerie richieste e la stessa glibc massima di quello della CI.
 - Pacchetti non firmati (niente notarizzazione Apple né firma Authenticode): il README
   spiega come superare Gatekeeper e SmartScreen.
 

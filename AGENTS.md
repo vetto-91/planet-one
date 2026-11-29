@@ -127,5 +127,5 @@ Su Linux servono `libudev`, `alsa` e un driver Vulkan.
 ## Repository e sincronizzazione
 
 - Remote GitHub: repo privato `planet-one`. Non committare `target/`, `.claude/`, `context/`, log (vedi `.gitignore`).
-- Piattaforme: Linux, Windows e macOS costruiti da GitHub Actions a mano (`gh workflow run release.yml -f tag=… -f linux=true -f windows=true`, `.github/workflows/release.yml`, ADR 0004). Linux su Ubuntu 22.04 perché l'eseguibile chiede la glibc del sistema di build (al massimo 2.35); non pubblicare un pacchetto Linux costruito nel container (glibc 2.43). Windows e macOS non sono provabili da Linux.
+- Piattaforme: Linux, Windows e macOS costruiti da GitHub Actions a mano (`gh workflow run release.yml -f tag=… -f linux=true -f windows=true`, `.github/workflows/release.yml`, ADR 0004). Linux su Ubuntu 22.04 perché l'eseguibile chiede la glibc del sistema di build (al massimo 2.35). Nel container (glibc 2.43) un pacchetto Linux da pubblicare si costruisce solo con `scripts/package_linux.sh vX.Y.Z.W --glibc-2.35`, che collega contro il sysroot di Ubuntu 22.04 (`scripts/sysroot_jammy.sh`) e prova l'eseguibile con la glibc 2.35; mai con la build semplice. Windows e macOS non sono provabili da Linux.
 - Backup su Google Drive: `scripts/sync_drive.sh` (esclude `target/`, worktree e `context/`); provare prima con `--dry-run`.

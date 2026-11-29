@@ -454,8 +454,11 @@ Le versioni hanno il formato `vMAJOR.MINOR.FEATURE.BUGFIX` ([docs/VERSIONING.md]
 tag si mettono solo su `main`, dopo la verifica manuale della build.
 
 - **Linux**: lo costruisce GitHub Actions su Ubuntu 22.04 (`-f linux=true`), perché l'eseguibile chiede la
-  glibc del sistema su cui è compilato. `scripts/package_linux.sh vX.Y.Z.W` costruisce lo stesso pacchetto
-  in locale per le prove, e avvisa se chiede una glibc più nuova della 2.35.
+  glibc del sistema su cui è compilato. In locale, su un sistema più nuovo,
+  `scripts/package_linux.sh vX.Y.Z.W --glibc-2.35` costruisce lo stesso pacchetto contro un sysroot di
+  Ubuntu 22.04: lo scarica una volta `scripts/sysroot_jammy.sh`, verificando firme e hash, senza
+  installare nulla nel sistema. Senza l'opzione lo script usa la glibc della macchina e avvisa se è più
+  nuova della 2.35.
 - **Windows e macOS**: li costruisce GitHub Actions a richiesta (`.github/workflows/release.yml`, ADR 0004).
 
 Ogni pacchetto contiene il gioco, `assets/`, README, CREDITS, le licenze e lo script `setup_ai` della sua
