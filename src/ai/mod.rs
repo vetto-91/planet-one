@@ -234,9 +234,8 @@ pub struct AiChat {
     pub focus_input: bool,
     /// Il pulsante «Parla» è tenuto premuto.
     pub mic_held: bool,
-    /// Voce e velocità del personaggio (dalla persona).
-    voice: String,
-    speed: f32,
+    /// Voce del personaggio (dal suo profilo, ADR 0068).
+    voice: crate::voice::VoiceProfile,
     system: String,
     req: u64,
 }
@@ -416,12 +415,13 @@ pub fn ai_pump(
                 match result {
                     Ok(r) => {
                         // La risposta si mostra subito e si legge ad alta voce (Piper locale).
-                        let voice = if settings.tts_voice.is_empty() {
-                            chat.voice.clone()
-                        } else {
-                            settings.tts_voice.clone()
-                        };
-                        tts.speak(&r.text, &voice, chat.speed);
+                        // La voce scelta dal giocatore (`tts_voice`) vale solo qui, nella chat:
+                        // cambia la voce base, altezza e ritmo restano quelli del personaggio.
+                        let mut voice = chat.voice.clone();
+                        if !settings.tts_voice.is_empty() {
+                            voice.voice = settings.tts_voice.clone();
+                        }
+                        tts.speak(&r.text, &voice);
                         chat.history.push(ChatTurn {
                             player: false,
                             text: r.text,
@@ -524,8 +524,7 @@ pub fn ai_enter_chat(
     character: Res<crate::character::Character>,
 ) {
     let p = persona::load(&chat.npc_name);
-    chat.voice = p.voice.clone();
-    chat.speed = p.speed;
+    chat.voice = crate::voice::profile_or_default(&chat.npc_name);
     let mut context = context_line(&quest, &clock);
     context.push_str(&bond_line(&chat.npc_name, &karma, &secrets));
     // Il nome del protagonista, perché lo chiami per nome (ADR 0059).
@@ -554,10 +553,10 @@ pub fn ai_handle_action(
     };
     match action {
         ChatAction::Close => {
-            // Il congedo lo dice l'abitante, con una voce da uomo o da donna secondo la sua.
+            // Il congedo lo dice l'abitante, con la sua voce.
             let salt = (time.elapsed_secs() * 1000.0) as u32;
             voice.play(
-                vec![crate::voice::farewell_clip(&chat.voice, salt)],
+                vec![crate::voice::farewell_clip(&chat.npc_name, salt)],
                 crate::voice::VoiceKind::Bark,
             );
             next.set(AppState::Playing);

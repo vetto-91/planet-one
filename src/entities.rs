@@ -781,10 +781,9 @@ pub fn advance_dialog(
                 let key = dialog.shop;
                 close_dialog(&mut dialog, None, true);
                 if action == Some(Offer::Bye) {
-                    let v = crate::ai::persona::load(&name).voice;
                     let salt = (time.elapsed_secs() * 1000.0) as u32;
                     voice.play_from(
-                        vec![crate::voice::farewell_clip(&v, salt)],
+                        vec![crate::voice::farewell_clip(&name, salt)],
                         crate::voice::VoiceKind::Bark,
                         speaker,
                     );
