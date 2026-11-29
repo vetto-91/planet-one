@@ -35,14 +35,112 @@ pub fn greeting_clips(name: &str, count: usize) -> Vec<Vec<String>> {
         .collect()
 }
 
-/// Un saluto di commiato, maschile o femminile secondo la voce Piper del personaggio.
-pub fn farewell_clip(voice: &str, salt: u32) -> String {
-    let female = ["paola", "serena", "lisa"]
+/// Voce Piper di un personaggio (`assets/audio/voci/profili.txt`, ADR 0069): la stessa per le clip
+/// registrate e per la chat con la IA.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct VoiceProfile {
+    pub name: String,
+    /// Voce base di Piper (file `.onnx` senza estensione).
+    pub voice: String,
+    /// Altezza in semitoni (da −4 a +3).
+    pub pitch: f32,
+    /// `length_scale` di Piper (1 normale, più grande = più lenta).
+    pub length: f32,
+    pub noise_scale: f32,
+    pub noise_w: f32,
+    pub female: bool,
+}
+
+impl VoiceProfile {
+    /// Fattore di frequenza dell'altezza: 2^(semitoni/12).
+    pub fn pitch_factor(&self) -> f32 {
+        2f32.powf(self.pitch / 12.0)
+    }
+
+    /// `length_scale` da passare a Piper: l'audio poi si dichiara più veloce del fattore d'altezza,
+    /// quindi si genera più lento dello stesso fattore e la durata torna quella del profilo.
+    pub fn piper_length(&self) -> f32 {
+        self.length * self.pitch_factor()
+    }
+
+    /// Frequenza a cui dichiarare l'audio generato da una voce a `rate` Hz.
+    pub fn declared_rate(&self, rate: u32) -> u32 {
+        (rate as f32 * self.pitch_factor()).round() as u32
+    }
+}
+
+/// Riga del file dei profili: `nome | voce | altezza | velocità | noise_scale | noise_w | genere`.
+fn parse_profile(line: &str) -> Option<VoiceProfile> {
+    let f: Vec<&str> = line.split('|').map(str::trim).collect();
+    let [name, voice, pitch, length, ns, nw, sex] = f.as_slice() else {
+        return None;
+    };
+    let num = |t: &str| t.replace(',', ".").replace('−', "-").parse::<f32>().ok();
+    Some(VoiceProfile {
+        name: name.to_string(),
+        voice: voice.to_string(),
+        pitch: num(pitch)?.clamp(-6.0, 6.0),
+        length: num(length)?.clamp(0.5, 2.0),
+        noise_scale: num(ns)?.clamp(0.0, 1.5),
+        noise_w: num(nw)?.clamp(0.0, 1.5),
+        female: match *sex {
+            "f" => true,
+            "m" => false,
+            _ => return None,
+        },
+    })
+}
+
+pub fn parse_profiles(text: &str) -> Vec<VoiceProfile> {
+    text.lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .filter_map(parse_profile)
+        .collect()
+}
+
+/// Tutti i profili: il file su disco (modificabile a mano), altrimenti la copia incorporata.
+pub fn profiles() -> &'static [VoiceProfile] {
+    static ALL: std::sync::OnceLock<Vec<VoiceProfile>> = std::sync::OnceLock::new();
+    ALL.get_or_init(|| {
+        let rel = "assets/audio/voci/profili.txt";
+        let disk = [
+            std::path::PathBuf::from(rel),
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(rel),
+        ]
         .iter()
-        .any(|n| voice.contains(n));
+        .find_map(|p| std::fs::read_to_string(p).ok());
+        let text = disk.unwrap_or_else(|| include_str!("../assets/audio/voci/profili.txt").into());
+        parse_profiles(&text)
+    })
+}
+
+/// Il profilo di voce del personaggio `name` (senza badare a maiuscole e spazi/trattini).
+pub fn profile(name: &str) -> Option<&'static VoiceProfile> {
+    let slug = |n: &str| n.trim().to_lowercase().replace(' ', "-");
+    let want = slug(name);
+    profiles().iter().find(|p| slug(&p.name) == want)
+}
+
+/// Profilo del personaggio, o una voce generica maschile per chi non ne ha (non dovrebbe capitare:
+/// lo controlla un test).
+pub fn profile_or_default(name: &str) -> VoiceProfile {
+    profile(name).cloned().unwrap_or_else(|| VoiceProfile {
+        name: name.to_string(),
+        voice: "it_IT-riccardo-x_low".into(),
+        pitch: 0.0,
+        length: 1.0,
+        noise_scale: 0.667,
+        noise_w: 0.8,
+        female: false,
+    })
+}
+
+/// Un saluto di commiato detto dal personaggio con la sua voce: `congedo/<nome>-<n>`.
+pub fn farewell_clip(name: &str, salt: u32) -> String {
     format!(
         "congedo/{}-{}",
-        if female { "f" } else { "m" },
+        name.trim().to_lowercase().replace(' ', "-"),
         salt % FAREWELLS + 1
     )
 }
@@ -123,8 +221,8 @@ pub fn dialog_clips(speaker: &str, lines: &[String]) -> Vec<Vec<String>> {
     lines.iter().map(|l| line_clip(speaker, l)).collect()
 }
 
-/// Quanti congedi diversi ci sono per sesso.
-const FAREWELLS: u32 = 6;
+/// Quanti congedi ha ogni personaggio (`scripts/gen_voci_abitanti.py`).
+const FAREWELLS: u32 = 2;
 
 /// Coda delle clip da riprodurre.
 #[derive(Resource, Default)]
@@ -247,8 +345,7 @@ pub fn dialog_voice(
                 && tts.status == crate::ai::tts::TtsStatus::Ready
             {
                 queue.stop(VoiceKind::Dialog);
-                let persona = crate::ai::persona::load(&dialog.speaker);
-                tts.speak(line, &persona.voice, persona.speed);
+                tts.speak(line, &profile_or_default(&dialog.speaker));
                 *live = true;
                 info!("[VOICE] battuta col nome letta dal vivo");
             } else if let Some(clips) = dialog.voices.get(dialog.index)
@@ -332,21 +429,111 @@ mod tests {
     }
 
     #[test]
-    fn farewell_clip_matches_voice_and_wraps() {
-        assert_eq!(farewell_clip("it_IT-paola-medium", 0), "congedo/f-1");
-        assert_eq!(farewell_clip("it_IT-riccardo-x_low", 7), "congedo/m-2");
+    fn farewell_clip_is_the_speakers_own_and_wraps() {
+        assert_eq!(farewell_clip("Don Anselmo", 0), "congedo/don-anselmo-1");
+        assert_eq!(farewell_clip("Marta", 7), "congedo/marta-2");
     }
 
     #[test]
     fn every_clip_exists_on_disk() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/audio/voci");
-        for sex in ["m", "f"] {
-            for n in 1..=FAREWELLS {
-                assert!(
-                    root.join(format!("congedo/{sex}-{n}.ogg")).is_file(),
-                    "{sex}-{n}"
-                );
+        for p in profiles().iter().filter(|p| p.name != "Narratore") {
+            for n in 0..FAREWELLS {
+                let clip = farewell_clip(&p.name, n);
+                assert!(root.join(format!("{clip}.ogg")).is_file(), "{clip}");
             }
         }
+    }
+
+    /// (nome, donna?) degli abitanti delle due regioni: il genere viene dal modello.
+    fn villagers() -> Vec<(String, bool)> {
+        let mut out: Vec<(String, bool)> = Vec::new();
+        for text in [
+            include_str!("../assets/world/abitanti.txt"),
+            include_str!("../assets/world/nord/abitanti.txt"),
+        ] {
+            let mut name: Option<String> = None;
+            for line in text.lines().map(str::trim) {
+                if let Some(n) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
+                    name = Some(n.to_string());
+                } else if let (Some(n), Some(model)) = (&name, line.strip_prefix("modello:")) {
+                    let model = model.trim();
+                    let female = model.starts_with("civile-f") || model == "arciera";
+                    if !out.iter().any(|(o, _)| o == n) {
+                        out.push((n.clone(), female));
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn every_speaking_character_has_a_voice_profile() {
+        let mut speakers: Vec<String> = villagers().into_iter().map(|(n, _)| n).collect();
+        assert!(speakers.len() >= 47, "{}", speakers.len());
+        speakers.extend(
+            [
+                "Viandante",
+                "Ladro",
+                "Narratore",
+                crate::island_life::TOLLER,
+                crate::island_life::CARTER,
+            ]
+            .map(String::from),
+        );
+        for who in &speakers {
+            assert!(profile(who).is_some(), "{who}: manca in profili.txt");
+        }
+        assert_eq!(profiles().len(), speakers.len(), "profili in più o doppi");
+        for p in profiles() {
+            assert!(
+                (-4.0..=3.0).contains(&p.pitch),
+                "{}: altezza {}",
+                p.name,
+                p.pitch
+            );
+        }
+    }
+
+    #[test]
+    fn no_two_characters_sound_alike() {
+        // Con la stessa voce base, almeno 0,7 fra altezza (semitoni) e velocità (0,08 = un semitono).
+        let all = profiles();
+        for (i, a) in all.iter().enumerate() {
+            for b in &all[i + 1..] {
+                if a.voice != b.voice {
+                    continue;
+                }
+                let d = (a.pitch - b.pitch).hypot((a.length - b.length) / 0.08);
+                assert!(d >= 0.7, "{} e {} troppo simili ({d:.2})", a.name, b.name);
+            }
+        }
+    }
+
+    #[test]
+    fn the_voice_matches_the_model() {
+        for (name, female) in villagers() {
+            let p = profile(&name).unwrap();
+            assert_eq!(p.female, female, "{name}: genere diverso dal modello");
+            let female_voice = ["paola", "serena"].iter().any(|v| p.voice.contains(v));
+            assert_eq!(female_voice, female, "{name}: voce {}", p.voice);
+        }
+    }
+
+    #[test]
+    fn the_pitch_keeps_the_duration() {
+        let p = VoiceProfile {
+            pitch: 12.0,
+            length: 1.0,
+            ..profile_or_default("Nessuno")
+        };
+        assert!((p.pitch_factor() - 2.0).abs() < 1e-5);
+        assert!((p.piper_length() - 2.0).abs() < 1e-5);
+        assert_eq!(p.declared_rate(16_000), 32_000);
+        let p = parse_profile("Prova | it_IT-paola-medium | −2,5 | 1.10 | 0.7 | 0.8 | f").unwrap();
+        assert_eq!(p.pitch, -2.5);
+        assert!(p.female);
+        assert!(parse_profile("Prova | x | 0 | 1 | 0.7 | 0.8 | ?").is_none());
     }
 }

@@ -56,7 +56,7 @@ Dalla cartella del gioco (o da `scripts/` se lavori sul codice):
 
 ```bash
 ./setup_ai.sh --ollama        # Ollama del gioco (~1,7 GB) e modello gemma4:e4b (~10 GB)
-./setup_ai.sh --tts           # voce: Piper e la voce italiana it_IT-riccardo-x_low
+./setup_ai.sh --tts           # voce: Piper e le tre voci italiane dei personaggi (~150 MB)
 ./setup_ai.sh --stt           # microfono: whisper.cpp (serve cmake) e un modello da 148 MB
 ```
 
@@ -86,7 +86,8 @@ Se l'Ollama del gioco non c'è, il gioco usa un Ollama già avviato sul PC all'i
 
 **Voce e microfono**:
 - Le risposte sono lette con [Piper](https://github.com/rhasspy/piper), con la stessa voce che il
-  personaggio ha nei dialoghi scritti.
+  personaggio ha nei dialoghi scritti (il suo profilo, vedi «Musica, suoni e voci»). La voce scelta nel
+  menu, se c'è, vale solo per la chat e cambia solo la voce base.
 - In chat, tenendo premuto **F2** o «Parla», parli al personaggio. La trascrizione la fa
   [whisper.cpp](https://github.com/ggml-org/whisper.cpp) sul tuo PC e l'audio viene cancellato subito dopo.
 
@@ -248,7 +249,11 @@ arrivano nei prossimi passi.
 - **Brusio del mercato**: generato con l'IA di Google.
 - **Altri suoni**: tutti sintetizzati dal gioco. Onde, ruscello, vento, uccelli, grilli, pioggia, tuoni,
   campane, incantesimi e passi diversi su erba, terra, sabbia, pietra, legno, acqua e neve.
-- **Voci dei personaggi**: generate in locale con Piper.
+- **Voci dei personaggi**: generate in locale con Piper. Ognuno dei 52 personaggi che parlano ha un timbro
+  suo (ADR 0069), da tre voci italiane libere: `riccardo` per gli uomini, `paola` e `serena` per le donne
+  e il narratore. Il profilo di ogni personaggio, in `assets/audio/voci/profili.txt`, dice voce base,
+  altezza in semitoni, velocità e variazioni d'intonazione. È lo stesso per le clip registrate e per
+  la chat con la IA.
 - **Volumi**: musica, ambiente e voci si regolano nel menu Esc.
 
 Dettagli e licenze in [CREDITS.md](CREDITS.md).
@@ -304,8 +309,8 @@ I testi sono file di testo modificabili a mano, ognuno col suo formato descritto
 - **Missioni**: `assets/quests/prologo/missioni.txt` (principali), `secondarie.txt` ed `eventi.txt`.
   Shell: `missioni` mostra lo stato, `missione mp03 2` salta a una tappa.
 - **Dialoghi**: `assets/quests/<quest>/dialoghi.txt`. Dopo una modifica basta «Reset scena» dal menu Esc.
-- **Abitanti**: posto, orari, aspetto e letto in `assets/world/abitanti.txt`; carattere e voce per la IA in
-  `assets/ai/<nome>.txt`.
+- **Abitanti**: posto, orari, aspetto e letto in `assets/world/abitanti.txt`; carattere per la IA in
+  `assets/ai/<nome>.txt`; voce in `assets/audio/voci/profili.txt`.
 - **Fumetti e segreti**: battute fuori dalle missioni in `assets/world/battute.txt`; segreti e regali in
   `assets/world/segreti.txt`.
 
@@ -320,7 +325,10 @@ I testi sono file di testo modificabili a mano, ognuno col suo formato descritto
   ricostruisce da sola se la modifichi a gioco aperto.
 
 **Voci**: dopo aver cambiato le battute si rigenerano con `scripts/gen_voci_prologo.py`,
-`gen_tts_voci.py` e `gen_voci_abitanti.py`.
+`gen_tts_voci.py` e `gen_voci_abitanti.py`. Per cambiare la voce di un personaggio si modifica la sua
+riga in `assets/audio/voci/profili.txt`, si ascolta con `scripts/ascolto_voci.py --solo NOME` (pagina
+`docs/voci/ascolto/index.html`) e si rifanno le sue clip con `--force --solo NOME`. Un personaggio
+nuovo prende un profilo da `scripts/assign_voci.py`.
 
 ### Shell dei trucchi (tasto `\`)
 

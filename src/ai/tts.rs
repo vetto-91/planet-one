@@ -6,7 +6,7 @@
 //! Programma e voci si installano con `scripts/setup_ai.sh --tts` (una tantum, con consenso).
 
 use crate::audio::AudioSettings;
-use crate::voice::VoiceClip;
+use crate::voice::{VoiceClip, VoiceProfile};
 use bevy::audio::{AudioSource, Volume};
 use bevy::prelude::*;
 use std::io::{Read, Write};
@@ -50,7 +50,7 @@ enum Request {
         id: u64,
         exe: PathBuf,
         model: PathBuf,
-        length_scale: f32,
+        profile: VoiceProfile,
         text: String,
     },
 }
@@ -101,23 +101,21 @@ impl Default for TtsState {
 }
 
 impl TtsState {
-    /// Legge `text` con la voce `voice` (nome del file `.onnx`; vuoto = la prima installata).
-    pub fn speak(&mut self, text: &str, voice: &str, speed: f32) {
+    /// Legge `text` con il profilo di voce di un personaggio (ADR 0069). Se la voce base non è
+    /// installata se ne usa un'altra dello stesso genere, poi la prima che c'è; altezza e ritmo
+    /// restano quelli del profilo.
+    pub fn speak(&mut self, text: &str, profile: &VoiceProfile) {
         if self.status != TtsStatus::Ready {
             return;
         }
         self.latest += 1;
         self.stop = true; // la voce precedente si interrompe
-        let name = if self.voices.iter().any(|v| v == voice) {
-            voice.to_string()
-        } else {
-            self.voices.first().cloned().unwrap_or_default()
-        };
+        let name = pick_voice(&self.voices, &profile.voice, profile.female);
         let _ = self.tx.send(Request::Speak {
             id: self.latest,
             exe: self.exe.clone().unwrap_or_default(),
             model: self.voices_dir.join(format!("{name}.onnx")),
-            length_scale: speed.clamp(0.5, 2.0),
+            profile: profile.clone(),
             text: text.to_string(),
         });
     }
@@ -127,6 +125,21 @@ impl TtsState {
         self.latest += 1;
         self.stop = true;
     }
+}
+
+/// La voce installata da usare: `want`, altrimenti una dello stesso genere, altrimenti la prima.
+fn pick_voice(installed: &[String], want: &str, female: bool) -> String {
+    let same_sex = |v: &&String| {
+        let f = ["paola", "serena", "lisa"].iter().any(|n| v.contains(n));
+        f == female
+    };
+    installed
+        .iter()
+        .find(|v| *v == want)
+        .or_else(|| installed.iter().find(same_sex))
+        .or_else(|| installed.first())
+        .cloned()
+        .unwrap_or_default()
 }
 
 /// Cartella dati dell'utente per piattaforma (Linux `~/.local/share`, macOS `~/Library/Application
@@ -219,6 +232,30 @@ fn sample_rate_of(model: &Path) -> u32 {
         .map_or(22_050, |r| r as u32)
 }
 
+/// Configurazione da passare a Piper con `--config`, se quella della voce non va bene così com'è.
+///
+/// Le voci addestrate con Piper 1.5 (serena) hanno nella mappa dei fonemi cinque dittonghi inglesi
+/// scritti con due caratteri (`aɪ`, `aʊ`…): il Piper del gioco (2023.11.14-2) si rifiuta di caricarle.
+/// In italiano non servono, quindi accanto alla voce si scrive una copia della configurazione senza
+/// di loro (`<voce>.onnx.compat.json`, come `scripts/gen_tts_voci.py::config_for`). ADR 0069.
+fn compat_config(model: &Path) -> Option<PathBuf> {
+    let cfg = model.with_extension("onnx.json");
+    let mut v: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&cfg).ok()?).ok()?;
+    let map = v.get_mut("phoneme_id_map")?.as_object_mut()?;
+    let before = map.len();
+    map.retain(|k, _| k.chars().count() == 1);
+    if map.len() == before {
+        return None;
+    }
+    let out = model.with_extension("onnx.compat.json");
+    let text = serde_json::to_string(&v).ok()?;
+    if std::fs::read_to_string(&out).ok().as_deref() != Some(text.as_str()) {
+        std::fs::write(&out, text).ok()?;
+    }
+    Some(out)
+}
+
 /// Tono di prova (modalità MOCK): 0,8 s a 440 Hz con inviluppo.
 fn mock_wav() -> Vec<u8> {
     let rate = 22_050u32;
@@ -270,15 +307,30 @@ pub fn respell(text: &str) -> String {
     out
 }
 
-/// Esegue Piper (processo locale, senza rete) e restituisce il WAV.
-fn synthesize(exe: &Path, model: &Path, length_scale: f32, text: &str) -> Result<Vec<u8>, String> {
+/// Esegue Piper (processo locale, senza rete) e restituisce il WAV. L'altezza del profilo si ottiene
+/// come negli script delle clip: Piper genera più lento del fattore d'altezza e il WAV si dichiara a
+/// una frequenza più alta dello stesso fattore (ADR 0069).
+fn synthesize(
+    exe: &Path,
+    model: &Path,
+    profile: &VoiceProfile,
+    text: &str,
+) -> Result<Vec<u8>, String> {
     let text = respell(text);
-    let mut child = Command::new(exe)
+    let mut cmd = Command::new(exe);
+    if let Some(cfg) = compat_config(model) {
+        cmd.arg("--config").arg(cfg);
+    }
+    let mut child = cmd
         .arg("--model")
         .arg(model)
         .arg("--output-raw")
         .arg("--length_scale")
-        .arg(format!("{length_scale:.2}"))
+        .arg(format!("{:.3}", profile.piper_length()))
+        .arg("--noise_scale")
+        .arg(format!("{:.3}", profile.noise_scale))
+        .arg("--noise_w")
+        .arg(format!("{:.3}", profile.noise_w))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -310,7 +362,10 @@ fn synthesize(exe: &Path, model: &Path, length_scale: f32, text: &str) -> Result
     if pcm.len() < 200 {
         return Err("Piper non ha prodotto audio".into());
     }
-    Ok(pcm_to_wav(&pcm, sample_rate_of(model)))
+    Ok(pcm_to_wav(
+        &pcm,
+        profile.declared_rate(sample_rate_of(model)),
+    ))
 }
 
 fn worker(rx: mpsc::Receiver<Request>, tx: mpsc::Sender<Event>, mock: bool) {
@@ -324,14 +379,14 @@ fn worker(rx: mpsc::Receiver<Request>, tx: mpsc::Sender<Event>, mock: bool) {
             id,
             exe,
             model,
-            length_scale,
+            profile,
             text,
         } = req;
         let r = if mock {
             std::thread::sleep(Duration::from_millis(300));
             Ok(mock_wav())
         } else {
-            synthesize(&exe, &model, length_scale, &text)
+            synthesize(&exe, &model, &profile, &text)
         };
         let _ = tx.send(match r {
             Ok(wav) => Event::Audio(id, wav),
@@ -429,6 +484,51 @@ mod tests {
         assert_eq!(u32::from_le_bytes(w[24..28].try_into().unwrap()), 22_050);
         assert_eq!(u32::from_le_bytes(w[40..44].try_into().unwrap()), 100);
         assert_eq!(w.len(), 144);
+    }
+
+    #[test]
+    fn a_missing_voice_falls_back_to_the_same_sex() {
+        let installed = vec![
+            "it_IT-paola-medium".to_string(),
+            "it_IT-riccardo-x_low".into(),
+        ];
+        assert_eq!(
+            pick_voice(&installed, "it_IT-serena-medium", true),
+            "it_IT-paola-medium"
+        );
+        assert_eq!(
+            pick_voice(&installed, "it_IT-serena-medium", false),
+            "it_IT-riccardo-x_low"
+        );
+        assert_eq!(
+            pick_voice(&installed, "it_IT-paola-medium", false),
+            "it_IT-paola-medium"
+        );
+    }
+
+    #[test]
+    fn piper_15_voices_get_a_config_without_two_letter_phonemes() {
+        let dir = std::env::temp_dir().join(format!("planet-one-tts-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let model = dir.join("v.onnx");
+        std::fs::write(
+            model.with_extension("onnx.json"),
+            r#"{"audio":{"sample_rate":22050},"phoneme_id_map":{"a":[1],"aɪ":[2],"ʊ":[3]}}"#,
+        )
+        .unwrap();
+        let cfg = compat_config(&model).expect("copia senza dittonghi");
+        let v: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(cfg).unwrap()).unwrap();
+        let map = v["phoneme_id_map"].as_object().unwrap();
+        assert_eq!(map.len(), 2);
+        assert!(!map.contains_key("aɪ"));
+        std::fs::write(
+            model.with_extension("onnx.json"),
+            r#"{"phoneme_id_map":{"a":[1]}}"#,
+        )
+        .unwrap();
+        assert!(compat_config(&model).is_none());
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

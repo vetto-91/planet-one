@@ -1,7 +1,8 @@
 //! Persona di un NPC per la IA (`assets/ai/<id>.txt`) e costruzione del prompt di sistema.
 //!
 //! Il file è modificabile a mano come i dialoghi: una copia incorporata fa da fallback
-//! (stesso schema di `quests::Dialogs::load`).
+//! (stesso schema di `quests::Dialogs::load`). La voce non sta qui ma nei profili
+//! (`assets/audio/voci/profili.txt`, `voice::profile`; ADR 0069).
 
 /// Carattere e conoscenze di un personaggio.
 #[derive(Clone, Debug, Default)]
@@ -9,9 +10,6 @@ pub struct Persona {
     pub name: String,
     pub character: String,
     pub style: String,
-    /// Voce Piper (nome del file `.onnx`, senza estensione) e velocità (1.0 normale, >1 più lenta).
-    pub voice: String,
-    pub speed: f32,
     /// Prime battute scritte (chiave `saluto:`, separate da " / "), prima dell'offerta della IA.
     pub greeting: Vec<String>,
     /// Cose che il personaggio sa e può dire.
@@ -23,10 +21,7 @@ pub struct Persona {
 const VIANDANTE: &str = include_str!("../../assets/ai/viandante.txt");
 
 fn parse(text: &str) -> Persona {
-    let mut p = Persona {
-        speed: 1.0,
-        ..Default::default()
-    };
+    let mut p = Persona::default();
     let mut section = "";
     for raw in text.lines() {
         let line = raw.trim();
@@ -50,8 +45,6 @@ fn parse(text: &str) -> Persona {
                 "nome" => p.name = v.trim().to_string(),
                 "carattere" => p.character = v.trim().to_string(),
                 "stile" => p.style = v.trim().to_string(),
-                "voce" => p.voice = v.trim().to_string(),
-                "velocita" => p.speed = v.trim().parse().unwrap_or(1.0),
                 "saluto" => {
                     p.greeting = v
                         .split(" / ")
@@ -87,7 +80,6 @@ pub fn load(name: &str) -> Persona {
         name: name.to_string(),
         character: "Un abitante cordiale del luogo.".to_string(),
         style: "Parla in modo semplice, con frasi brevi.".to_string(),
-        speed: 1.0,
         ..Default::default()
     }
 }

@@ -1,0 +1,70 @@
+# Profili delle voci dei personaggi (ADR 0069). Unica fonte: li leggono il gioco (`src/voice.rs`, per le
+# clip e per la chat con la IA) e gli script delle voci (`scripts/gen_*voci*.py`).
+#
+# Una riga per personaggio, campi separati da «|»:
+#   nome | voce base | altezza | velocità | noise_scale | noise_w | genere
+# - nome: come nel gioco (sezione di abitanti.txt, «Viandante», «Ladro», «Narratore»…).
+# - voce base: file `.onnx` di Piper senza estensione (riccardo per gli uomini, paola o serena per le donne).
+# - altezza: semitoni, da −4 a +3. Piper genera più lento di 2^(altezza/12) e l'audio si dichiara a una
+#   frequenza più alta (o più bassa) dello stesso fattore: la voce sale (o scende) e la durata torna giusta.
+# - velocità: length_scale di Piper (1 normale, più grande = più lenta).
+# - noise_scale: quanto varia l'intonazione; noise_w: quanto varia la durata dei suoni.
+# - genere: m o f (i congedi e la voce di riserva se quella base non è installata).
+#
+# Si possono cambiare a mano; poi si rigenerano le clip di quel personaggio:
+#   scripts/gen_voci_abitanti.py --force --solo NOME, scripts/gen_voci_prologo.py --force --solo NOME,
+#   scripts/gen_tts_voci.py --force --solo viandante|ladro.
+# Chi parla e non è nel file si aggiunge con scripts/assign_voci.py (lascia stare le righe già scritte).
+
+Osvaldo | it_IT-riccardo-x_low | -4.0 | 0.94 | 0.79 | 0.60 | m
+Marta | it_IT-paola-medium | +2.5 | 0.86 | 0.80 | 0.60 | f
+Don Anselmo | it_IT-riccardo-x_low | -2.5 | 1.14 | 0.61 | 0.90 | m
+Rosa | it_IT-serena-medium | -2.5 | 1.10 | 0.66 | 0.60 | f
+Pietro | it_IT-riccardo-x_low | +0.0 | 0.86 | 0.79 | 0.90 | m
+Beppe | it_IT-riccardo-x_low | +1.5 | 1.06 | 0.73 | 0.60 | m
+Guardia Aldo | it_IT-riccardo-x_low | +0.0 | 0.94 | 0.73 | 0.90 | m
+Guardia Bruno | it_IT-riccardo-x_low | -4.0 | 1.02 | 0.79 | 1.00 | m
+Guardia Ennio | it_IT-riccardo-x_low | +3.0 | 0.94 | 0.55 | 0.80 | m
+Guardia Carlo | it_IT-riccardo-x_low | -1.5 | 1.14 | 0.79 | 0.70 | m
+Guardia Dino | it_IT-riccardo-x_low | -1.0 | 0.86 | 0.61 | 1.00 | m
+Guardia Fausto | it_IT-riccardo-x_low | -2.0 | 0.94 | 0.73 | 0.90 | m
+Guardia Gino | it_IT-riccardo-x_low | +1.5 | 1.14 | 0.67 | 0.80 | m
+Guardia Ivo | it_IT-riccardo-x_low | +1.5 | 0.98 | 0.67 | 1.00 | m
+Guardia Livio | it_IT-riccardo-x_low | -4.0 | 0.86 | 0.73 | 0.80 | m
+Guardia Mario | it_IT-riccardo-x_low | -1.0 | 0.94 | 0.73 | 0.60 | m
+Ferruccio | it_IT-riccardo-x_low | -0.5 | 1.06 | 0.67 | 0.80 | m
+Silvia | it_IT-paola-medium | +2.5 | 1.10 | 0.92 | 1.00 | f
+Agnese | it_IT-serena-medium | +2.5 | 1.10 | 0.48 | 0.40 | f
+Tonio | it_IT-riccardo-x_low | -2.0 | 0.86 | 0.67 | 0.60 | m
+Nina | it_IT-serena-medium | +0.0 | 0.90 | 0.66 | 0.20 | f
+Gaspare | it_IT-riccardo-x_low | +2.5 | 1.14 | 0.61 | 1.00 | m
+Ettore | it_IT-riccardo-x_low | +0.0 | 1.10 | 0.73 | 0.80 | m
+Gino | it_IT-riccardo-x_low | +0.5 | 0.98 | 0.67 | 1.00 | m
+Ida | it_IT-paola-medium | +0.0 | 1.14 | 0.92 | 0.70 | f
+Anziano Vieri | it_IT-riccardo-x_low | -1.5 | 0.98 | 0.55 | 0.90 | m
+Dalia | it_IT-paola-medium | -2.5 | 0.86 | 0.80 | 1.00 | f
+Brando | it_IT-riccardo-x_low | -2.0 | 1.02 | 0.61 | 0.80 | m
+Mirta | it_IT-paola-medium | -2.0 | 0.98 | 0.86 | 0.90 | f
+Corrado | it_IT-riccardo-x_low | +2.0 | 1.02 | 0.73 | 1.00 | m
+Luce | it_IT-paola-medium | +2.0 | 0.98 | 0.74 | 0.90 | f
+Sereno | it_IT-riccardo-x_low | -3.0 | 0.94 | 0.55 | 0.80 | m
+Capitano Dario | it_IT-riccardo-x_low | -2.5 | 1.06 | 0.67 | 0.80 | m
+Guardia Greta | it_IT-paola-medium | +0.0 | 0.98 | 0.68 | 1.00 | f
+Guardia Tancredi | it_IT-riccardo-x_low | +2.5 | 1.06 | 0.73 | 0.60 | m
+Guardia Vespero | it_IT-riccardo-x_low | +0.0 | 1.02 | 0.73 | 0.70 | m
+Olmo | it_IT-riccardo-x_low | -2.5 | 0.98 | 0.79 | 0.80 | m
+Nereo | it_IT-riccardo-x_low | +2.5 | 0.98 | 0.67 | 0.80 | m
+Giona | it_IT-riccardo-x_low | -1.0 | 1.02 | 0.73 | 0.90 | m
+Ada | it_IT-serena-medium | -2.5 | 0.86 | 0.72 | 0.40 | f
+Milo | it_IT-riccardo-x_low | +1.0 | 0.86 | 0.61 | 1.00 | m
+Rocco | it_IT-riccardo-x_low | -3.0 | 1.02 | 0.67 | 1.00 | m
+Brenno | it_IT-riccardo-x_low | +3.0 | 1.02 | 0.61 | 1.00 | m
+Tullio | it_IT-riccardo-x_low | -3.5 | 1.14 | 0.67 | 0.70 | m
+Sira | it_IT-serena-medium | +2.5 | 0.86 | 0.54 | 0.50 | f
+Nonna Calliope | it_IT-paola-medium | -2.5 | 1.10 | 0.68 | 0.90 | f
+Barnaba | it_IT-riccardo-x_low | -3.5 | 0.98 | 0.61 | 1.00 | m
+Viandante | it_IT-riccardo-x_low | +0.5 | 1.06 | 0.55 | 1.00 | m
+Ladro | it_IT-riccardo-x_low | +2.0 | 0.86 | 0.79 | 0.70 | m
+Lino il carrettiere | it_IT-riccardo-x_low | -0.5 | 0.98 | 0.79 | 0.60 | m
+Bandito del ponte | it_IT-riccardo-x_low | +1.0 | 1.02 | 0.61 | 0.80 | m
+Narratore | it_IT-serena-medium | +0.0 | 1.12 | 0.60 | 0.40 | f
