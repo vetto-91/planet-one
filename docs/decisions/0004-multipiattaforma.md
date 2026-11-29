@@ -19,6 +19,11 @@ di sviluppo (Linux).
   Apple Silicon creato con `lipo`) sono costruiti da GitHub Actions
   (`.github/workflows/release.yml`) a mano (`gh workflow run release.yml -f tag=… -f windows=true -f macos=true`, scelta per sistema operativo per contenere i costi) e allegati alla release. Linux
   resta costruito in locale come prima.
+- **Aggiornamento del 29-11-2026**: anche Linux si costruisce su GitHub Actions, su Ubuntu 22.04
+  (`-f linux=true`). Costruito in locale su Ubuntu 26.04, l'eseguibile della v0.0.72.0 chiedeva glibc
+  2.43 e non partiva sui sistemi più vecchi («manca GLIBC_2.43»). Ora chiede al massimo glibc 2.35, cioè
+  Ubuntu 22.04, Debian 12, Fedora 36 e successivi. `scripts/package_linux.sh` resta per le prove e
+  avvisa se il pacchetto chiede una glibc più nuova della 2.35.
 - Pacchetti non firmati (niente notarizzazione Apple né firma Authenticode): il README
   spiega come superare Gatekeeper e SmartScreen.
 

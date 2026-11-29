@@ -1,8 +1,10 @@
-# Costruisce gli archivi di rilascio per Windows e macOS e li allega alla release GitHub.
-# Il tarball Linux continua a essere costruito in locale (vedi docs/decisions/0004-multipiattaforma.md).
+# Costruisce gli archivi di rilascio per Linux, Windows e macOS e li allega alla release GitHub.
+# Linux si costruisce su Ubuntu 22.04 (glibc 2.35): costruito su un sistema più nuovo l'eseguibile
+# chiedeva una glibc recente e non partiva sulle distribuzioni più vecchie (ADR 0004).
 #
-# Parte SOLO a mano (i minuti di CI costano: macOS x10, Windows x2): `gh workflow run release.yml
-# -f tag=vX.Y.Z.W -f windows=true -f macos=false`, oppure Actions -> Release -> Run workflow.
+# Parte SOLO a mano (i minuti di CI costano: macOS x10, Windows x2, Linux x1): `gh workflow run
+# release.yml -f tag=vX.Y.Z.W -f linux=true -f windows=true -f macos=false`, oppure Actions -> Release
+# -> Run workflow.
 # Ogni sistema operativo si sceglie con la sua casella.
 name: Release
 
@@ -12,6 +14,10 @@ on:
       tag:
         description: "Tag da costruire (es. v0.0.15.0)"
         required: true
+      linux:
+        description: "Costruisci l'archivio Linux (glibc 2.35)"
+        type: boolean
+        default: false
       windows:
         description: "Costruisci l'archivio Windows"
         type: boolean
@@ -30,6 +36,34 @@ env:
   GH_TOKEN: ${{ github.token }}
 
 jobs:
+  linux:
+    if: ${{ inputs.linux }}
+    # La glibc del sistema di build è la più nuova che l'eseguibile chiede: 22.04 = glibc 2.35.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - name: System libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends pkg-config libasound2-dev libudev-dev \
+            libwayland-dev libxkbcommon-dev
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Build and package
+        run: |
+          scripts/package_linux.sh "$TAG"
+          N="planet-one-${TAG}-linux-x86_64"
+          echo "ASSET=target/dist/$N.tar.gz" >> "$GITHUB_ENV"
+          echo "glibc richiesta al massimo:"
+          objdump -T "target/dist/$N/planet-one" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1
+      - name: Upload to release
+        run: |
+          NOTES=$(awk -v v="## ${TAG} " 'index($0, v)==1{f=1;next} /^## v/{f=0} f' CHANGELOG.md)
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "$TAG" --notes "$NOTES" || true
+          gh release upload "$TAG" "$ASSET" --clobber
+
   windows:
     if: ${{ inputs.windows }}
     runs-on: windows-latest

@@ -21,7 +21,7 @@ piattaforma ed estrailo. L'eseguibile e la cartella `assets/` devono restare ins
 
 | Piattaforma | Archivio | Primo avvio |
 |---|---|---|
-| Linux x86_64 | `planet-one-vX-linux-x86_64.tar.gz` | `./planet-one` |
+| Linux x86_64 (glibc 2.35 o più nuova: Ubuntu 22.04, Debian 12, Fedora 36 e successivi) | `planet-one-vX-linux-x86_64.tar.gz` | `./planet-one` |
 | Windows x86_64 | `planet-one-vX-windows-x86_64.zip` | doppio clic su `planet-one.exe`. Se SmartScreen avvisa: «Ulteriori informazioni» → «Esegui comunque» (eseguibile non firmato) |
 | macOS (Intel e Apple Silicon) | `planet-one-vX-macos-universal.tar.gz` | eseguibile non firmato: tasto destro su `planet-one` → Apri, oppure `xattr -dr com.apple.quarantine <cartella>` e poi `./planet-one` |
 
@@ -453,7 +453,9 @@ mandarla. Se gli FPS calano, prima `diagnosi` nella shell e poi F12.
 Le versioni hanno il formato `vMAJOR.MINOR.FEATURE.BUGFIX` ([docs/VERSIONING.md](docs/VERSIONING.md)). I
 tag si mettono solo su `main`, dopo la verifica manuale della build.
 
-- **Linux**: il pacchetto si costruisce in locale con `scripts/package_linux.sh vX.Y.Z.W`.
+- **Linux**: lo costruisce GitHub Actions su Ubuntu 22.04 (`-f linux=true`), perché l'eseguibile chiede la
+  glibc del sistema su cui è compilato. `scripts/package_linux.sh vX.Y.Z.W` costruisce lo stesso pacchetto
+  in locale per le prove, e avvisa se chiede una glibc più nuova della 2.35.
 - **Windows e macOS**: li costruisce GitHub Actions a richiesta (`.github/workflows/release.yml`, ADR 0004).
 
 Ogni pacchetto contiene il gioco, `assets/`, README, CREDITS, le licenze e lo script `setup_ai` della sua

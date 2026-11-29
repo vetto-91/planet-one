@@ -2,6 +2,15 @@
 
 Formato versione: `vMAJOR.MINOR.FEATURE.BUGFIX` (vedi [docs/VERSIONING.md](docs/VERSIONING.md)).
 
+## Non ancora rilasciato
+
+- **Pacchetto Linux compatibile coi sistemi più vecchi**: lo costruisce GitHub Actions su Ubuntu 22.04
+  (`-f linux=true`) e chiede al massimo glibc 2.35. Quello della v0.0.72.0, costruito in locale su
+  Ubuntu 26.04, chiedeva glibc 2.43 e non partiva («manca GLIBC_2.43»); è stato sostituito nella
+  release. `scripts/package_linux.sh` avvisa se il pacchetto chiede una glibc più nuova.
+- Il pilota automatico non perde più il salto (`record_jump` dopo `run_autopilot`): il copione
+  `movimento` passa.
+
 ## v0.0.72.0 — Movimento e acqua (2026-11-28)
 
 Dalle segnalazioni F12 del 28 novembre (19:29–20:50) e dalle richieste dell'autore. ADR 0066, 0067.
