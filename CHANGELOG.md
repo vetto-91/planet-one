@@ -2,7 +2,9 @@
 
 Formato versione: `vMAJOR.MINOR.FEATURE.BUGFIX` (vedi [docs/VERSIONING.md](docs/VERSIONING.md)).
 
-## Non ancora rilasciato
+## v0.0.73.0 — Una voce per ogni personaggio (2026-11-29)
+
+ADR 0069. Contiene anche le correzioni del tag v0.0.72.1, mai pubblicato come release (sezione sotto).
 
 - **Una voce per ogni personaggio** (ADR 0069): i 52 personaggi che parlano non hanno più due sole voci
   (una da uomo, una da donna) ma un timbro ciascuno, da tre voci italiane libere di Piper (`riccardo`,
