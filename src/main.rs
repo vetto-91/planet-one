@@ -299,7 +299,11 @@ fn main() -> AppExit {
         .init_resource::<player::JumpRequest>()
         .add_systems(
             PreUpdate,
-            player::record_jump.after(bevy::input::InputSystems),
+            // Dopo il pilota automatico, che preme i tasti in PreUpdate: altrimenti il suo Spazio
+            // arrivava a volte dopo e il salto andava perso (copione `movimento`).
+            player::record_jump
+                .after(bevy::input::InputSystems)
+                .after(autopilot::run_autopilot),
         )
         .add_systems(
             PostUpdate,
