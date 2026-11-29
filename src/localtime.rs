@@ -1,6 +1,7 @@
 //! Ora locale della macchina (salvataggi, debug e log), senza dipendenze pesanti.
 //!
-//! Su Linux e macOS si usa `localtime_r` della libreria C; altrove si ripiega sull'ora UTC.
+//! Su Linux e macOS si usa `localtime_r` della libreria C, su Windows `GetLocalTime`; altrove si
+//! ripiega sull'ora UTC. Prima su Windows log e cartelle delle segnalazioni erano in UTC.
 
 /// Data e ora: anno, mese, giorno, ore, minuti, secondi.
 pub type Stamp = (i32, u32, u32, u32, u32, u32);
@@ -49,6 +50,27 @@ pub fn now() -> Stamp {
                     tm.tm_sec as u32,
                 );
             }
+        }
+    }
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::Foundation::SYSTEMTIME;
+        use windows_sys::Win32::System::SystemInformation::GetLocalTime;
+        // SAFETY: `GetLocalTime` scrive solo nella struttura passata.
+        let t: SYSTEMTIME = unsafe {
+            let mut t: SYSTEMTIME = std::mem::zeroed();
+            GetLocalTime(&mut t);
+            t
+        };
+        if t.wYear > 0 {
+            return (
+                i32::from(t.wYear),
+                u32::from(t.wMonth),
+                u32::from(t.wDay),
+                u32::from(t.wHour),
+                u32::from(t.wMinute),
+                u32::from(t.wSecond),
+            );
         }
     }
     civil_from_secs(secs)
