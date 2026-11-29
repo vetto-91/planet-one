@@ -53,6 +53,12 @@ pub struct LampLight;
 pub struct LighthouseHead;
 #[derive(Component)]
 pub struct LighthouseBeam;
+/// Il cono di luce visibile del fascio, di notte.
+#[derive(Component)]
+pub struct LighthouseCone;
+/// Le fiamme del braciere nella cabina di vetro: accese di notte.
+#[derive(Component)]
+pub struct LighthouseFlame(f32);
 
 /// Impronta di un edificio visitabile: le sue luci si accendono se il giocatore è dentro.
 #[derive(Component)]
@@ -940,39 +946,102 @@ pub fn sync_world_props(
                         }
                     }
                     if kind == "faro" {
-                        // Testa del faro: ruota; dentro c'è un faro orientabile e un bagliore fisso.
+                        let fire = crate::buildings::LIGHTHOUSE_FIRE;
+                        // Testa del faro: ruota col fascio e il suo cono di luce.
+                        let cone_mat = materials.add(StandardMaterial {
+                            base_color: Color::srgba(1.0, 0.9, 0.62, 0.0),
+                            alpha_mode: AlphaMode::Add,
+                            unlit: true,
+                            cull_mode: None,
+                            double_sided: true,
+                            ..default()
+                        });
+                        const CONE_LEN: f32 = 60.0;
                         c.spawn((
                             LighthouseHead,
-                            Transform::from_xyz(0.0, 14.55, 0.0),
+                            Transform::from_xyz(0.0, fire + 0.1, 0.0),
                             Visibility::default(),
                         ))
                         .with_children(|h| {
+                            // Il fascio guarda quasi orizzontale: dall'alto del faro raggiunge il
+                            // mare lontano, non il paese (segnalazione 2026-11-28_20-32-58).
+                            let aim = Vec3::new(0.0, -0.035, -1.0);
                             h.spawn((
                                 LighthouseBeam,
                                 SpotLight {
-                                    color: Color::srgb(1.0, 0.92, 0.7),
+                                    color: Color::srgb(1.0, 0.86, 0.6),
                                     intensity: 0.0,
-                                    range: 160.0,
-                                    outer_angle: 0.18,
-                                    inner_angle: 0.05,
+                                    range: 220.0,
+                                    outer_angle: 0.12,
+                                    inner_angle: 0.04,
                                     shadow_maps_enabled: false,
                                     ..default()
                                 },
-                                Transform::from_xyz(0.0, 0.0, -0.4)
-                                    .looking_to(Vec3::new(0.0, -0.06, -1.0), Vec3::Y),
+                                Transform::from_xyz(0.0, 0.0, -0.3).looking_to(aim, Vec3::Y),
+                            ));
+                            h.spawn((
+                                LighthouseCone,
+                                Mesh3d(meshes.add(beam_mesh(CONE_LEN, CONE_LEN * 0.09))),
+                                MeshMaterial3d(cone_mat),
+                                Transform::default().looking_to(aim, Vec3::Y),
+                                bevy::light::NotShadowCaster,
+                                Visibility::Hidden,
                             ));
                         });
+                        // Il fuoco del braciere: brace sempre viva, fiamme e luce di notte.
                         c.spawn((
                             LighthouseBeam,
                             PointLight {
-                                color: Color::srgb(1.0, 0.88, 0.6),
+                                color: Color::srgb(1.0, 0.7, 0.35),
                                 intensity: 0.0,
-                                range: 14.0,
+                                range: 16.0,
                                 shadow_maps_enabled: false,
                                 ..default()
                             },
-                            Transform::from_xyz(0.0, 14.7, 0.0),
+                            Transform::from_xyz(0.0, fire + 0.4, 0.0),
                         ));
+                        c.spawn((
+                            Mesh3d(meshes.add(Cylinder::new(0.32, 0.08))),
+                            MeshMaterial3d(materials.add(StandardMaterial {
+                                base_color: Color::srgb(0.25, 0.08, 0.03),
+                                emissive: LinearRgba::rgb(2.4, 0.6, 0.1),
+                                perceptual_roughness: 0.9,
+                                ..default()
+                            })),
+                            Transform::from_xyz(0.0, fire - 0.12, 0.0),
+                            bevy::light::NotShadowCaster,
+                        ));
+                        let flame_mat = materials.add(StandardMaterial {
+                            base_color: Color::srgba(1.0, 0.6, 0.18, 0.85),
+                            emissive: LinearRgba::rgb(14.0, 5.0, 0.8),
+                            alpha_mode: AlphaMode::Add,
+                            unlit: true,
+                            ..default()
+                        });
+                        let flame = meshes.add(Cone {
+                            radius: 0.16,
+                            height: 0.7,
+                        });
+                        for (k, (x, z, s)) in [
+                            (0.0, 0.0, 1.0),
+                            (0.14, 0.06, 0.75),
+                            (-0.12, 0.1, 0.7),
+                            (0.02, -0.15, 0.8),
+                            (-0.1, -0.08, 0.6),
+                        ]
+                        .into_iter()
+                        .enumerate()
+                        {
+                            c.spawn((
+                                LighthouseFlame(k as f32 * 1.7),
+                                Mesh3d(flame.clone()),
+                                MeshMaterial3d(flame_mat.clone()),
+                                Transform::from_xyz(x, fire + 0.25 * s, z)
+                                    .with_scale(Vec3::splat(s)),
+                                bevy::light::NotShadowCaster,
+                                Visibility::Hidden,
+                            ));
+                        }
                     }
                 });
                 if let Some(i) = home_index {
@@ -1414,27 +1483,135 @@ pub fn update_street_lamps(
     }
 }
 
-/// Sistema: il faro si accende al tramonto e il fascio gira (un giro ogni ~8 s).
+/// Sistema: il faro si accende al tramonto e il fascio gira (un giro ogni ~8 s). Il fascio si
+/// accende solo quando guarda il mare: passando sopra l'isola si spegne, e il paese resta al buio
+/// (segnalazione 2026-11-28_20-32-58).
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
 pub fn update_lighthouse(
     time: Res<Time>,
     clock: Res<GameClock>,
     mut heads: Query<&mut Transform, With<LighthouseHead>>,
-    mut spots: Query<&mut SpotLight, With<LighthouseBeam>>,
+    mut spots: Query<(&mut SpotLight, &GlobalTransform), With<LighthouseBeam>>,
     mut points: Query<&mut PointLight, With<LighthouseBeam>>,
+    mut cones: Query<
+        (
+            &MeshMaterial3d<StandardMaterial>,
+            &GlobalTransform,
+            &mut Visibility,
+        ),
+        With<LighthouseCone>,
+    >,
+    mut flames: Query<
+        (&LighthouseFlame, &mut Transform, &mut Visibility),
+        (Without<LighthouseHead>, Without<LighthouseCone>),
+    >,
+    mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     for mut tf in &mut heads {
         tf.rotate_y(time.delta_secs() * 0.8);
     }
     let dark = clock.lighthouse_dark();
     let k = (time.delta_secs() * 1.5).min(1.0);
-    for mut l in &mut spots {
-        let target = if dark { 40_000_000.0 } else { 0.0 };
-        l.intensity += (target - l.intensity) * k;
-    }
+    let mut level = 0.0f32;
     for mut l in &mut points {
-        let target = if dark { 200_000.0 } else { 0.0 };
+        let target = if dark { 120_000.0 } else { 0.0 };
         l.intensity += (target - l.intensity) * k;
+        level = level.max(l.intensity / 120_000.0);
     }
+    for (mut l, gt) in &mut spots {
+        let target = if dark {
+            40_000_000.0 * sea_share(gt)
+        } else {
+            0.0
+        };
+        // Di notte il fascio segue subito la rotazione; all'alba si spegne piano.
+        l.intensity = if dark {
+            target
+        } else {
+            l.intensity + (target - l.intensity) * k
+        };
+    }
+    for (m, gt, mut vis) in &mut cones {
+        let alpha = 0.22 * level * sea_share(gt);
+        let wanted = if alpha > 0.002 {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        };
+        if *vis != wanted {
+            *vis = wanted;
+        }
+        if wanted == Visibility::Inherited
+            && let Some(mut mat) = materials.get_mut(&m.0)
+        {
+            mat.base_color.set_alpha(alpha);
+        }
+    }
+    let t = time.elapsed_secs();
+    for (f, mut tf, mut vis) in &mut flames {
+        let wanted = if level > 0.05 {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        };
+        if *vis != wanted {
+            *vis = wanted;
+        }
+        let w = 1.0 + 0.18 * (t * 11.0 + f.0).sin() * (t * 7.3 + f.0 * 2.0).cos();
+        let base = tf.scale.x.max(0.01);
+        let s = base.clamp(0.55, 1.0);
+        tf.scale = Vec3::new(s, s * w * level.max(0.2), s);
+    }
+}
+
+/// Il cono di luce del faro, aperto e senza base: parte stretto dal fuoco e si allarga lungo −Z,
+/// sempre più trasparente (alfa sui vertici). Il cono pieno di Bevy, visto di fronte, era un disco.
+fn beam_mesh(len: f32, radius: f32) -> Mesh {
+    const RINGS: usize = 12;
+    const SIDES: usize = 20;
+    let (mut pos, mut col, mut idx) = (Vec::new(), Vec::new(), Vec::new());
+    for r in 0..=RINGS {
+        let t = r as f32 / RINGS as f32;
+        let rad = 0.25 + t * radius;
+        let alpha = (1.0 - t).powf(1.6);
+        for k in 0..SIDES {
+            let a = k as f32 / SIDES as f32 * std::f32::consts::TAU;
+            pos.push([a.cos() * rad, a.sin() * rad, -t * len]);
+            col.push([1.0, 1.0, 1.0, alpha]);
+        }
+    }
+    for r in 0..RINGS as u32 {
+        for k in 0..SIDES as u32 {
+            let a = r * SIDES as u32 + k;
+            let b = r * SIDES as u32 + (k + 1) % SIDES as u32;
+            idx.extend([
+                a,
+                b,
+                a + SIDES as u32,
+                b,
+                b + SIDES as u32,
+                a + SIDES as u32,
+            ]);
+        }
+    }
+    let n = pos.len();
+    let mut m = Mesh::new(
+        bevy::mesh::PrimitiveTopology::TriangleList,
+        bevy::asset::RenderAssetUsages::default(),
+    );
+    m.insert_attribute(Mesh::ATTRIBUTE_POSITION, pos);
+    m.insert_attribute(Mesh::ATTRIBUTE_NORMAL, vec![[0.0f32, 1.0, 0.0]; n]);
+    m.insert_attribute(Mesh::ATTRIBUTE_COLOR, col);
+    m.insert_indices(bevy::mesh::Indices::U32(idx));
+    m
+}
+
+/// Quanto il fascio guarda il mare: 1 verso il largo, 0 verso l'interno dell'isola (centro in 0, 0).
+fn sea_share(gt: &GlobalTransform) -> f32 {
+    let out = gt.translation().xz().normalize_or_zero();
+    let dir = gt.forward().as_vec3().xz().normalize_or_zero();
+    let d = dir.dot(out);
+    ((d - 0.15) / 0.3).clamp(0.0, 1.0)
 }
 
 #[cfg(test)]

@@ -113,7 +113,7 @@ Su Linux servono `libudev`, `alsa` e un driver Vulkan.
 - `src/village.rs` e `src/buildings.rs`: villaggio murato (mura da piazzamenti `muro`, cancelli, edifici procedurali con parti per materiale PBR e UV in metri; ADR 0007, ADR 0016; dati in `assets/world/villaggio.txt`); di notte gli abitanti aprono i cancelli chiusi (`gate_for_villagers`, ADR 0062).
 - `src/villagers.rs`: abitanti e guardie (turni, `Phase::Rest` alla caserma, posti calcolati dai cancelli e dai camminamenti; ADR 0013) (dati in `assets/world/abitanti.txt`, persona IA in `assets/ai/`), routine e percorsi sulle strade (ADR 0008; il grafo `RoadGraph` collega incroci a T e piazze, ADR 0062); chi parla si volta verso il giocatore (`face_speaker`), un passante nel mirino si ferma; lancia delle guardie dritta in mano o a tracolla (`upright_spears`, `bend_spear_arms`).
 - `src/shop.rs`, `src/equipment.rs`, `src/inventory.rs`, `src/combat.rs`: negozi con le monete, armi/scudo/arco impugnabili e frecce (ADR 0009).
-- `src/bells.rs`: campana della chiesa sintetizzata e rintocchi alle ore; porto, faro e molo in `buildings.rs`/`world_props.rs` (ADR 0010, `scripts/gen_porto.py`).
+- `src/bells.rs`: campana della chiesa sintetizzata e rintocchi alle ore; porto, faro e molo in `buildings.rs`/`world_props.rs` (ADR 0010, `scripts/gen_porto.py`). Il faro: finestre vere scelte lungo la chiocciola (`lighthouse_windows`, gradini da `interiors::helix_steps`), stanza di guardia in cima, cabina di vetro col braciere (`LIGHTHOUSE_FIRE`), fascio acceso solo verso il mare (`update_lighthouse`, `sea_share`).
 - `src/menu.rs`: UI egui (menu Esc, dialogo, FPS, diario J, bussola, fumetti).
 
 ## Regole di lavoro

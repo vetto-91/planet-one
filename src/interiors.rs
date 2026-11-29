@@ -319,18 +319,9 @@ pub(crate) fn square_helix(
 /// Come `square_helix`, ma con l'ultimo gradino nella cella `last` del giro (0 = angolo
 /// fronte-destra, poi verso il fondo, a sinistra e di nuovo verso il fronte): la scala arriva
 /// dove serve (l'uscita della lanterna del faro) e parte da dove cade.
-pub(crate) fn square_helix_ending(
-    b: &mut B,
-    int: &mut Interior,
-    (x0, x1, z0, z1): (f32, f32, f32, f32),
-    y0: f32,
-    y1: f32,
-    lane: f32,
-    last: Option<usize>,
-) -> Vec<(f32, f32, f32, f32)> {
-    const THICK: f32 = 0.34;
-    let n = ((y1 - y0) / MAX_RISE).ceil() as usize;
-    let rise = (y1 - y0) / n as f32;
+/// Celle di un giro della chiocciola quadrata (xa, xb, za, zb): angolo fronte-destra, poi verso il
+/// fondo, a sinistra e di nuovo verso il fronte.
+fn helix_lap((x0, x1, z0, z1): (f32, f32, f32, f32), lane: f32) -> Vec<(f32, f32, f32, f32)> {
     // Celle di un giro: (xa, xb, za, zb).
     let mut lap: Vec<(f32, f32, f32, f32)> = Vec::new();
     let straight = |lap: &mut Vec<(f32, f32, f32, f32)>,
@@ -362,6 +353,42 @@ pub(crate) fn square_helix_ending(
     straight(&mut lap, back.1, front.0, left, true);
     lap.push((left.0, left.1, front.0, front.1));
     straight(&mut lap, left.1, right.0, front, false);
+    lap
+}
+
+/// I gradini di una chiocciola: cella (xa, xb, za, zb) e quota di calpestio, dal basso in alto.
+/// Stessi gradini di [`square_helix_ending`], per chi deve sapere dove passa la scala (le finestre
+/// del faro).
+pub(crate) fn helix_steps(
+    rect: (f32, f32, f32, f32),
+    y0: f32,
+    y1: f32,
+    lane: f32,
+    last: Option<usize>,
+) -> Vec<((f32, f32, f32, f32), f32)> {
+    let lap = helix_lap(rect, lane);
+    let n = ((y1 - y0) / MAX_RISE).ceil() as usize;
+    let rise = (y1 - y0) / n as f32;
+    let len = lap.len();
+    let start = last.map_or(0, |l| (l % len + len * n - (n - 1)) % len);
+    (0..n)
+        .map(|k| (lap[(k + start) % len], y0 + (k + 1) as f32 * rise))
+        .collect()
+}
+
+pub(crate) fn square_helix_ending(
+    b: &mut B,
+    int: &mut Interior,
+    (x0, x1, z0, z1): (f32, f32, f32, f32),
+    y0: f32,
+    y1: f32,
+    lane: f32,
+    last: Option<usize>,
+) -> Vec<(f32, f32, f32, f32)> {
+    const THICK: f32 = 0.34;
+    let n = ((y1 - y0) / MAX_RISE).ceil() as usize;
+    let rise = (y1 - y0) / n as f32;
+    let lap = helix_lap((x0, x1, z0, z1), lane);
     let len = lap.len();
     let start = last.map_or(0, |l| (l % len + len * n - (n - 1)) % len);
     let mut holes: Vec<(f32, f32, f32, f32)> = Vec::new();

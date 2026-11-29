@@ -2,6 +2,17 @@
 
 Formato versione: `vMAJOR.MINOR.FEATURE.BUGFIX` (vedi [docs/VERSIONING.md](docs/VERSIONING.md)).
 
+## In sviluppo — Faro
+
+- **Finestre vere**: vani nel muro con vetro apribile e scuri, come nelle case; 13 lungo la torre,
+  anche a est e a ovest, all'altezza degli occhi di chi sale la chiocciola, mai dietro i gradini.
+- **Primo piano**: il muro beige scende fino al pavimento, e la finestra lo attraversa.
+- **In cima**: la chiocciola arriva in una stanza di guardia con le finestre e l'uscita sulla
+  balconata; sopra il tetto c'è una cabina di vetro col braciere di ferro, acceso di notte.
+- **La luce**: il fascio parte dal braciere, gira sopra il paese senza illuminarlo e si accende solo
+  verso il mare; di notte se ne vede il cono, e dal mare il lampo del faro.
+- Copione `prove/faro.txt`.
+
 ## v0.0.74.0 — Acqua: ruscello, sorgente e pozzi (2026-11-29)
 
 - **Ruscello** (ADR 0070):

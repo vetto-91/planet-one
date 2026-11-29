@@ -712,9 +712,13 @@ fn classify(col: Col) -> (Mat, Col) {
 /// telaio di legno, davanzale di pietra fuori e di legno dentro. Vetro e imposte sono entità
 /// apribili (`Interior.windows`).
 fn window(b: &mut B, int: &mut Interior, c: Vec3, n: Vec3, shutter: Col) {
+    window_in(b, int, c, n, shutter, WALL_T);
+}
+
+/// Come [`window`], in un muro spesso `depth` (le pareti del faro).
+fn window_in(b: &mut B, int: &mut Interior, c: Vec3, n: Vec3, shutter: Col, depth: f32) {
     let t = Vec3::Y.cross(n).normalize(); // verso destra guardando la finestra
     let (w, h) = (WINDOW_SIZE.x, WINDOW_SIZE.y);
-    let depth = WALL_T;
     // Davanzale di pietra (fuori) e di legno (dentro).
     b.cuboid_c(
         c - Vec3::Y * (h / 2.0 + 0.04) + n * 0.06,
@@ -1930,7 +1934,238 @@ pub(crate) fn tower_shell(
     }
 }
 
-/// Faro cavo: alloggio del guardiano, ripostiglio, scala a chiocciola, lanterna e balconata.
+/// Lato del muro del faro: normale verso fuori.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Side {
+    PosX,
+    NegX,
+    PosZ,
+    NegZ,
+}
+
+impl Side {
+    const ALL: [Side; 4] = [Side::PosX, Side::NegX, Side::PosZ, Side::NegZ];
+
+    fn normal(self) -> Vec3 {
+        match self {
+            Side::PosX => Vec3::X,
+            Side::NegX => Vec3::NEG_X,
+            Side::PosZ => Vec3::Z,
+            Side::NegZ => Vec3::NEG_Z,
+        }
+    }
+}
+
+/// Un lato di muro da `min` a `max` con i vani `holes` (laterale a, laterale b, y0, y1): il laterale
+/// è z sui lati ±X e x sui lati ±Z. Solo la mesh: il collider lo decide chi chiama.
+fn holed_side(
+    b: &mut B,
+    min: Vec3,
+    max: Vec3,
+    along_z: bool,
+    holes: &[(f32, f32, f32, f32)],
+    col: Col,
+) {
+    let (l0, l1) = if along_z {
+        (min.z, max.z)
+    } else {
+        (min.x, max.x)
+    };
+    let holes: Vec<_> = holes
+        .iter()
+        .filter(|h| h.1 > l0 && h.0 < l1 && h.3 > min.y && h.2 < max.y)
+        .collect();
+    let mut ls = vec![l0, l1];
+    let mut ys = vec![min.y, max.y];
+    for h in &holes {
+        ls.extend([h.0.clamp(l0, l1), h.1.clamp(l0, l1)]);
+        ys.extend([h.2.clamp(min.y, max.y), h.3.clamp(min.y, max.y)]);
+    }
+    for v in [&mut ls, &mut ys] {
+        v.sort_by(f32::total_cmp);
+        v.dedup_by(|a, b| (*a - *b).abs() < 1e-4);
+    }
+    for wl in ls.windows(2) {
+        let cl = (wl[0] + wl[1]) / 2.0;
+        let mut run: Option<f32> = None;
+        for (k, wy) in ys.windows(2).enumerate() {
+            let cy = (wy[0] + wy[1]) / 2.0;
+            let open = holes
+                .iter()
+                .any(|h| cl > h.0 && cl < h.1 && cy > h.2 && cy < h.3);
+            if !open && run.is_none() {
+                run = Some(wy[0]);
+            }
+            let last = k + 2 == ys.len();
+            if let Some(y_start) = run
+                && (open || last)
+            {
+                let y_end = if open { wy[0] } else { wy[1] };
+                if along_z {
+                    b.cuboid(
+                        Vec3::new(min.x, y_start, wl[0]),
+                        Vec3::new(max.x, y_end, wl[1]),
+                        col,
+                    );
+                } else {
+                    b.cuboid(
+                        Vec3::new(wl[0], y_start, min.z),
+                        Vec3::new(wl[1], y_end, max.z),
+                        col,
+                    );
+                }
+                run = None;
+            }
+        }
+    }
+}
+
+/// Anello di muri di una sezione del faro attorno al vano quadrato (`inner` per lato: +X, −X, +Z,
+/// −Z), con la porta sul fronte e i vani delle finestre `windows` (lato, quota del centro).
+#[allow(clippy::too_many_arguments)]
+fn lighthouse_ring(
+    b: &mut B,
+    int: &mut Interior,
+    hw: f32,
+    inner: [f32; 4],
+    y0: f32,
+    y1: f32,
+    col: Col,
+    door: Option<(f32, f32)>,
+    windows: &[(Side, f32)],
+) {
+    let (w, h) = (WINDOW_SIZE.x / 2.0, WINDOW_SIZE.y / 2.0);
+    let holes = |side: Side| -> Vec<(f32, f32, f32, f32)> {
+        let mut v: Vec<_> = windows
+            .iter()
+            .filter(|(s, _)| *s == side)
+            .map(|(_, y)| (-w, w, y - h, y + h))
+            .collect();
+        if side == Side::PosZ
+            && let Some((half, top)) = door
+        {
+            v.push((-half, half, y0 - 0.1, top));
+        }
+        v
+    };
+    let [px, nx, pz, nz] = inner;
+    // I lati ±Z vanno da un angolo all'altro; i lati ±X stanno fra loro.
+    let parts = [
+        (
+            Side::PosZ,
+            Vec3::new(-hw, y0, pz),
+            Vec3::new(hw, y1, hw),
+            false,
+        ),
+        (
+            Side::NegZ,
+            Vec3::new(-hw, y0, -hw),
+            Vec3::new(hw, y1, -nz),
+            false,
+        ),
+        (
+            Side::PosX,
+            Vec3::new(px, y0, -nz),
+            Vec3::new(hw, y1, pz),
+            true,
+        ),
+        (
+            Side::NegX,
+            Vec3::new(-hw, y0, -nz),
+            Vec3::new(-nx, y1, pz),
+            true,
+        ),
+    ];
+    for (side, min, max, along_z) in parts {
+        holed_side(b, min, max, along_z, &holes(side), col);
+        match (side, door) {
+            (Side::PosZ, Some((half, top))) => {
+                for (a, c) in [
+                    (Vec3::new(min.x, y0, min.z), Vec3::new(-half, y1, max.z)),
+                    (Vec3::new(half, y0, min.z), Vec3::new(max.x, y1, max.z)),
+                    (
+                        Vec3::new(-half, y0.max(top), min.z),
+                        Vec3::new(half, y1, max.z),
+                    ),
+                ] {
+                    if c.y > a.y {
+                        int.walls.push(((a + c) / 2.0, c - a));
+                    }
+                }
+            }
+            // Le finestre hanno il vetro: il collider resta il muro intero.
+            _ => int.walls.push(((min + max) / 2.0, max - min)),
+        }
+    }
+}
+
+/// Quota del pavimento della stanza di guardia, in cima alla chiocciola (e della balconata).
+const LIGHTHOUSE_WATCH: f32 = 14.25;
+/// Altezza della stanza di guardia.
+const LIGHTHOUSE_WATCH_H: f32 = 2.6;
+/// Quota del fuoco del braciere nella cabina di vetro, sopra il tetto della stanza di guardia
+/// (`world_props`: fiamme, luce e fascio).
+pub const LIGHTHOUSE_FIRE: f32 = LIGHTHOUSE_WATCH + LIGHTHOUSE_WATCH_H + 1.0;
+
+/// Sezioni del faro sopra lo zoccolo: quota di partenza, altezza e semilato esterno della `i`-esima.
+fn lighthouse_section(i: usize) -> (f32, f32) {
+    (1.0 + i as f32 * 2.6, 1.95 - i as f32 * 0.14)
+}
+
+/// Le finestre del faro (lato, quota del centro): due al piano terra, poi lungo la chiocciola, dove
+/// i gradini passano davanti al muro, all'altezza degli occhi di chi sale; mai a cavallo fra due
+/// sezioni (i muri hanno spessori diversi) né dietro un gradino (segnalazioni 2026-11-28_20-35-23
+/// e 20-37-06: anche a est e a ovest, cioè sui lati ±Z).
+fn lighthouse_windows(floor1: f32, top: f32) -> Vec<(Side, f32)> {
+    let mut out = vec![(Side::NegX, 2.1), (Side::NegZ, 2.1)];
+    let shaft = (-1.13, 1.13, -1.13, 1.13);
+    let steps = crate::interiors::helix_steps(shaft, floor1, top, 0.8, Some(9));
+    let h = WINDOW_SIZE.y / 2.0 + 0.06;
+    let w = WINDOW_SIZE.x / 2.0;
+    let bounds: Vec<f32> = (0..=5).map(|i| lighthouse_section(i).0).collect();
+    for side in Side::ALL {
+        // Gradini lungo questo lato, davanti al vano della finestra (in mezzo al lato).
+        let touches = |c: &(f32, f32, f32, f32)| match side {
+            Side::PosX => c.1 > 1.1 && c.2 < w && c.3 > -w,
+            Side::NegX => c.0 < -1.1 && c.2 < w && c.3 > -w,
+            Side::PosZ => c.3 > 1.1 && c.0 < w && c.1 > -w,
+            Side::NegZ => c.2 < -1.1 && c.0 < w && c.1 > -w,
+        };
+        // Un passaggio della scala davanti al lato: i gradini consecutivi, il più alto.
+        let mut passes: Vec<f32> = Vec::new();
+        let mut prev = false;
+        for (c, top) in &steps {
+            let t = touches(c);
+            if t && prev {
+                if let Some(last) = passes.last_mut() {
+                    *last = last.max(*top);
+                }
+            } else if t {
+                passes.push(*top);
+            }
+            prev = t;
+        }
+        for ys in passes {
+            // Il centro fra 0,85 e 1,9 m sopra il gradino, spostato fuori dai cambi di sezione.
+            let mut y = ys + 1.3;
+            if let Some(b) = bounds.iter().find(|b| (y - **b).abs() < h) {
+                y = if b + h <= ys + 1.9 { b + h } else { b - h };
+            }
+            let ok = y >= ys + 0.85 && y <= ys + 1.9 && y + h < top - 0.2;
+            // Sotto la terza sezione i muri sono sottili e il vano è la stanza: lì solo il lato −X,
+            // il muro beige che scende fino al pavimento del primo piano.
+            let thick = y - h >= bounds[2] || side == Side::NegX;
+            if ok && thick {
+                out.push((side, y));
+            }
+        }
+    }
+    out
+}
+
+/// Faro cavo: alloggio del guardiano, ripostiglio, scala a chiocciola fino alla stanza di guardia
+/// con la balconata; sopra il tetto la cabina di vetro col braciere (segnalazione
+/// 2026-11-28_20-32-58: prima la «lanterna» era la stanza d'arrivo della scala, con pannelli opachi).
 fn lighthouse(b: &mut B, int: &mut Interior) {
     use crate::interiors as rooms;
     let (white, red) = ([0.95, 0.93, 0.88, 1.0], [0.78, 0.18, 0.15, 1.0]);
@@ -1946,56 +2181,60 @@ fn lighthouse(b: &mut B, int: &mut Interior) {
     int.ground
         .push(((access.0 + access.1) / 2.0, access.1 - access.0));
     tower_shell(b, int, 1.95, 1.7, 0.4, 1.0, STONE_DARK, door);
+    let floor1 = 3.6;
+    let top = LIGHTHOUSE_WATCH;
+    let windows = lighthouse_windows(floor1, top);
     // Le due sezioni basse sono stanze; dalla terza in su resta il pozzo della scala.
     let mut y = 1.0;
     for i in 0..5 {
-        let hw = 1.95 - i as f32 * 0.14;
-        let inner = match i {
-            // La seconda ha pareti sottili: la testa di chi sale la rampa passa sotto il suo bordo.
-            0 | 1 => 1.7,
-            _ => 1.15,
-        };
+        let (_, hw) = lighthouse_section(i);
+        let thin = if i < 2 { 1.7 } else { 1.15 };
         let col = if i % 2 == 0 { white } else { red };
         let gap = if i == 0 { door } else { None };
-        tower_shell(b, int, hw, inner, y, y + 2.6, col, gap);
+        let here: Vec<(Side, f32)> = windows
+            .iter()
+            .copied()
+            .filter(|(_, wy)| *wy > y && *wy < y + 2.6)
+            .collect();
+        lighthouse_ring(b, int, hw, [thin; 4], y, y + 2.6, col, gap, &here);
+        // Al primo piano il muro −X scende spesso e beige fino al pavimento, come quello della
+        // sezione di sopra: prima la finestra finiva a metà sotto la sua sporgenza (segnalazione
+        // 2026-11-28_20-34-09).
+        if i == 1 {
+            let lining = (
+                Vec3::new(-1.7, floor1, -1.7),
+                Vec3::new(-1.15, y + 2.6, 1.7),
+            );
+            let holes: Vec<_> = here
+                .iter()
+                .filter(|(s, _)| *s == Side::NegX)
+                .map(|(_, wy)| {
+                    let (w, h) = (WINDOW_SIZE.x / 2.0, WINDOW_SIZE.y / 2.0);
+                    (-w, w, wy - h, wy + h)
+                })
+                .collect();
+            holed_side(b, lining.0, lining.1, true, &holes, white);
+            int.walls
+                .push(((lining.0 + lining.1) / 2.0, lining.1 - lining.0));
+        }
+        for (side, wy) in &here {
+            let n = side.normal();
+            // Spessore fino al vano: per il lato −X del primo piano, fino al muro beige.
+            let inner = if i == 1 && *side == Side::NegX {
+                1.15
+            } else {
+                thin
+            };
+            window_in(b, int, n * hw + Vec3::Y * *wy, n, SHUTTERS[1], hw - inner);
+        }
         y += 2.6;
     }
     door_front(b, int, 0.0, 1.95, door_w, door_h);
     int.door_inside = Some(Vec3::new(0.0, y0, 1.3));
     int.routes = vec![Vec::new()];
-    // Finestrelle, visibili anche da dentro. Fuori stanno sulla faccia della sezione in cui
-    // cadono: prima erano dentro lo spessore del muro e da fuori non si vedevano (segnalazione
-    // 2026-11-18_23-38-36).
-    for (i, h) in [3.4f32, 6.0, 8.6, 11.2].iter().enumerate() {
-        let n = if i % 2 == 0 { Vec3::X } else { Vec3::NEG_X };
-        let section = ((h - 1.0) / 2.6).floor();
-        let outer = 1.95 - section * 0.14;
-        b.cuboid_c(
-            Vec3::new(n.x * (outer + 0.02), *h, 0.0),
-            Vec3::new(0.04, 0.6, 0.4),
-            GLASS,
-        );
-        // Cornice di legno attorno al vetro.
-        for (dy, dz, sy, sz) in [
-            (0.33, 0.0, 0.06, 0.52),
-            (-0.33, 0.0, 0.06, 0.52),
-            (0.0, 0.23, 0.6, 0.06),
-            (0.0, -0.23, 0.6, 0.06),
-        ] {
-            b.cuboid_c(
-                Vec3::new(n.x * (outer + 0.04), *h + dy, dz),
-                Vec3::new(0.06, sy, sz),
-                TIMBER,
-            );
-        }
-        let inner = [1.7, 1.7, 1.15, 1.15][i];
-        inner_window(b, Vec3::new(n.x * (inner - 0.01), *h, 0.0), -n, (0.4, 0.6));
-    }
-    // Interni, fino al pavimento della lanterna.
-    let floor1 = 3.6;
-    let top = y + 0.25;
+    // Interni, fino al pavimento della stanza di guardia.
     rooms::lighthouse_interior(b, int, y0, floor1, top);
-    // Balconata percorribile attorno alla lanterna, con ringhiera solida.
+    // Balconata percorribile attorno alla stanza di guardia, con ringhiera solida.
     for (min, max) in [
         (Vec3::new(-2.3, y, -2.3), Vec3::new(2.3, top, -1.15)),
         (Vec3::new(-2.3, y, 1.15), Vec3::new(2.3, top, 2.3)),
@@ -2029,47 +2268,187 @@ fn lighthouse(b: &mut B, int: &mut Interior) {
             Vec3::new(sx.max(0.1), 1.4, sz.max(0.1)),
         ));
     }
-    // Lanterna cava (vetri chiari), con l'apertura verso la balconata sul fronte.
-    let glow = [1.0, 0.92, 0.62, 1.0];
-    let head = y + 2.05;
-    let mut pane = |b: &mut B, min: Vec3, max: Vec3| {
-        b.cuboid(min, max, glow);
+    // Stanza di guardia: muri appena fuori dal pozzo della chiocciola (±1,15), così chi arriva in
+    // cima lungo la parete non ci batte la testa; l'uscita sulla balconata davanti all'arrivo della
+    // scala (fronte-sinistra), finestre sugli altri lati.
+    let roof = top + LIGHTHOUSE_WATCH_H;
+    let (vi, vo) = (1.15, 1.4);
+    let exit = (-1.0, 0.5, top + 2.0);
+    let watch_windows = [
+        (Side::PosX, top + 1.4),
+        (Side::NegX, top + 1.4),
+        (Side::NegZ, top + 1.4),
+    ];
+    let (w, h) = (WINDOW_SIZE.x / 2.0, WINDOW_SIZE.y / 2.0);
+    let holes = |side: Side| -> Vec<(f32, f32, f32, f32)> {
+        watch_windows
+            .iter()
+            .filter(|(s, _)| *s == side)
+            .map(|(_, wy)| (-w, w, wy - h, wy + h))
+            .collect()
+    };
+    let mut side_wall = |b: &mut B, side: Side, min: Vec3, max: Vec3, along_z: bool| {
+        holed_side(b, min, max, along_z, &holes(side), white);
         int.walls.push(((min + max) / 2.0, max - min));
     };
-    // I vetri stanno appena fuori dal pozzo della chiocciola (±1,15): chi arriva in cima lungo la
-    // parete non ci batte la testa.
-    let (vi, vo) = (1.15, 1.21);
-    pane(b, Vec3::new(-vo, top, -vo), Vec3::new(vo, head, -vi));
-    pane(b, Vec3::new(-vo, top, -vi), Vec3::new(-vi, head, vo));
-    pane(b, Vec3::new(vi, top, -vi), Vec3::new(vo, head, vo));
-    // L'uscita sta davanti all'arrivo della chiocciola (angolo fronte-sinistra).
-    pane(b, Vec3::new(-vi, top, vi), Vec3::new(-1.0, head, vo));
-    pane(b, Vec3::new(0.5, top, vi), Vec3::new(vi, head, vo));
-    // La lampada al centro.
-    let lamp = (Vec3::new(-0.2, top, -0.2), Vec3::new(0.2, top + 1.1, 0.2));
-    pane(b, lamp.0, lamp.1);
-    for (x, z) in [(-1.18, -1.18), (1.18, -1.18), (-1.18, 1.18), (1.18, 1.18)] {
+    side_wall(
+        b,
+        Side::NegZ,
+        Vec3::new(-vo, top, -vo),
+        Vec3::new(vo, roof, -vi),
+        false,
+    );
+    side_wall(
+        b,
+        Side::NegX,
+        Vec3::new(-vo, top, -vi),
+        Vec3::new(-vi, roof, vi),
+        true,
+    );
+    side_wall(
+        b,
+        Side::PosX,
+        Vec3::new(vi, top, -vi),
+        Vec3::new(vo, roof, vi),
+        true,
+    );
+    for (min, max) in [
+        (Vec3::new(-vo, top, vi), Vec3::new(exit.0, roof, vo)),
+        (Vec3::new(exit.1, top, vi), Vec3::new(vo, roof, vo)),
+        (Vec3::new(exit.0, exit.2, vi), Vec3::new(exit.1, roof, vo)),
+    ] {
+        b.cuboid(min, max, white);
+        int.walls.push(((min + max) / 2.0, max - min));
+    }
+    for (side, wy) in watch_windows {
+        let n = side.normal();
+        window_in(b, int, n * vo + Vec3::Y * wy, n, SHUTTERS[1], vo - vi);
+    }
+    // Cornice dell'uscita.
+    for x in [exit.0 - 0.04, exit.1 + 0.04] {
         b.cuboid_c(
-            Vec3::new(x, y + 1.15, z),
-            Vec3::new(0.12, 1.8, 0.12),
+            Vec3::new(x, top + 1.0, vo + 0.02),
+            Vec3::new(0.08, 2.0, 0.08),
             TIMBER,
         );
     }
-    b.cuboid(
-        Vec3::new(-1.23, y + 2.05, -1.23),
-        Vec3::new(1.23, y + 2.25, 1.23),
-        STONE_DARK,
-    );
-    b.pyramid(Vec3::new(0.0, y + 2.25, 0.0), 1.2, 1.4, red);
     b.cuboid_c(
-        Vec3::new(0.0, y + 4.1, 0.0),
-        Vec3::new(0.06, 1.0, 0.06),
+        Vec3::new((exit.0 + exit.1) / 2.0, exit.2 + 0.04, vo + 0.02),
+        Vec3::new(exit.1 - exit.0 + 0.16, 0.08, 0.08),
         TIMBER,
     );
+    // Il tetto della stanza di guardia, con la cornice di pietra.
+    let deck = roof + 0.2;
+    let slab = (Vec3::new(-1.6, roof, -1.6), Vec3::new(1.6, deck, 1.6));
+    b.cuboid(slab.0, slab.1, STONE_DARK);
+    int.walls.push(((slab.0 + slab.1) / 2.0, slab.1 - slab.0));
+    // La cabina di vetro: montanti e telai di ferro, vetri chiari, il braciere in mezzo.
+    let (ci, ch) = (1.05, 2.0);
+    let cab_top = deck + ch;
+    let iron = [0.16, 0.16, 0.17, 1.0];
+    b.force = Some(Mat::Iron);
+    for (x, z) in [
+        (-ci, -ci),
+        (ci, -ci),
+        (-ci, ci),
+        (ci, ci),
+        (0.0, -ci),
+        (0.0, ci),
+        (-ci, 0.0),
+        (ci, 0.0),
+    ] {
+        b.cuboid_c(
+            Vec3::new(x, deck + ch / 2.0, z),
+            Vec3::new(0.07, ch, 0.07),
+            iron,
+        );
+    }
+    for yb in [deck + 0.05, deck + 0.55, cab_top - 0.05] {
+        for (cx, cz, sx, sz) in [
+            (0.0, -ci, 2.0 * ci + 0.07, 0.07),
+            (0.0, ci, 2.0 * ci + 0.07, 0.07),
+            (-ci, 0.0, 0.07, 2.0 * ci),
+            (ci, 0.0, 0.07, 2.0 * ci),
+        ] {
+            b.cuboid_c(Vec3::new(cx, yb, cz), Vec3::new(sx, 0.06, sz), iron);
+        }
+    }
+    // Il braciere: un cesto di ferro su un piede, aperto in alto.
+    let foot = deck + 0.6;
+    b.cuboid_c(
+        Vec3::new(0.0, deck + 0.3, 0.0),
+        Vec3::new(0.18, 0.6, 0.18),
+        iron,
+    );
+    b.cuboid_c(
+        Vec3::new(0.0, foot + 0.02, 0.0),
+        Vec3::new(0.7, 0.04, 0.7),
+        iron,
+    );
+    for k in 0..8 {
+        let a = k as f32 / 8.0 * std::f32::consts::TAU;
+        let (sx, sz) = (a.cos(), a.sin());
+        b.cuboid_c(
+            Vec3::new(sx * 0.36, foot + 0.22, sz * 0.36),
+            Vec3::new(0.04, 0.42, 0.04),
+            iron,
+        );
+    }
+    for (cx, cz, sx, sz) in [
+        (0.0, -0.37, 0.78, 0.04),
+        (0.0, 0.37, 0.78, 0.04),
+        (-0.37, 0.0, 0.04, 0.78),
+        (0.37, 0.0, 0.04, 0.78),
+    ] {
+        b.cuboid_c(
+            Vec3::new(cx, foot + 0.42, cz),
+            Vec3::new(sx, 0.04, sz),
+            iron,
+        );
+    }
+    // Il tetto della cabina, di rame scurito, con la banderuola.
+    b.cuboid(
+        Vec3::new(-ci - 0.12, cab_top, -ci - 0.12),
+        Vec3::new(ci + 0.12, cab_top + 0.14, ci + 0.12),
+        iron,
+    );
+    b.force = None;
+    b.pyramid(Vec3::new(0.0, cab_top + 0.14, 0.0), ci + 0.15, 1.1, red);
+    b.cuboid_c(
+        Vec3::new(0.0, cab_top + 1.6, 0.0),
+        Vec3::new(0.05, 0.9, 0.05),
+        TIMBER,
+    );
+    b.force = Some(Mat::Glass);
+    for (min, max) in [
+        (
+            Vec3::new(-ci, deck + 0.08, -ci - 0.01),
+            Vec3::new(ci, cab_top - 0.08, -ci + 0.01),
+        ),
+        (
+            Vec3::new(-ci, deck + 0.08, ci - 0.01),
+            Vec3::new(ci, cab_top - 0.08, ci + 0.01),
+        ),
+        (
+            Vec3::new(-ci - 0.01, deck + 0.08, -ci),
+            Vec3::new(-ci + 0.01, cab_top - 0.08, ci),
+        ),
+        (
+            Vec3::new(ci - 0.01, deck + 0.08, -ci),
+            Vec3::new(ci + 0.01, cab_top - 0.08, ci),
+        ),
+    ] {
+        b.cuboid(min, max, WHITE);
+    }
+    b.force = None;
+    int.walls.push((
+        Vec3::new(0.0, (deck + cab_top) / 2.0, 0.0),
+        Vec3::new(2.0 * ci, ch, 2.0 * ci),
+    ));
     int.lights.push(Vec3::new(0.0, 2.9, 0.2));
     int.lights.push(Vec3::new(-1.0, 5.6, 1.0));
     int.lights.push(Vec3::new(0.0, 10.0, 0.0));
-    int.lights.push(Vec3::new(0.3, top + 1.5, 0.3));
+    int.lights.push(Vec3::new(0.0, top + 2.2, 0.0));
 }
 
 /// Quota (m) del piano del molo rispetto al livello del mare.
@@ -2875,6 +3254,45 @@ mod tests {
             .fold(f32::MIN, f32::max);
         assert!((top - 14.25).abs() < 1e-3, "{top}");
         assert!(int.containers.len() >= 4);
+    }
+
+    #[test]
+    fn lighthouse_windows_sit_in_one_section_and_clear_of_the_steps() {
+        let windows = lighthouse_windows(3.6, LIGHTHOUSE_WATCH);
+        eprintln!("{windows:?}");
+        let h = WINDOW_SIZE.y / 2.0;
+        assert!(windows.len() >= 8, "{windows:?}");
+        for side in Side::ALL {
+            assert!(
+                windows.iter().any(|(s, _)| *s == side),
+                "nessuna finestra sul lato {side:?}"
+            );
+        }
+        let steps = crate::interiors::helix_steps(
+            (-1.13, 1.13, -1.13, 1.13),
+            3.6,
+            LIGHTHOUSE_WATCH,
+            0.8,
+            Some(9),
+        );
+        for (side, y) in &windows {
+            let section = ((y - 1.0) / 2.6).floor();
+            assert_eq!(((y - h - 1.0) / 2.6).floor(), section, "{side:?} {y}");
+            assert_eq!(((y + h - 1.0) / 2.6).floor(), section, "{side:?} {y}");
+            // Nessun gradino davanti al vetro: i gradini sul lato stanno sotto il davanzale.
+            let n = side.normal();
+            for (c, top) in &steps {
+                let mid = Vec3::new((c.0 + c.1) / 2.0, 0.0, (c.2 + c.3) / 2.0);
+                let near_side = mid.dot(n) > 0.6;
+                let in_front = (mid - n * mid.dot(n)).length() < 0.5;
+                if near_side && in_front {
+                    assert!(
+                        *top < y - h || *top - 0.34 > y + h,
+                        "{side:?} {y}: gradino a {top}"
+                    );
+                }
+            }
+        }
     }
 
     #[test]

@@ -1,0 +1,66 @@
+# Faro (segnalazioni del 2026-11-28, 20-32-58 … 20-37-06): finestre vere con vetro e scuri, anche a
+# est e a ovest, mai dietro i gradini; il muro beige del primo piano fino al pavimento; in cima la
+# stanza di guardia e sopra il tetto la cabina di vetro col braciere; il fascio solo sul mare.
+god on
+ia off
+meteo sereno
+ora 12
+noclip on
+tp -14 15 118
+aspetta 4
+camera 0 4 5
+foto faro-giorno
+noclip off
+# Dentro il vano della chiocciola, all'altezza delle finestre, nei quattro versi.
+noclip on
+tp -14 7.6 94
+aspetta 1.5
+prima-persona
+camera 0 5
+aspetta 0.6
+foto vano-0
+camera 90 5
+aspetta 0.6
+foto vano-90
+camera 180 5
+aspetta 0.6
+foto vano-180
+camera 270 5
+aspetta 0.6
+foto vano-270
+# Primo piano: il muro beige fino al pavimento, con la finestra (dal gradino davanti).
+tp -14 5.0 94.5
+aspetta 1
+camera 180 5
+aspetta 0.6
+foto primo-piano
+# Stanza di guardia in cima.
+tp -14 14.35 94
+aspetta 1
+camera 0 0
+aspetta 0.6
+foto guardia-0
+camera 180 0
+aspetta 0.6
+foto guardia-180
+prima-persona off
+noclip off
+# Di notte: il fuoco nella cabina e il fascio sul mare.
+ora 22
+noclip on
+tp -14 15 118
+aspetta 5
+camera 0 4 5
+aspetta 2
+foto faro-notte
+aspetta 2
+foto faro-notte-2
+tp -60 12 160
+aspetta 3
+camera 315 4 5
+aspetta 1
+foto faro-fascio
+aspetta 3
+foto faro-fascio-2
+noclip off
+esci
