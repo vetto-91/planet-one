@@ -90,7 +90,20 @@ pub struct Diagnosis {
     frames: u32,
     baseline: f64,
     saved: Saved,
+    /// Secondi dall'inizio delle misure, per il contatore a schermo.
+    elapsed: f32,
+    /// Secondi in cui resta a schermo «Diagnosi finita» dopo l'ultima prova.
+    finished: f32,
 }
+
+/// Secondi di tutta la diagnosi: la misura con tutto acceso e, per ogni parte, assestamento,
+/// misura e ritorno.
+pub fn total_secs() -> f32 {
+    MEASURE + Part::ALL.len() as f32 * (2.0 * SETTLE + MEASURE)
+}
+
+/// Quanto resta a schermo l'avviso di fine (s).
+const FINISHED_SHOW: f32 = 20.0;
 
 impl Diagnosis {
     /// Avvia la diagnosi: parte appena si torna a giocare.
@@ -184,12 +197,20 @@ fn restore(world: &mut World, saved: &mut Saved) {
 /// Sistema esclusivo: porta avanti la diagnosi un fotogramma alla volta.
 pub fn run_diagnosis(world: &mut World) {
     let Some(phase) = world.resource::<Diagnosis>().phase else {
+        let dt = world.resource::<Time<Real>>().delta_secs();
+        let mut d = world.resource_mut::<Diagnosis>();
+        if d.finished > 0.0 {
+            d.finished = (d.finished - dt).max(0.0);
+        }
         return;
     };
     let playing = *world.resource::<State<AppState>>().get() == AppState::Playing;
     let dt = world.resource::<Time<Real>>().delta_secs();
     let mut d = std::mem::take(&mut *world.resource_mut::<Diagnosis>());
     d.timer += dt;
+    if phase != Phase::Waiting {
+        d.elapsed += dt;
+    }
     let measuring = matches!(phase, Phase::Baseline | Phase::Measure(_));
     if measuring && d.timer > 0.0 {
         d.sum += f64::from(dt) * 1000.0;
@@ -228,6 +249,7 @@ pub fn run_diagnosis(world: &mut World) {
             } else {
                 info!("[DIAGNOSI] fine: tutto è tornato com'era. F12 per mandare il resoconto");
                 d.phase = None;
+                d.finished = FINISHED_SHOW;
                 *world.resource_mut::<Diagnosis>() = d;
                 return;
             }
@@ -241,6 +263,38 @@ pub fn run_diagnosis(world: &mut World) {
         d.frames = 0;
     }
     *world.resource_mut::<Diagnosis>() = d;
+}
+
+/// Sistema (egui): il contatore della diagnosi in alto al centro, e l'avviso di fine.
+pub fn overlay(mut contexts: bevy_egui::EguiContexts, d: Res<Diagnosis>) {
+    use bevy_egui::egui;
+    let text = match d.phase {
+        Some(Phase::Waiting) => "Diagnosi: chiudi la shell per cominciare".to_string(),
+        Some(phase) => {
+            let step = match phase {
+                Phase::Settle(i) | Phase::Measure(i) | Phase::Restore(i) => i + 1,
+                _ => 0,
+            };
+            let left = (total_secs() - d.elapsed).max(0.0).ceil();
+            format!(
+                "Diagnosi in corso: prova {step} di {}, ancora {left:.0} s. Resta fermo.",
+                Part::ALL.len()
+            )
+        }
+        None if d.finished > 0.0 => {
+            "Diagnosi FINITA: premi F12 per salvare il resoconto".to_string()
+        }
+        None => return,
+    };
+    let Ok(ctx) = contexts.ctx_mut() else {
+        return;
+    };
+    let center = ctx.content_rect().center_top() + egui::vec2(0.0, 150.0);
+    let painter = ctx.layer_painter(egui::LayerId::new(
+        egui::Order::Foreground,
+        egui::Id::new("diagnosi"),
+    ));
+    crate::ui_style::plate(&painter, center, &text, 20.0, egui::Color32::WHITE);
 }
 
 pub fn plugin(app: &mut App) {

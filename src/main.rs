@@ -465,6 +465,7 @@ fn main() -> AppExit {
                 inventory_ui::inventory_window.run_if(in_state(AppState::Inventory)),
                 shell::shell_panel.run_if(in_state(AppState::Shell)),
                 bugreport::bug_note_window.run_if(in_state(AppState::BugNote)),
+                diagnosis::overlay,
                 containers::container_window.run_if(in_state(AppState::Container)),
                 thievery::lockpick_window.run_if(in_state(AppState::Lockpick)),
                 awakening::awakening_window.run_if(in_state(AppState::Awakening)),
