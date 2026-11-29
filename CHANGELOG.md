@@ -4,6 +4,17 @@ Formato versione: `vMAJOR.MINOR.FEATURE.BUGFIX` (vedi [docs/VERSIONING.md](docs/
 
 ## Non ancora rilasciato
 
+ADR 0068.
+
+- **Oggetti sospesi dopo un cambio di regione**: caricando un salvataggio fatto sull'altra regione,
+  viaggiando, o iniziando una partita nuova dal continente, mura, piante e oggetti si appoggiavano sul
+  terreno dell'altra regione. Il muro di Fontebruma restava 9,6 m in aria, e sull'isola era sospeso
+  tutto. Ora al cambio di regione il terreno vecchio si toglie, e nessuno usa quello sbagliato.
+- **Controllo degli appoggi**: `appoggi` nella shell, e `/appoggi` nel pilota, contano oggetti sospesi
+  e sepolti. Il copione `prove/appoggi-cambio-regione.txt` controlla isola, continente e ritorno.
+- **Crash tornando dal continente all'isola** (`pose::build_rigs`): corretto.
+- **E davanti a un venditore attaccato al banco** apriva la cassa invece del dialogo: ora vince sempre
+  ciò che è nel mirino.
 - **Pacchetto Linux compatibile coi sistemi più vecchi**: lo costruisce GitHub Actions su Ubuntu 22.04
   (`-f linux=true`) e chiede al massimo glibc 2.35. Quello della v0.0.72.0, costruito in locale su
   Ubuntu 26.04, chiedeva glibc 2.43 e non partiva («manca GLIBC_2.43»); è stato sostituito nella

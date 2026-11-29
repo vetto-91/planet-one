@@ -331,6 +331,7 @@ si riparte con tutto spento. `aiuto` mostra i comandi:
 | `god`, `noclip`, `invisibile` | Nessun danno; volo senza collisioni (Spazio sale, Ctrl scende); invisibile ai nemici |
 | `tp x y z`, `tp chiesa`, `tp porta nord`, `tp marta`, `tp casa-media 1` | Teletrasporto |
 | `salta <ore>` | Fa passare ore e giorni come «Aspetta» (T) |
+| `appoggi` | Controlla che oggetti, mura e piante poggino sul terreno: conta i sospesi e i sepolti e scrive i casi peggiori nel log |
 | `diagnosi` | Spegne una parte del gioco alla volta (ombre, luci, particelle, vegetazione, animazioni, acqua, effetti, scala al 50%) e scrive nel log quanto costa ognuna; circa un minuto, da fermi |
 | `passepartout [off]`, `chiavi`, `dai mela 3` | Chiave che apre tutto, chi ha quali chiavi, oggetti |
 | `f3`, `f4`, `debug on`, `coordinate` | Collider, piazzamenti, tasti di debug, coordinate nell'HUD |
