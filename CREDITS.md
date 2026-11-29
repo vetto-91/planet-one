@@ -75,7 +75,17 @@ Generate dagli script del repo, con la stessa licenza del codice:
 | Musiche di sottofondo | `assets/audio/music/legacy_of_the_first_light.ogg`, `lanterns_in_the_grove.ogg` | create dall'autore con **Gemini** (Google) | [termini di Google per i contenuti generati](https://policies.google.com/terms/generative-ai) |
 | Brusio del mercato «Vita tra i banchi» | `assets/audio/ambience/vita_tra_i_banchi.ogg` | generato con l'**IA di Google** (il file originale porta la filigrana SynthID) | come sopra |
 | Effetti e ambienti: pioggia, vento, tuoni, mare, uccelli, gabbiani, passi, campane, incantesimi, serrature… | nessun file: sintetizzati all'avvio | il progetto (`src/weather.rs`, `src/ambience.rs`, `src/bells.rs`, `src/sfx.rs`) | licenza del codice |
-| Voci dei personaggi | `assets/audio/voci/` (`viandante/`, `ladro/`, `prologo/`, `abitanti/`, `congedo/`) | generate **in locale** con [Piper](https://github.com/rhasspy/piper): voce maschile `it_IT-riccardo-x_low`, voce femminile e narratore `it_IT-paola-medium` | licenze dei modelli di voce, nelle loro [model card](https://huggingface.co/rhasspy/piper-voices/tree/main/it/it_IT) |
+| Voci dei personaggi | `assets/audio/voci/` (`viandante/`, `ladro/`, `prologo/`, `abitanti/`, `congedo/`) | generate **in locale** con [Piper](https://github.com/rhasspy/piper) da tre voci italiane libere, una per personaggio con altezza e ritmo suoi (`assets/audio/voci/profili.txt`, ADR 0068): uomini `it_IT-riccardo-x_low`, donne `it_IT-paola-medium` e `it_IT-serena-medium`, narratore `it_IT-serena-medium` | vedi la tabella delle voci qui sotto |
+
+Voci di Piper usate (model card in [rhasspy/piper-voices](https://huggingface.co/rhasspy/piper-voices/tree/main/it/it_IT)):
+
+| Voce | Dataset | Licenza del dataset | Note |
+|---|---|---|---|
+| `it_IT-riccardo-x_low` | [M-AILABS Speech Dataset](https://www.caito.de/2019/01/03/the-m-ailabs-speech-dataset/), parte italiana (audiolibri LibriVox di pubblico dominio) | licenza M-AILABS in stile BSD: uso anche commerciale, con l'avviso di copyright «Copyright (c) 2017-2019 by the original creators @ M-AILABS» e senza usarne il nome per promuovere prodotti | addestrata da zero; la model card scrive solo «License: See URL» |
+| `it_IT-paola-medium` | [OHF-Voice/voice-datasets](https://github.com/OHF-Voice/voice-datasets) (raccolta di Nabu Casa per lo «Year of Voice» di Home Assistant) | CC0 (pubblico dominio) | rifinita dalla voce inglese `hifi_tts_92` (Cori Samuel, Hi-Fi TTS) |
+| `it_IT-serena-medium` (e `-high`, non usata) | [serena-synthetic-it-27h](https://huggingface.co/datasets/committa/serena-synthetic-it-27h) di Marco Baccarani | CC-BY-4.0: «serena-synthetic-it-27h by Marco Baccarani» | dataset sintetico, generato con Qwen3-TTS (Apache-2.0); frasi in gran parte da Tatoeba (CC-BY 2.0 FR); addestrata da zero |
+
+Nessuna delle voci ha una licenza non commerciale.
 
 Le voci si rigenerano con `scripts/gen_tts_voci.py`, `gen_voci_prologo.py` e `gen_voci_abitanti.py`;
 la pronuncia di alcune parole è corretta da `assets/audio/voci/pronuncia.txt`.
@@ -116,7 +126,7 @@ con `setup_ai.sh` (o `setup_ai.ps1`, inclusi nei pacchetti), accettandone le lic
 | Ollama (avviato e chiuso dal gioco, ADR 0063) | v0.40.18 | MIT | https://github.com/ollama/ollama/releases |
 | Modello di testo `gemma4:e4b` (o `gemma4:e2b`) | — | [termini d'uso di Gemma](https://ai.google.dev/gemma/terms) | https://ollama.com/library/gemma4 |
 | Piper (sintesi vocale) | 2023.11.14-2 | MIT | https://github.com/rhasspy/piper/releases |
-| Voci italiane di Piper: riccardo x_low, paola medium, serena medium/high | — | vedi ogni model card | https://huggingface.co/rhasspy/piper-voices/tree/main/it/it_IT |
+| Voci italiane di Piper: riccardo x_low, paola medium, serena medium (di base); serena high con `--all-it` | — | M-AILABS (stile BSD), CC0, CC-BY-4.0: tabella delle voci in «Audio» | https://huggingface.co/rhasspy/piper-voices/tree/main/it/it_IT |
 | whisper.cpp (riconoscimento vocale) | v1.9.5 | MIT | https://github.com/ggml-org/whisper.cpp |
 | Modello Whisper `ggml-base.bin` | — | MIT (OpenAI Whisper) | https://huggingface.co/ggerganov/whisper.cpp |
 
