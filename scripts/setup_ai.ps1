@@ -1,4 +1,4 @@
-# Prepara i dialoghi con IA di Planet One (SOLO IN LOCALE, nessun servizio esterno). Windows.
+﻿# Prepara i dialoghi con IA di Planet One (SOLO IN LOCALE, nessun servizio esterno). Windows.
 #
 # Fase 1 (testo): con -Ollama scarica l'Ollama del gioco (~1,7 GB) e il modello (~10 GB); con -Pull
 #                 solo il modello. Il gioco avvia da sé questo Ollama e lo chiude all'uscita (ADR 0063).

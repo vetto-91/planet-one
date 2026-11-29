@@ -50,8 +50,20 @@ impl AiStatus {
         match self {
             AiStatus::Off => "spenta",
             AiStatus::Ready => "pronta (locale)",
-            AiStatus::NoModel => "modello non installato: scripts/setup_ai --pull",
-            AiStatus::Unreachable => "Ollama non trovato: scripts/setup_ai --ollama",
+            AiStatus::NoModel => {
+                if cfg!(windows) {
+                    "modello non installato: apri installa_ia.bat nella cartella del gioco"
+                } else {
+                    "modello non installato: ./setup_ai.sh --pull nella cartella del gioco"
+                }
+            }
+            AiStatus::Unreachable => {
+                if cfg!(windows) {
+                    "IA non installata: apri installa_ia.bat nella cartella del gioco"
+                } else {
+                    "IA non installata: ./setup_ai.sh --ollama nella cartella del gioco"
+                }
+            }
             AiStatus::BadHost => "host non locale: rifiutato",
             AiStatus::Starting => "avvio di Ollama…",
             AiStatus::ServerFailed => "Ollama non è partito (vedi server.log)",
@@ -583,6 +595,30 @@ pub fn ai_exit_chat(mut chat: ResMut<AiChat>, mut tts: ResMut<tts::TtsState>) {
     info!("[AI] chat chiusa");
 }
 
+/// Sistema: scrive nel log ogni cambio di stato di IA, voce e microfono, con il suggerimento per
+/// installarli. Prima su Windows il log non diceva nulla e non si capiva perché la chat mancasse.
+pub fn log_status(
+    ai: Res<AiState>,
+    tts: Res<tts::TtsState>,
+    stt: Res<stt::SttState>,
+    mut last: Local<Option<(AiStatus, tts::TtsStatus, String)>>,
+) {
+    let now = (ai.status.clone(), tts.status.clone(), stt.status.label());
+    if last.as_ref() == Some(&now) {
+        return;
+    }
+    let old = last.replace(now.clone());
+    if old.as_ref().is_none_or(|o| o.0 != now.0) {
+        info!("[AI] dialoghi: {}", now.0.label());
+    }
+    if old.as_ref().is_none_or(|o| o.1 != now.1) {
+        info!("[AI] voce: {}", now.1.label());
+    }
+    if old.as_ref().is_none_or(|o| o.2 != now.2) {
+        info!("[AI] microfono: {}", now.2);
+    }
+}
+
 pub fn plugin(app: &mut App) {
     app.init_resource::<AiState>()
         .init_resource::<AiChat>()
@@ -594,6 +630,7 @@ pub fn plugin(app: &mut App) {
                 server::follow_ai_switch.before(ai_probe),
                 ai_probe,
                 ai_pump,
+                log_status,
                 tts::tts_scan,
                 tts::tts_pump,
                 stt::stt_scan,

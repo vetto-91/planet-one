@@ -84,7 +84,8 @@ jobs:
           mkdir "$N"
           cp target/release/planet-one.exe "$N/"
           cp -r assets "$N/assets"
-          cp README.md CREDITS.md LICENSE-MIT LICENSE-APACHE scripts/setup_ai.ps1 "$N/"
+          # installa_ia.bat: doppio clic per Ollama, modello e voci (setup_ai.ps1 senza blocchi di PowerShell).
+          cp README.md CREDITS.md LICENSE-MIT LICENSE-APACHE scripts/setup_ai.ps1 scripts/installa_ia.bat "$N/"
           7z a -tzip "$N.zip" "$N"
           echo "ASSET=$N.zip" >> "$GITHUB_ENV"
       - name: Upload to release

@@ -42,8 +42,12 @@ impl SttStatus {
         match self {
             SttStatus::Off => "spento".into(),
             SttStatus::Ready => "pronto (locale)".into(),
-            SttStatus::NoEngine => "whisper.cpp non installato: setup_ai --stt".into(),
-            SttStatus::NoModel => "modello non installato: setup_ai --stt".into(),
+            SttStatus::NoEngine | SttStatus::NoModel => if cfg!(windows) {
+                "microfono non installato: setup_ai.ps1 -Stt (servono cmake e Visual Studio)"
+            } else {
+                "microfono non installato: ./setup_ai.sh --stt nella cartella del gioco"
+            }
+            .into(),
             SttStatus::Recording => "ti ascolto…".into(),
             SttStatus::Transcribing => "sto trascrivendo…".into(),
             SttStatus::Error(e) => format!("errore: {e}"),

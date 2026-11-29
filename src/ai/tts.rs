@@ -35,8 +35,13 @@ impl TtsStatus {
         match self {
             TtsStatus::Off => "spenta",
             TtsStatus::Ready => "pronta (locale)",
-            TtsStatus::NoPiper => "Piper non trovato: ./scripts/setup_ai.sh --tts",
-            TtsStatus::NoVoice => "nessuna voce italiana: ./scripts/setup_ai.sh --tts",
+            TtsStatus::NoPiper | TtsStatus::NoVoice => {
+                if cfg!(windows) {
+                    "voce non installata: apri installa_ia.bat nella cartella del gioco"
+                } else {
+                    "voce non installata: ./setup_ai.sh --tts nella cartella del gioco"
+                }
+            }
         }
     }
 }

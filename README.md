@@ -60,7 +60,10 @@ Dalla cartella del gioco (o da `scripts/` se lavori sul codice):
 ./setup_ai.sh --stt           # microfono: whisper.cpp (serve cmake) e un modello da 148 MB
 ```
 
-- **Windows**: `.\setup_ai.ps1 -Ollama`, `-Tts`, `-Stt`.
+- **Windows**: doppio clic su `installa_ia.bat` nella cartella del gioco: installa Ollama, il modello e la
+  voce (lancia `setup_ai.ps1 -Ollama -Tts` senza i blocchi di PowerShell). Il microfono a parte, con
+  `setup_ai.ps1 -Stt`, che ha bisogno di cmake e Visual Studio.
+- **Se manca qualcosa**: il menu Esc → «Dialoghi con IA» e il log (righe `[AI]`) dicono cosa installare.
 - **Schede AMD**: aggiungi `--amd` (`-Amd`).
 - **PC più deboli**: `MODEL=gemma4:e2b ./setup_ai.sh --ollama`, poi scegli il modello nel menu Esc.
 - **Senza scaricare nulla**: `--dry-run` mostra cosa verrebbe scaricato.
