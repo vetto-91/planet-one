@@ -380,7 +380,9 @@ pub fn build_rigs(
         let count = found.iter().filter(|b| b.is_some()).count();
         debug!("[POSE] {count} ossa su {} per {body:?}", Bone::ALL.len());
         if count > 0 {
-            commands.entity(body).insert((
+            // `try_insert`: un cambio di regione può aver già tolto il personaggio (prima era un
+            // panic tornando sull'isola dal continente).
+            commands.entity(body).try_insert((
                 Rig {
                     model,
                     bones: found,
