@@ -4,6 +4,13 @@ Formato versione: `vMAJOR.MINOR.FEATURE.BUGFIX` (vedi [docs/VERSIONING.md](docs/
 
 ## Non ancora rilasciato
 
+- **Una voce per ogni personaggio** (ADR 0068): i 52 personaggi che parlano non hanno più due sole voci
+  (una da uomo, una da donna) ma un timbro ciascuno, da tre voci italiane libere di Piper (`riccardo`,
+  `paola`, `serena`) con altezza, velocità e intonazione diverse. Il profilo di ognuno sta in
+  `assets/audio/voci/profili.txt` e vale sia per le clip registrate sia per la chat con la IA. Le
+  guardie e chi vive nella stessa casa hanno le voci più lontane fra loro. Ogni abitante ha i suoi due
+  congedi. `setup_ai --tts` scarica le tre voci; le voci di Piper 1.5 (serena) funzionano col Piper
+  del gioco. Crediti con dataset e licenze veri delle voci.
 - **Pacchetto Linux compatibile coi sistemi più vecchi**: lo costruisce GitHub Actions su Ubuntu 22.04
   (`-f linux=true`) e chiede al massimo glibc 2.35. Quello della v0.0.72.0, costruito in locale su
   Ubuntu 26.04, chiedeva glibc 2.43 e non partiva («manca GLIBC_2.43»); è stato sostituito nella

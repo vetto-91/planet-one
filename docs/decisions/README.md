@@ -92,3 +92,4 @@ Pro, contro, impatto sul codice e sulla roadmap.
 | 0065 | Misure delle prestazioni e segnalazioni private | accettato |
 | 0066 | Posizioni, pose dal codice e furtività | accettato |
 | 0067 | Fondale profondo, confine del mare e nuoto sott'acqua | accettato |
+| 0068 | Una voce per personaggio | accettato |
