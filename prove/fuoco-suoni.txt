@@ -1,0 +1,13 @@
+# Suoni del fuoco (segnalazioni 2026-11-28_20-30-19 e 20-21-54): avvicinandosi al falò della grotta
+# delle stele si sente il crepitio ([FUOCO] crepitio a … m nel log); in piedi nelle fiamme il
+# giocatore si lamenta ([FUOCO] il giocatore: «…»), non più di uno ogni 1,8 s.
+meteo sereno
+ia off
+tp 93.66 2.0 44.0
+aspetta 2
+tp 93.66 2.0 38.16
+aspetta 0.5
+attendi vita < 70 8
+foto falo
+god on
+esci

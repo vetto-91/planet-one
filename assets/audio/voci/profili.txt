@@ -65,6 +65,7 @@ Nonna Calliope | it_IT-paola-medium | -2.5 | 1.10 | 0.68 | 0.90 | f
 Barnaba | it_IT-riccardo-x_low | -3.5 | 0.98 | 0.61 | 1.00 | m
 Viandante | it_IT-riccardo-x_low | +0.5 | 1.06 | 0.55 | 1.00 | m
 Ladro | it_IT-riccardo-x_low | +2.0 | 0.86 | 0.79 | 0.70 | m
+Giocatore | it_IT-riccardo-x_low | -0.5 | 0.90 | 0.85 | 0.80 | m
 Lino il carrettiere | it_IT-riccardo-x_low | -0.5 | 0.98 | 0.79 | 0.60 | m
 Bandito del ponte | it_IT-riccardo-x_low | +1.0 | 1.02 | 0.61 | 0.80 | m
 Narratore | it_IT-serena-medium | +0.0 | 1.12 | 0.60 | 0.40 | f

@@ -437,7 +437,11 @@ mod tests {
     #[test]
     fn every_clip_exists_on_disk() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/audio/voci");
-        for p in profiles().iter().filter(|p| p.name != "Narratore") {
+        // Narratore e giocatore non salutano: niente congedi.
+        for p in profiles()
+            .iter()
+            .filter(|p| p.name != "Narratore" && p.name != "Giocatore")
+        {
             for n in 0..FAREWELLS {
                 let clip = farewell_clip(&p.name, n);
                 assert!(root.join(format!("{clip}.ogg")).is_file(), "{clip}");
@@ -477,6 +481,8 @@ mod tests {
                 "Viandante",
                 "Ladro",
                 "Narratore",
+                // Le esclamazioni del giocatore (`fire_sound`).
+                "Giocatore",
                 crate::island_life::TOLLER,
                 crate::island_life::CARTER,
             ]

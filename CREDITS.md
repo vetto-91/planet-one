@@ -76,7 +76,7 @@ Generate dagli script del repo, con la stessa licenza del codice:
 | Musiche di sottofondo | `assets/audio/music/legacy_of_the_first_light.ogg`, `lanterns_in_the_grove.ogg` | create dall'autore con **Gemini** (Google) | [termini di Google per i contenuti generati](https://policies.google.com/terms/generative-ai) |
 | Brusio del mercato «Vita tra i banchi» | `assets/audio/ambience/vita_tra_i_banchi.ogg` | generato con l'**IA di Google** (il file originale porta la filigrana SynthID) | come sopra |
 | Effetti e ambienti: pioggia, vento, tuoni, mare, uccelli, gabbiani, passi, campane, incantesimi, serrature… | nessun file: sintetizzati all'avvio | il progetto (`src/weather.rs`, `src/ambience.rs`, `src/bells.rs`, `src/sfx.rs`) | licenza del codice |
-| Voci dei personaggi | `assets/audio/voci/` (`viandante/`, `ladro/`, `prologo/`, `abitanti/`, `congedo/`) | generate **in locale** con [Piper](https://github.com/rhasspy/piper) da tre voci italiane libere, una per personaggio con altezza e ritmo suoi (`assets/audio/voci/profili.txt`, ADR 0069): uomini `it_IT-riccardo-x_low`, donne `it_IT-paola-medium` e `it_IT-serena-medium`, narratore `it_IT-serena-medium` | vedi la tabella delle voci qui sotto |
+| Voci dei personaggi | `assets/audio/voci/` (`viandante/`, `ladro/`, `prologo/`, `abitanti/`, `congedo/`, `giocatore/`: le esclamazioni di chi si scotta) | generate **in locale** con [Piper](https://github.com/rhasspy/piper) da tre voci italiane libere, una per personaggio con altezza e ritmo suoi (`assets/audio/voci/profili.txt`, ADR 0069): uomini `it_IT-riccardo-x_low`, donne `it_IT-paola-medium` e `it_IT-serena-medium`, narratore `it_IT-serena-medium` | vedi la tabella delle voci qui sotto |
 
 Voci di Piper usate (model card in [rhasspy/piper-voices](https://huggingface.co/rhasspy/piper-voices/tree/main/it/it_IT)):
 
@@ -88,7 +88,8 @@ Voci di Piper usate (model card in [rhasspy/piper-voices](https://huggingface.co
 
 Nessuna delle voci ha una licenza non commerciale.
 
-Le voci si rigenerano con `scripts/gen_tts_voci.py`, `gen_voci_prologo.py` e `gen_voci_abitanti.py`;
+Le voci si rigenerano con `scripts/gen_tts_voci.py`, `gen_voci_prologo.py`, `gen_voci_abitanti.py` e
+`gen_voci_giocatore.py`;
 la pronuncia di alcune parole è corretta da `assets/audio/voci/pronuncia.txt`.
 
 ## Font dell'interfaccia

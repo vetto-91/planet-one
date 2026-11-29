@@ -58,7 +58,7 @@ pub struct LighthouseBeam;
 pub struct LighthouseCone;
 /// Le fiamme del braciere nella cabina di vetro: accese di notte.
 #[derive(Component)]
-pub struct LighthouseFlame(f32);
+pub struct LighthouseFlame(pub f32);
 
 /// Impronta di un edificio visitabile: le sue luci si accendono se il giocatore è dentro.
 #[derive(Component)]

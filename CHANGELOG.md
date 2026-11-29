@@ -2,6 +2,15 @@
 
 Formato versione: `vMAJOR.MINOR.FEATURE.BUGFIX` (vedi [docs/VERSIONING.md](docs/VERSIONING.md)).
 
+## In sviluppo — Suoni del fuoco
+
+- **Il fuoco crepita**: falò, focolari e caminetti accesi e il braciere del faro hanno il rumore della
+  legna che arde (sintetizzato in locale, posizionale, solo per i fuochi vicini).
+- **Chi si scotta si lamenta**: «Ahi!», «Ahia!», «Oooh!», «Caldo, caldo!», «Brucia!», «Ahi, scotta!»,
+  uno ogni due secondi circa finché si resta nelle fiamme. Le clip sono di Piper con la voce nuova del
+  giocatore (profilo «Giocatore», `scripts/gen_voci_giocatore.py`).
+- Copione `prove/fuoco-suoni.txt`.
+
 ## v0.0.75.0 — Il faro: finestre vere, cabina di vetro, fascio sul mare (2026-11-29)
 
 - **Finestre vere**: vani nel muro con vetro apribile e scuri, come nelle case; 13 lungo la torre,

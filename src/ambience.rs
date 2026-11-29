@@ -204,6 +204,45 @@ pub fn synth_spring() -> Vec<u8> {
     to_wav(&make_loop(&buf, n), 0.6)
 }
 
+/// Fuoco di legna: il rombo cupo della fiamma, un fruscio leggero e gli schiocchi del legno che
+/// arde (piccoli e fitti, ogni tanto uno grosso). Ciclo di 7 s.
+pub fn synth_fire() -> Vec<u8> {
+    let n = RATE as usize * 7;
+    let c = RATE as usize / 2;
+    let mut rng = Noise(0x0F1E_C0A1);
+    let (mut lo, mut mid, mut flick) = (0.0f32, 0.0f32, 0.0f32);
+    let mut buf = vec![0.0f32; n + c];
+    for (i, s) in buf.iter_mut().enumerate() {
+        let w = rng.next();
+        lo += (w - lo) * 0.015;
+        mid += (w - mid) * 0.2;
+        // La fiamma respira: il rombo sale e scende lento.
+        flick += ((rng.next() * 0.5 + 0.5) - flick) * 0.0004;
+        let t = i as f32 / RATE as f32;
+        let breath = 0.75 + 0.25 * (TAU * 0.4 * t).sin() * flick.max(0.2);
+        *s = lo * 1.6 * breath + (w - mid) * 0.05;
+    }
+    let mut at = 0usize;
+    while at < n + c {
+        let big = rng.next() > 0.82;
+        let len = (RATE as f32 * if big { 0.03 } else { 0.008 }) as usize;
+        let amp = if big {
+            0.9
+        } else {
+            0.25 + (rng.next() + 1.0) * 0.15
+        };
+        let decay = if big { 140.0 } else { 600.0 };
+        for k in 0..len.min(n + c - at) {
+            let t = k as f32 / RATE as f32;
+            buf[at + k] += rng.next() * amp * (-t * decay).exp();
+        }
+        // Schiocchi a grappoli: fitti, poi una pausa.
+        let gap = if rng.next() > 0.7 { 0.25 } else { 0.02 };
+        at += (RATE as f32 * (gap + (rng.next() + 1.0) * 0.05)) as usize;
+    }
+    to_wav(&make_loop(&buf, n), 0.6)
+}
+
 /// Grilli: tre insetti con ritmo diverso, sugli stessi 6 s così il ciclo non ha cuciture.
 pub fn synth_crickets() -> Vec<u8> {
     let n = RATE as usize * 6;
@@ -886,6 +925,7 @@ mod tests {
             synth_waves(),
             synth_stream(),
             synth_spring(),
+            synth_fire(),
             synth_crickets(),
             synth_bird(3),
             synth_gull(5),

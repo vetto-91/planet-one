@@ -508,6 +508,7 @@ fn burn_player(
     }
     hp.current = (hp.current - BURN_DAMAGE).max(0.0);
     crate::sfx::play(crate::sfx::Sfx::Burn);
+    crate::fire_sound::ouch();
     session.notify("Ti stai bruciando!");
     info!("[FUOCO] scottatura, vita {:.0}", hp.current);
 }

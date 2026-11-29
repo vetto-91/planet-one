@@ -32,6 +32,7 @@ mod diving;
 mod entities;
 mod equipment;
 mod figure;
+mod fire_sound;
 mod graphics;
 mod house;
 mod hud;
@@ -294,6 +295,7 @@ fn main() -> AppExit {
         .add_plugins(main_menu::plugin)
         .add_plugins(shop::plugin)
         .add_plugins(spring::plugin)
+        .add_plugins(fire_sound::plugin)
         .add_plugins(bells::plugin)
         .add_plugins(ambience::plugin)
         .add_plugins(terrain::plugin)
