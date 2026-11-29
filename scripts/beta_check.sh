@@ -170,9 +170,28 @@ done
   done
 } >> "$report"
 # Foto: confronto con i riferimenti (uno per copione, qualunque risoluzione: si confrontano ridotte).
+# Con ImageMagick se legge i PNG, altrimenti con ffmpeg: stesso RMSE normalizzato (0 uguali, 1 opposte).
+FFMPEG="$(command -v ffmpeg || true)"
+magick_ok() { convert -size 1x1 xc:black png:- 2>/dev/null | convert png:- -format %w info: >/dev/null 2>&1; }
+if magick_ok; then PHOTO_TOOL=magick; elif [ -n "$FFMPEG" ]; then PHOTO_TOOL=ffmpeg; else PHOTO_TOOL=none; fi
+shrink() { # shrink <da> <a>: foto ridotta a 480x270
+  if [ "$PHOTO_TOOL" = magick ]; then convert "$1" -resize 480x270! "$2"
+  else "$FFMPEG" -loglevel error -y -i "$1" -vf scale=480:270 "$2"; fi
+}
+rmse() { # rmse <a> <b> <diff>: RMSE normalizzato, e l'immagine delle differenze
+  if [ "$PHOTO_TOOL" = magick ]; then
+    compare -metric RMSE "$1" "$2" "$3" 2>&1 | sed -n 's/.*(\([0-9.e-]*\)).*/\1/p'
+  else
+    "$FFMPEG" -loglevel error -y -i "$1" -i "$2" -lavfi "[0][1]blend=all_mode=difference" "$3" 2>/dev/null
+    # psnr: PSNR medio in dB; RMSE normalizzato = 10^(-PSNR/20) (inf = immagini uguali).
+    "$FFMPEG" -hide_banner -i "$1" -i "$2" -lavfi "[0][1]psnr" -f null - 2>&1 \
+      | sed -n 's/.*average:\([0-9.inf]*\).*/\1/p' | tail -1 \
+      | awk '{ if ($1 == "inf") print 0; else printf "%.4f\n", 10^(-$1/20) }'
+  fi
+}
 {
   echo
-  echo "## Foto rispetto ai riferimenti (soglia $SOGLIA)"
+  echo "## Foto rispetto ai riferimenti (soglia $SOGLIA, con $PHOTO_TOOL)"
   echo
   echo "| Copione | Foto | Differenza | Esito |"
   echo "|---|---|---|---|"
@@ -186,7 +205,7 @@ for run in "${runs[@]}"; do
     base=$(basename "$shot")
     case "$base" in small-*|diff-*|*-spettro.png|*-volume.png) continue ;; esac
     if [ $update -eq 1 ]; then
-      mkdir -p "$ref"; convert "$shot" -resize 480x270! "$ref/$base"
+      mkdir -p "$ref"; shrink "$shot" "$ref/$base"
       echo "| \`$key\` | $base | — | riferimento aggiornato |" >> "$report"
       continue
     fi
@@ -195,8 +214,12 @@ for run in "${runs[@]}"; do
       continue
     fi
     small="$OUT/$key/small-$base"
-    convert "$shot" -resize 480x270! "$small"
-    diff=$(compare -metric RMSE "$small" "$ref/$base" "$OUT/$key/diff-$base" 2>&1 | sed -n 's/.*(\([0-9.e-]*\)).*/\1/p')
+    if [ "$PHOTO_TOOL" = none ]; then
+      echo "| \`$key\` | $base | — | non confrontata (servono ImageMagick o ffmpeg) |" >> "$report"
+      continue
+    fi
+    shrink "$shot" "$small"
+    diff=$(rmse "$small" "$ref/$base" "$OUT/$key/diff-$base")
     if awk -v d="${diff:-1}" -v s="$SOGLIA" 'BEGIN{exit !(d<=s)}'; then
       esito="✅"
     else
