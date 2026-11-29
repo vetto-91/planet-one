@@ -2,7 +2,7 @@
 
 - Stato: accettato
 - Data: 2026-11-29
-- Versione: non ancora rilasciata
+- Versione: v0.0.72.1
 
 ## Contesto
 

@@ -2,7 +2,7 @@
 
 Formato versione: `vMAJOR.MINOR.FEATURE.BUGFIX` (vedi [docs/VERSIONING.md](docs/VERSIONING.md)).
 
-## Non ancora rilasciato
+## v0.0.72.1 — Oggetti al loro posto dopo un cambio di regione (2026-11-29)
 
 ADR 0068.
 
