@@ -1,0 +1,21 @@
+# Scala di rendering: dal 50% al 100% la scena tornava nitida? No: restava alla misura dell'immagine
+# ridotta e veniva ingrandita, interfaccia compresa (segnalazione 2026-11-28_20-11-20, dopo «diagnosi»).
+# Bevy ricalcola il target della camera solo se cambiano finestra, immagine o proiezione.
+# Solo con la finestra vera: senza finestra la camera disegna sempre in un'immagine.
+god on
+ia off
+aspetta 4
+verifica /vista/bersaglio_x = 1600
+scala 50
+aspetta 3
+verifica /vista/bersaglio_x = 800
+scala 100
+aspetta 3
+verifica /vista/bersaglio_x = 1600
+diagnosi
+aspetta 3
+foto contatore
+aspetta 62
+foto finita
+verifica /vista/bersaglio_x = 1600
+esci

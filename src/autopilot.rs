@@ -1367,6 +1367,20 @@ pub fn snapshot(world: &mut World) -> Value {
     state["risorse"] = resource_counts(world);
     // Oggetti sospesi o sepolti rispetto al terreno di adesso (`props::audit`).
     state["appoggi"] = crate::props::audit(world);
+    // Misura (pixel) a cui disegna la camera 3D e quella della finestra: dopo una scala di
+    // rendering ridotta e il ritorno al 100% devono tornare uguali (segnalazione 2026-11-28_20-11-20).
+    let target = world
+        .query_filtered::<&Camera, With<Camera3d>>()
+        .iter(world)
+        .next()
+        .and_then(|c| c.physical_target_size());
+    let window = world
+        .query_filtered::<&Window, With<bevy::window::PrimaryWindow>>()
+        .iter(world)
+        .next()
+        .map(|w| w.physical_width());
+    state["vista"]["bersaglio_x"] = json!(target.map(|t| t.x));
+    state["vista"]["finestra_x"] = json!(window);
     state
 }
 

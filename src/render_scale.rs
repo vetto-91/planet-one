@@ -171,6 +171,13 @@ fn rebuild(world: &mut World, plan: Plan) {
                 .remove::<ShadowLodOrigin>();
             world.despawn(s.view);
             world.despawn(s.frame);
+            // Bevy (`camera_system`) ricalcola misura e scala del target quando cambia la finestra,
+            // l'immagine, la proiezione o la viewport, non quando cambia il solo `RenderTarget`:
+            // tornando alla finestra la scena restava alla misura dell'immagine ridotta e veniva
+            // ingrandita, interfaccia compresa (segnalazione 2026-11-28_20-11-20).
+            if let Some(mut projection) = world.get_mut::<Projection>(cam3d) {
+                projection.set_changed();
+            }
             info!("[GRAFICA] scala di rendering: 100% (disegno diretto)");
         }
         (Plan::Direct, None) => {}
