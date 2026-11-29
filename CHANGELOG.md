@@ -2,7 +2,7 @@
 
 Formato versione: `vMAJOR.MINOR.FEATURE.BUGFIX` (vedi [docs/VERSIONING.md](docs/VERSIONING.md)).
 
-## In sviluppo — Suoni del fuoco
+## v0.0.76.0 — Il fuoco crepita, chi si scotta si lamenta (2026-11-29)
 
 - **Il fuoco crepita**: falò, focolari e caminetti accesi e il braciere del faro hanno il rumore della
   legna che arde (sintetizzato in locale, posizionale, solo per i fuochi vicini).

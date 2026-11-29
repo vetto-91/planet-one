@@ -102,6 +102,7 @@ Strategia: **vertical slice prima**. Una demo giocabile (1 quest, 1 NPC, 1 nemic
 | 15.17 — Voci e appoggi | Una voce per ogni personaggio: 52 profili da tre voci libere di Piper con altezza, velocità e intonazione proprie, uguali nelle clip e nella chat; oggetti al loro posto dopo un cambio di regione (controllo `appoggi`); pacchetto Linux per glibc 2.35 anche in locale (ADR 0068, 0069) | `v0.0.73.0`, `v0.0.73.1` |
 | 15.18 — Acqua | Ruscello sempre visibile in un canale con le sponde e il letto di sassi, fino al mare; schiuma che scorre nelle rapide (shader del ruscello); la sorgente fra le pietre con il gorgoglio; pozzo della spiaggia profondo con l'acqua, acqua visibile nel pozzo della piazza (ADR 0070) | `v0.0.74.0` |
 | 15.19 — Il faro | Finestre vere con vetro e scuri lungo la chiocciola (anche a est e a ovest, mai dietro i gradini), muro beige del primo piano fino al pavimento, stanza di guardia in cima, cabina di vetro col braciere sopra il tetto, fascio acceso solo verso il mare col cono di luce | `v0.0.75.0` |
+| 15.20 — Suoni del fuoco | Crepitio di falò, focolari e braciere del faro (sintetizzato, posizionale, solo vicino); lamenti del giocatore che si scotta, con un profilo di voce suo | `v0.0.76.0` |
 
 ## Backlog (fasi future, non ancora pianificate nel dettaglio)
 
