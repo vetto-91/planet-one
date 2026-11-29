@@ -558,7 +558,10 @@ pub fn interact(
     if let Ok(cam) = cameras.single() {
         let origin = cam.translation();
         let dir = cam.forward();
-        let mut best_off = f32::MAX;
+        // (0 = nel mirino, 1 = solo davanti da vicino; scarto): vince sempre ciò che è nel
+        // mirino. Prima uno scarto «da vicino» più piccolo faceva aprire la cassa del banco
+        // invece di parlare con Mirta, guardata in faccia (copione `viaggio-nord`).
+        let mut best_rank = (2u8, f32::MAX);
         for (e, t, inter, npc, prop) in &interactables {
             let Some(radius) = inter.aim else {
                 continue;
@@ -577,14 +580,13 @@ pub fn interact(
             // Da vicino il mirino passa sopra l'oggetto (baule ai piedi, NPC addosso): conta
             // anche essergli davanti (segnalazione 2026-11-27_12-33-44).
             let close = close_offset(p, pos, *dir, radius);
-            let Some(off) = [aimed.filter(|o| *o <= radius), close]
-                .into_iter()
-                .flatten()
-                .reduce(f32::min)
-            else {
-                continue;
+            let rank = match (aimed.filter(|o| *o <= radius), close) {
+                (Some(a), _) => (0u8, a),
+                (None, Some(c)) => (1u8, c),
+                (None, None) => continue,
             };
-            if off >= best_off {
+            let off = rank.1;
+            if rank >= best_rank {
                 continue;
             }
             // Visibilità: niente uso attraverso i muri.
@@ -604,7 +606,7 @@ pub fn interact(
             if !visible {
                 continue;
             }
-            best_off = off;
+            best_rank = rank;
             best = Some((off, e, inter, npc, prop));
         }
     }
