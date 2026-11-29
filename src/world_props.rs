@@ -241,8 +241,9 @@ pub fn sync_world_props(
     clock: Res<GameClock>,
     mut built: Local<(Option<u32>, usize)>,
 ) {
-    // Prima che il terreno esista non si può appoggiare nulla: si aspetta.
-    let Some(field) = field else {
+    // Prima che il terreno di questa regione esista non si può appoggiare nulla: si aspetta. Il
+    // campo dell'altra regione (subito dopo un viaggio o un caricamento) non va usato.
+    let Some(field) = field.filter(|f| f.is_current()) else {
         return;
     };
     let stale = built.0 != Some(dbg.revision());
@@ -355,6 +356,13 @@ pub fn sync_world_props(
                 MeshMaterial3d(building_mat.clone()),
                 Transform::default(),
                 Visibility::default(),
+                crate::props::GroundCheck::Points(
+                    pts.iter()
+                        .take(4)
+                        .map(|p| Vec3::new(p.x, field.height_at(p.x, p.y), p.y))
+                        .collect(),
+                ),
+                crate::props::GroundLabel(format!("{} P-{:04}", pl.kind, pl.id)),
             ));
             spawned += pts.len();
             continue;
@@ -466,6 +474,7 @@ pub fn sync_world_props(
                         .with_rotation(Quat::from_rotation_y(yaw)),
                     Visibility::default(),
                     RigidBody::Static,
+                    crate::props::GroundLabel(format!("{kind} P-{:04}", pl.id)),
                 ));
                 if fixed_y.is_none() {
                     e.insert(SnapToGround {
@@ -984,6 +993,7 @@ pub fn sync_world_props(
             let root = (
                 WorldProp,
                 SceneNode,
+                crate::props::GroundLabel(format!("{} P-{:04}", pl.kind, pl.id)),
                 SnapToGround {
                     offset: -0.05,
                     half,

@@ -315,7 +315,8 @@ pub fn sync_village(
     old: Query<Entity, With<VillageWall>>,
     mut built: Local<(Option<u32>, usize)>,
 ) {
-    let Some(field) = field else {
+    // Solo col terreno di questa regione: con quello dell'altra le mura restavano in aria.
+    let Some(field) = field.filter(|f| f.is_current()) else {
         return;
     };
     let stale = built.0 != Some(dbg.revision());
@@ -1031,6 +1032,13 @@ pub fn sync_village(
             RigidBody::Static,
             Transform::default(),
             Visibility::default(),
+            crate::props::GroundCheck::Points(
+                info.poly
+                    .iter()
+                    .map(|p| Vec3::new(p.x, ground(*p), p.y))
+                    .collect(),
+            ),
+            crate::props::GroundLabel(format!("muro di {}", info.spec.name)),
         ))
         .with_children(|c| {
             for (m, mesh) in stone.finish_parts() {

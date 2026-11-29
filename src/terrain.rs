@@ -181,6 +181,9 @@ pub struct TerrainField {
     lake: Option<(Vec2, f32, f32)>,
     /// Buchi nel terreno (imbocchi sotterranei), vedi [`TerrainHole`].
     holes: Vec<TerrainHole>,
+    /// La regione di cui sono queste quote. Al cambio di regione il campo vecchio va tolto
+    /// (`scene::reset_scene`): letto con le coordinate dell'altra regione metteva gli oggetti in aria.
+    region: crate::region::Region,
 }
 
 /// Rettangolo in cui il terreno non c'è: niente mesh e il giocatore ne ignora il collider
@@ -204,6 +207,12 @@ impl TerrainHole {
 }
 
 impl TerrainField {
+    /// Le quote sono della regione in cui si gioca adesso? Se no, chi appoggia oggetti aspetta il
+    /// campo nuovo (`update_terrain`).
+    pub fn is_current(&self) -> bool {
+        self.region == crate::region::current()
+    }
+
     /// Il punto è in un buco del terreno (imbocco sotterraneo)?
     pub fn in_hole(&self, x: f32, z: f32) -> bool {
         self.holes.iter().any(|h| h.contains(Vec2::new(x, z)))
@@ -548,6 +557,7 @@ pub fn update_terrain(
         surface,
         wet_points,
         lake: water.0.lake,
+        region: crate::region::current(),
     });
 
     // Terreno e strati vivono solo sulla GPU: le quote si leggono da `TerrainField` (ADR 0056).

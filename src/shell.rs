@@ -49,6 +49,10 @@ const HELP: &[(&str, &str)] = &[
     ("ora <0-24>", "cambia l'ora del giorno"),
     ("salta <ore>", "fa passare ore e giorni come «Aspetta» (T)"),
     (
+        "appoggi",
+        "controlla che gli oggetti poggino sul terreno (resoconto nel log)",
+    ),
+    (
         "diagnosi",
         "misura quanto costa ogni parte del gioco (circa un minuto, resta fermo)",
     ),
@@ -266,6 +270,8 @@ pub enum Cmd {
     Skip(f32),
     /// Misura quanto costa ogni parte del gioco (`diagnosis.rs`).
     Diagnose,
+    /// Controlla che gli oggetti poggino sul terreno (`props::audit`).
+    Grounds,
     Weather(Option<crate::weather::Kind>),
     Ai(AiCmd),
     Tts(TtsCmd),
@@ -475,6 +481,7 @@ pub fn parse(line: &str) -> Result<Cmd, String> {
             }
         }
         "diagnosi" | "diagnose" => Ok(Cmd::Diagnose),
+        "appoggi" | "grounds" => Ok(Cmd::Grounds),
         "salta" | "skip" => {
             let hours: f32 = args
                 .first()
@@ -726,6 +733,7 @@ pub struct ShellCtx<'w, 's> {
     tracked: ResMut<'w, crate::quests::Tracked>,
     fast_travel: ResMut<'w, crate::places::FastTravel>,
     diagnosis: ResMut<'w, crate::diagnosis::Diagnosis>,
+    audit: ResMut<'w, crate::props::AuditRequest>,
     diagnostics: Res<'w, bevy::diagnostic::DiagnosticsStore>,
     every: Query<'w, 's, Entity>,
     enemies: Query<'w, 's, EnemyData, EnemyFilter>,
@@ -1158,6 +1166,10 @@ fn run(cmd: Cmd, shell: &mut Shell, ctx: &mut ShellCtx) {
         Cmd::Hour(hour) => {
             ctx.clock.hour = hour;
             shell.say(format!("ora {hour:.1}"));
+        }
+        Cmd::Grounds => {
+            ctx.audit.0 = true;
+            shell.say("appoggi: resoconto nel log, righe [APPOGGI]".to_string());
         }
         Cmd::Diagnose => {
             ctx.diagnosis.start();

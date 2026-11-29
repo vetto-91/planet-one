@@ -260,6 +260,7 @@ fn main() -> AppExit {
         .add_plugins(autopilot::plugin)
         .add_plugins(perf::plugin)
         .add_plugins(diagnosis::plugin)
+        .add_plugins(props::plugin)
         .init_resource::<bugreport::BugReport>()
         .add_systems(Update, (bugreport::report_bug, bugreport::move_shots))
         .add_plugins(containers::plugin)

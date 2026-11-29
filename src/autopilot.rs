@@ -1365,6 +1365,8 @@ pub fn snapshot(world: &mut World) -> Value {
     });
     state["interfaccia"] = interfaccia;
     state["risorse"] = resource_counts(world);
+    // Oggetti sospesi o sepolti rispetto al terreno di adesso (`props::audit`).
+    state["appoggi"] = crate::props::audit(world);
     state
 }
 

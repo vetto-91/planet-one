@@ -1,0 +1,32 @@
+# Oggetti sospesi dopo un cambio di regione (29-11-2026: caricando dal menu un salvataggio fatto sul
+# continente il muro di Fontebruma era in aria; poi, con una partita nuova senza uscire, era in aria
+# tutta l'isola). Al cambio di regione il terreno dell'altra restava in memoria per qualche istante
+# e oggetti, mura e piante si appoggiavano su quello. Viaggio e caricamento passano dallo stesso
+# `reset_scene`: qui si viaggia due volte e si controllano gli appoggi (`props::audit`).
+god on
+ia off
+aspetta 8
+verifica /appoggi/terreno = ok
+verifica /appoggi/sospesi = 0
+verifica /appoggi/sepolti = 0
+regione nord
+attendi regione = nord 90
+attendi app = Playing 90
+attendi /appoggi/in_attesa = 0 60
+aspetta 6
+dump nord
+foto nord
+verifica /appoggi/terreno = ok
+verifica /appoggi/sospesi = 0
+verifica /appoggi/sepolti = 0
+regione isola
+attendi regione = isola 90
+attendi app = Playing 90
+attendi /appoggi/in_attesa = 0 60
+aspetta 6
+dump isola
+foto isola
+verifica /appoggi/terreno = ok
+verifica /appoggi/sospesi = 0
+verifica /appoggi/sepolti = 0
+esci

@@ -827,131 +827,137 @@ fn spawn_chunks(
             flowers,
         } = m;
         let center = Vec2::new((cx as f32 + 0.5) * CHUNK, (cz as f32 + 0.5) * CHUNK);
-        commands
-            .spawn((
-                SceneNode,
-                NatureChunk { center },
-                RigidBody::Static,
-                Transform::default(),
-                Visibility::default(),
-            ))
-            .with_children(|root| {
-                for (at, radius) in &c.colliders {
+        // I piedi dei tronchi hanno la quota del terreno usata per piantarli: bastano per il
+        // controllo degli appoggi.
+        let feet: Vec<Vec3> = c.colliders.iter().take(6).map(|(at, _)| *at).collect();
+        let mut chunk = commands.spawn((
+            SceneNode,
+            NatureChunk { center },
+            RigidBody::Static,
+            Transform::default(),
+            Visibility::default(),
+            crate::props::GroundLabel(format!("vegetazione {cx},{cz}")),
+        ));
+        if !feet.is_empty() {
+            chunk.insert(crate::props::GroundCheck::Points(feet));
+        }
+        chunk.with_children(|root| {
+            for (at, radius) in &c.colliders {
+                root.spawn((
+                    Collider::cylinder(*radius, TREE_COLLIDER_H),
+                    Transform::from_translation(*at + Vec3::Y * (TREE_COLLIDER_H / 2.0 - 0.4)),
+                ));
+            }
+            // Sassi: il guscio convesso della loro mesh, scalato e ruotato come la copia.
+            for (v, places) in c.rocks.iter().enumerate() {
+                for place in places {
                     root.spawn((
-                        Collider::cylinder(*radius, TREE_COLLIDER_H),
-                        Transform::from_translation(*at + Vec3::Y * (TREE_COLLIDER_H / 2.0 - 0.4)),
+                        kit.rock_hulls[v].clone(),
+                        Transform::from_translation(place.pos)
+                            .with_rotation(Quat::from_rotation_y(place.yaw))
+                            .with_scale(Vec3::splat(place.scale)),
                     ));
                 }
-                // Sassi: il guscio convesso della loro mesh, scalato e ruotato come la copia.
-                for (v, places) in c.rocks.iter().enumerate() {
-                    for place in places {
-                        root.spawn((
-                            kit.rock_hulls[v].clone(),
-                            Transform::from_translation(place.pos)
-                                .with_rotation(Quat::from_rotation_y(place.yaw))
-                                .with_scale(Vec3::splat(place.scale)),
-                        ));
-                    }
-                }
-                // Tronchi e rocce si vedono sempre.
-                if let Some(mesh) = fir_trunk {
-                    root.spawn((Mesh3d(meshes.add(mesh)), MeshMaterial3d(kit.bark.clone())));
-                }
-                for mesh in rocks.into_iter().flatten() {
-                    root.spawn((Mesh3d(meshes.add(mesh)), MeshMaterial3d(kit.stone.clone())));
-                }
-                for (group, trees) in [NatureGroup::NearTrees, NatureGroup::FarTrees]
-                    .into_iter()
-                    .zip(groups)
-                {
-                    let far = group == NatureGroup::FarTrees;
-                    let TreeMeshes { firs, bark, broad } = trees;
-                    root.spawn((group, Transform::default(), Visibility::Hidden))
-                        .with_children(|g| {
-                            for (v, ((fir, bark), broad)) in
-                                firs.into_iter().zip(bark).zip(broad).enumerate()
-                            {
-                                if let Some(fir) = fir {
-                                    let mesh = meshes.add(fir);
-                                    let mut e = g.spawn((
-                                        SeasonLeaf(v),
-                                        Mesh3d(mesh.clone()),
-                                        MeshMaterial3d(if far {
-                                            kit.needles_far[v].clone()
-                                        } else {
-                                            kit.needles[v].clone()
-                                        }),
-                                    ));
-                                    if far {
-                                        e.insert(NotShadowCaster);
-                                    }
-                                    g.spawn((
-                                        SeasonSnowRoof,
-                                        Mesh3d(mesh),
-                                        MeshMaterial3d(kit.snow.clone()),
-                                        Transform::from_xyz(0.0, 0.04, 0.0),
-                                        Visibility::Hidden,
-                                        NotShadowCaster,
-                                    ));
+            }
+            // Tronchi e rocce si vedono sempre.
+            if let Some(mesh) = fir_trunk {
+                root.spawn((Mesh3d(meshes.add(mesh)), MeshMaterial3d(kit.bark.clone())));
+            }
+            for mesh in rocks.into_iter().flatten() {
+                root.spawn((Mesh3d(meshes.add(mesh)), MeshMaterial3d(kit.stone.clone())));
+            }
+            for (group, trees) in [NatureGroup::NearTrees, NatureGroup::FarTrees]
+                .into_iter()
+                .zip(groups)
+            {
+                let far = group == NatureGroup::FarTrees;
+                let TreeMeshes { firs, bark, broad } = trees;
+                root.spawn((group, Transform::default(), Visibility::Hidden))
+                    .with_children(|g| {
+                        for (v, ((fir, bark), broad)) in
+                            firs.into_iter().zip(bark).zip(broad).enumerate()
+                        {
+                            if let Some(fir) = fir {
+                                let mesh = meshes.add(fir);
+                                let mut e = g.spawn((
+                                    SeasonLeaf(v),
+                                    Mesh3d(mesh.clone()),
+                                    MeshMaterial3d(if far {
+                                        kit.needles_far[v].clone()
+                                    } else {
+                                        kit.needles[v].clone()
+                                    }),
+                                ));
+                                if far {
+                                    e.insert(NotShadowCaster);
                                 }
-                                if let (Some(bark), Some(broad)) = (bark, broad) {
-                                    let mut trunk = g.spawn((
-                                        Mesh3d(meshes.add(bark)),
-                                        MeshMaterial3d(kit.broad_bark[v].clone()),
-                                    ));
-                                    if far {
-                                        trunk.insert(NotShadowCaster);
-                                    }
-                                    let mut e = g.spawn((
-                                        SeasonLeaf(v),
-                                        SeasonGate::Leaves,
-                                        Mesh3d(meshes.add(broad)),
-                                        MeshMaterial3d(if far {
-                                            kit.leaves_far[v].clone()
-                                        } else {
-                                            kit.leaves[v].clone()
-                                        }),
-                                    ));
-                                    if far {
-                                        e.insert(NotShadowCaster);
-                                    }
+                                g.spawn((
+                                    SeasonSnowRoof,
+                                    Mesh3d(mesh),
+                                    MeshMaterial3d(kit.snow.clone()),
+                                    Transform::from_xyz(0.0, 0.04, 0.0),
+                                    Visibility::Hidden,
+                                    NotShadowCaster,
+                                ));
+                            }
+                            if let (Some(bark), Some(broad)) = (bark, broad) {
+                                let mut trunk = g.spawn((
+                                    Mesh3d(meshes.add(bark)),
+                                    MeshMaterial3d(kit.broad_bark[v].clone()),
+                                ));
+                                if far {
+                                    trunk.insert(NotShadowCaster);
+                                }
+                                let mut e = g.spawn((
+                                    SeasonLeaf(v),
+                                    SeasonGate::Leaves,
+                                    Mesh3d(meshes.add(broad)),
+                                    MeshMaterial3d(if far {
+                                        kit.leaves_far[v].clone()
+                                    } else {
+                                        kit.leaves[v].clone()
+                                    }),
+                                ));
+                                if far {
+                                    e.insert(NotShadowCaster);
                                 }
                             }
-                        });
-                }
-                root.spawn((
-                    NatureGroup::Detail,
-                    Transform::default(),
-                    Visibility::Hidden,
-                ))
-                .with_children(|g| {
-                    for (v, mesh) in bushes.into_iter().enumerate() {
-                        if let Some(mesh) = mesh {
-                            g.spawn((
-                                SeasonLeaf(v),
-                                Mesh3d(meshes.add(mesh)),
-                                MeshMaterial3d(kit.needles[v].clone()),
-                            ));
                         }
-                    }
-                    if let Some(mesh) = grass {
+                    });
+            }
+            root.spawn((
+                NatureGroup::Detail,
+                Transform::default(),
+                Visibility::Hidden,
+            ))
+            .with_children(|g| {
+                for (v, mesh) in bushes.into_iter().enumerate() {
+                    if let Some(mesh) = mesh {
                         g.spawn((
-                            SeasonGround { sand: false },
+                            SeasonLeaf(v),
                             Mesh3d(meshes.add(mesh)),
-                            MeshMaterial3d(kit.grass.clone()),
-                            NotShadowCaster,
+                            MeshMaterial3d(kit.needles[v].clone()),
                         ));
                     }
-                    for mesh in flowers.into_iter().flatten() {
-                        g.spawn((
-                            SeasonGate::Blooms,
-                            Mesh3d(meshes.add(mesh)),
-                            MeshMaterial3d(kit.flowers.clone()),
-                            NotShadowCaster,
-                        ));
-                    }
-                });
+                }
+                if let Some(mesh) = grass {
+                    g.spawn((
+                        SeasonGround { sand: false },
+                        Mesh3d(meshes.add(mesh)),
+                        MeshMaterial3d(kit.grass.clone()),
+                        NotShadowCaster,
+                    ));
+                }
+                for mesh in flowers.into_iter().flatten() {
+                    g.spawn((
+                        SeasonGate::Blooms,
+                        Mesh3d(meshes.add(mesh)),
+                        MeshMaterial3d(kit.flowers.clone()),
+                        NotShadowCaster,
+                    ));
+                }
             });
+        });
     }
     let _ = &kit.fir_trunk;
 }
@@ -971,7 +977,8 @@ pub fn sync_nature(
     existing: Query<Entity, With<NatureChunk>>,
     mut built: Local<Option<(u32, u8)>>,
 ) {
-    let Some(field) = field else {
+    // Solo col terreno di questa regione (dopo un viaggio quello vecchio resta per un attimo).
+    let Some(field) = field.filter(|f| f.is_current()) else {
         return;
     };
     // Il continente è troppo grande per piantarlo tutto insieme: ci pensa `stream_nature`.
@@ -1048,7 +1055,7 @@ pub fn stream_nature(
         }
         return;
     }
-    let (Some(field), Ok(player)) = (field, player.single()) else {
+    let (Some(field), Ok(player)) = (field.filter(|f| f.is_current()), player.single()) else {
         return;
     };
     if village.poly.len() < 3 {

@@ -243,6 +243,9 @@ pub fn reset_scene(
         && region != crate::region::current()
     {
         crate::region::set(region);
+        // Le quote del terreno sono dell'altra regione: via subito, così mura, piante e oggetti
+        // aspettano quelle nuove (`update_terrain`) invece di appoggiarsi su queste (29-11-2026).
+        commands.remove_resource::<crate::terrain::TerrainField>();
         dbg.reload();
         *village = crate::village::VillageInfo::build(&dbg.items);
         terrain_assets.built_mesh = None;
