@@ -1293,11 +1293,13 @@ fn run(cmd: Cmd, shell: &mut Shell, ctx: &mut ShellCtx) {
                         let back = Vec3::new(h.x, 0.0, h.y) * if behind { -d } else { d };
                         return t.translation() + back;
                     }
+                    // Gli abitanti guardano verso il loro −Z (`thievery::behind`): alle spalle è +Z.
+                    // Prima qui valeva il verso vecchio, e «dietro» metteva davanti.
                     let side = match (behind, dist) {
-                        (true, Some(d)) => -d,
-                        (false, Some(d)) => d,
-                        (true, None) => -1.1,
-                        (false, None) => 1.3,
+                        (true, Some(d)) => d,
+                        (false, Some(d)) => -d,
+                        (true, None) => 1.1,
+                        (false, None) => -1.3,
                     };
                     t.translation() + t.rotation() * Vec3::Z * side
                 });
