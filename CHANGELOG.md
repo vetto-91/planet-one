@@ -2,7 +2,7 @@
 
 Formato versione: `vMAJOR.MINOR.FEATURE.BUGFIX` (vedi [docs/VERSIONING.md](docs/VERSIONING.md)).
 
-## In sviluppo — Le guardie
+## v0.0.77.0 — Le guardie difendono e arrestano (2026-11-30)
 
 - **Le guardie difendono il giocatore** (ADR 0071): un bandito che ti insegue vicino a una guardia, anche
   dentro il paese, se la trova addosso («Fermo lì, brigante!») e cade sotto la sua lancia.

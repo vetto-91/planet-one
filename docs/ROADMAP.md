@@ -103,6 +103,7 @@ Strategia: **vertical slice prima**. Una demo giocabile (1 quest, 1 NPC, 1 nemic
 | 15.18 — Acqua | Ruscello sempre visibile in un canale con le sponde e il letto di sassi, fino al mare; schiuma che scorre nelle rapide (shader del ruscello); la sorgente fra le pietre con il gorgoglio; pozzo della spiaggia profondo con l'acqua, acqua visibile nel pozzo della piazza (ADR 0070) | `v0.0.74.0` |
 | 15.19 — Il faro | Finestre vere con vetro e scuri lungo la chiocciola (anche a est e a ovest, mai dietro i gradini), muro beige del primo piano fino al pavimento, stanza di guardia in cima, cabina di vetro col braciere sopra il tetto, fascio acceso solo verso il mare col cono di luce | `v0.0.75.0` |
 | 15.20 — Suoni del fuoco | Crepitio di falò, focolari e braciere del faro (sintetizzato, posizionale, solo vicino); lamenti del giocatore che si scotta, con un profilo di voce suo | `v0.0.76.0` |
+| 15.21 — Le guardie | Le guardie a piedi corrono contro i banditi che inseguono il giocatore; chi le aggredisce mette in allarme le guardie e, con poca vita, viene arrestato: cella, multa di metà delle monete, ore che passano, fuori dalla caserma (ADR 0071) | `v0.0.77.0` |
 
 ## Backlog (fasi future, non ancora pianificate nel dettaglio)
 
