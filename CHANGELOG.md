@@ -2,7 +2,7 @@
 
 Formato versione: `vMAJOR.MINOR.FEATURE.BUGFIX` (vedi [docs/VERSIONING.md](docs/VERSIONING.md)).
 
-## In sviluppo — Copioni rimessi in pari
+## v0.0.84.0 — Copioni rimessi in pari (2026-11-30)
 
 - **Regali davanti all'abitante**: il tasto G regalava solo alle spalle (dove G infila le monete),
   perché il regalo usava ancora il verso vecchio degli abitanti.

@@ -110,6 +110,7 @@ Strategia: **vertical slice prima**. Una demo giocabile (1 quest, 1 NPC, 1 nemic
 | 15.25 — Lamenti nei combattimenti | Colpito da banditi, frecce e guardie, il giocatore si lamenta con la sua voce (sei battute, al più una ogni 1,8 s) | `v0.0.81.0` |
 | 15.26 — La refurtiva | Le monete sfilate agli abitanti restano segnate come rubate e all'arresto si confiscano prima della multa; `dietro` della shell di nuovo alle spalle | `v0.0.82.0` |
 | 15.27 — Pesci veri | I pesci del laghetto con corpo affusolato, squame, coda che batte, pinne e occhi; quattro specie (trota, persico, carpa, alborella), 17 pesci | `v0.0.83.0` |
+| 15.28 — Copioni in pari | Regali col tasto G davanti all'abitante; le ronde si fermano solo per chi vedono arrivare o le guarda (il taccuino di Mario si sfila); `invisibile` toglie subito la barra; copioni e foto di riferimento rimessi in pari | `v0.0.84.0` |
 
 ## Backlog (fasi future, non ancora pianificate nel dettaglio)
 
