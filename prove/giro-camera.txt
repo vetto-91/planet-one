@@ -3,6 +3,12 @@ god on
 tp -1.2 3 14
 aspetta 3
 giro-foto piazza 8 20 12
+# Da sud, alla distanza del gioco, la camera resta fuori dal tettino del pozzo (z 10, gronda fino a
+# 11,2): prima finiva sotto le falde e il timpano copriva la vista.
+camera 180 20 7
+aspetta 1.2
+verifica /vista/camera/2 > 11.2
+foto piazza-sud-7m
 prima-persona
 camera 180 0
 aspetta 0.5

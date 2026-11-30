@@ -2,6 +2,12 @@
 
 Formato versione: `vMAJOR.MINOR.FEATURE.BUGFIX` (vedi [docs/VERSIONING.md](docs/VERSIONING.md)).
 
+## In sviluppo — La piazza vista da sud
+
+- **Il tettino del pozzo ferma la camera**: con la camera dietro il pozzo della piazza, l'inquadratura
+  finiva sotto le falde e il timpano d'intonaco copriva il giocatore con una parete grigia. Copione
+  `giro-camera` (verifica `/vista/camera` e foto `piazza-sud-7m`).
+
 ## v0.0.84.0 — Copioni rimessi in pari (2026-11-30)
 
 - **Regali davanti all'abitante**: il tasto G regalava solo alle spalle (dove G infila le monete),

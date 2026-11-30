@@ -2803,8 +2803,23 @@ fn well(b: &mut B, int: &mut Interior) -> Vec<(Vec3, Vec3)> {
         ROOFS[0],
         WALLS[0],
     );
+    // Il tettino ferma la camera: prima la camera, dietro il pozzo, finiva sotto le falde e vedeva
+    // da dentro il timpano d'intonaco, una parete grigia davanti al giocatore (piazza vista da sud).
+    int.hulls.push(well_roof_hull());
     b.cuboid_c(Vec3::new(0.0, 1.35, 0.0), Vec3::new(0.3, 0.3, 0.3), TIMBER);
     vec![(Vec3::new(0.0, 0.5, 0.0), Vec3::new(2.4, 2.0, 2.4))]
+}
+
+/// Il volume del tettino del pozzo (colmo lungo Z, gronde comprese): un prisma a capanna.
+fn well_roof_hull() -> Vec<Vec3> {
+    let (x, z, y0, yr) = (1.5, 1.2, 2.75, 3.55);
+    let mut points = Vec::new();
+    for sz in [-z, z] {
+        points.push(Vec3::new(-x, y0, sz));
+        points.push(Vec3::new(x, y0, sz));
+        points.push(Vec3::new(0.0, yr, sz));
+    }
+    points
 }
 
 /// Materiale dell'acqua ferma e limpida (pozzo, pozza del risveglio): come quella del ruscello,
