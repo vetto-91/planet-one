@@ -1,0 +1,305 @@
+# FPS con la pioggia e la neve (segnalazioni del 28-11): stesse inquadrature ferme con tempo sereno,
+# pioggia, temporale e neve, nel paese e in campagna, sempre alle 11 (l'ora si rimette a ogni cambio:
+# il tempo che passa cambia luce e gente in strada). Da lanciare senza limite di FPS
+# (PLANET_ONE_HEADLESS=libero): dodici misure per vista (stato-<meteo>-<luogo>-<n>.json, campo fps).
+#
+# Misura del 2026-11-30, v0.0.81.0, 1920×1080, mediana di 24 misure per vista (FPS):
+#   paese:    sereno 95, pioggia 94, temporale 97, neve 97
+#   campagna: sereno 140, pioggia 132, temporale 137, neve 138
+# A tempo fermo il meteo non costa FPS (le particelle di pioggia e neve: 0% nella `diagnosi`).
+# Costa il passaggio da un tempo all'altro: subito dopo un giro di pioggia, temporale e neve il paese
+# scende a 80-90 FPS e un minuto dopo torna a 100 e oltre. Nel paese pesano le ombre del sole (39%) e
+# le luci dei lampioni (26%), non il meteo.
+god on
+ia off
+ora 11
+meteo neve
+tp -1.2 3 14
+camera 0 15 6
+aspetta 5
+dump neve-paese-1
+aspetta 0.5
+dump neve-paese-2
+aspetta 0.5
+dump neve-paese-3
+aspetta 0.5
+dump neve-paese-4
+aspetta 0.5
+dump neve-paese-5
+aspetta 0.5
+dump neve-paese-6
+aspetta 0.5
+dump neve-paese-7
+aspetta 0.5
+dump neve-paese-8
+aspetta 0.5
+dump neve-paese-9
+aspetta 0.5
+dump neve-paese-10
+aspetta 0.5
+dump neve-paese-11
+aspetta 0.5
+dump neve-paese-12
+aspetta 0.5
+ora 11
+meteo neve
+tp 30 4 40
+camera 90 10 6
+aspetta 5
+dump neve-campagna-1
+aspetta 0.5
+dump neve-campagna-2
+aspetta 0.5
+dump neve-campagna-3
+aspetta 0.5
+dump neve-campagna-4
+aspetta 0.5
+dump neve-campagna-5
+aspetta 0.5
+dump neve-campagna-6
+aspetta 0.5
+dump neve-campagna-7
+aspetta 0.5
+dump neve-campagna-8
+aspetta 0.5
+dump neve-campagna-9
+aspetta 0.5
+dump neve-campagna-10
+aspetta 0.5
+dump neve-campagna-11
+aspetta 0.5
+dump neve-campagna-12
+aspetta 0.5
+ora 11
+meteo sereno
+tp -1.2 3 14
+camera 0 15 6
+aspetta 5
+dump sereno-paese-1
+aspetta 0.5
+dump sereno-paese-2
+aspetta 0.5
+dump sereno-paese-3
+aspetta 0.5
+dump sereno-paese-4
+aspetta 0.5
+dump sereno-paese-5
+aspetta 0.5
+dump sereno-paese-6
+aspetta 0.5
+dump sereno-paese-7
+aspetta 0.5
+dump sereno-paese-8
+aspetta 0.5
+dump sereno-paese-9
+aspetta 0.5
+dump sereno-paese-10
+aspetta 0.5
+dump sereno-paese-11
+aspetta 0.5
+dump sereno-paese-12
+aspetta 0.5
+ora 11
+meteo sereno
+tp 30 4 40
+camera 90 10 6
+aspetta 5
+dump sereno-campagna-1
+aspetta 0.5
+dump sereno-campagna-2
+aspetta 0.5
+dump sereno-campagna-3
+aspetta 0.5
+dump sereno-campagna-4
+aspetta 0.5
+dump sereno-campagna-5
+aspetta 0.5
+dump sereno-campagna-6
+aspetta 0.5
+dump sereno-campagna-7
+aspetta 0.5
+dump sereno-campagna-8
+aspetta 0.5
+dump sereno-campagna-9
+aspetta 0.5
+dump sereno-campagna-10
+aspetta 0.5
+dump sereno-campagna-11
+aspetta 0.5
+dump sereno-campagna-12
+aspetta 0.5
+ora 11
+meteo pioggia
+tp -1.2 3 14
+camera 0 15 6
+aspetta 5
+dump pioggia-paese-1
+aspetta 0.5
+dump pioggia-paese-2
+aspetta 0.5
+dump pioggia-paese-3
+aspetta 0.5
+dump pioggia-paese-4
+aspetta 0.5
+dump pioggia-paese-5
+aspetta 0.5
+dump pioggia-paese-6
+aspetta 0.5
+dump pioggia-paese-7
+aspetta 0.5
+dump pioggia-paese-8
+aspetta 0.5
+dump pioggia-paese-9
+aspetta 0.5
+dump pioggia-paese-10
+aspetta 0.5
+dump pioggia-paese-11
+aspetta 0.5
+dump pioggia-paese-12
+aspetta 0.5
+ora 11
+meteo pioggia
+tp 30 4 40
+camera 90 10 6
+aspetta 5
+dump pioggia-campagna-1
+aspetta 0.5
+dump pioggia-campagna-2
+aspetta 0.5
+dump pioggia-campagna-3
+aspetta 0.5
+dump pioggia-campagna-4
+aspetta 0.5
+dump pioggia-campagna-5
+aspetta 0.5
+dump pioggia-campagna-6
+aspetta 0.5
+dump pioggia-campagna-7
+aspetta 0.5
+dump pioggia-campagna-8
+aspetta 0.5
+dump pioggia-campagna-9
+aspetta 0.5
+dump pioggia-campagna-10
+aspetta 0.5
+dump pioggia-campagna-11
+aspetta 0.5
+dump pioggia-campagna-12
+aspetta 0.5
+ora 11
+meteo temporale
+tp -1.2 3 14
+camera 0 15 6
+aspetta 5
+dump temporale-paese-1
+aspetta 0.5
+dump temporale-paese-2
+aspetta 0.5
+dump temporale-paese-3
+aspetta 0.5
+dump temporale-paese-4
+aspetta 0.5
+dump temporale-paese-5
+aspetta 0.5
+dump temporale-paese-6
+aspetta 0.5
+dump temporale-paese-7
+aspetta 0.5
+dump temporale-paese-8
+aspetta 0.5
+dump temporale-paese-9
+aspetta 0.5
+dump temporale-paese-10
+aspetta 0.5
+dump temporale-paese-11
+aspetta 0.5
+dump temporale-paese-12
+aspetta 0.5
+ora 11
+meteo temporale
+tp 30 4 40
+camera 90 10 6
+aspetta 5
+dump temporale-campagna-1
+aspetta 0.5
+dump temporale-campagna-2
+aspetta 0.5
+dump temporale-campagna-3
+aspetta 0.5
+dump temporale-campagna-4
+aspetta 0.5
+dump temporale-campagna-5
+aspetta 0.5
+dump temporale-campagna-6
+aspetta 0.5
+dump temporale-campagna-7
+aspetta 0.5
+dump temporale-campagna-8
+aspetta 0.5
+dump temporale-campagna-9
+aspetta 0.5
+dump temporale-campagna-10
+aspetta 0.5
+dump temporale-campagna-11
+aspetta 0.5
+dump temporale-campagna-12
+aspetta 0.5
+ora 11
+meteo sereno
+tp -1.2 3 14
+camera 0 15 6
+aspetta 5
+dump sereno2-paese-1
+aspetta 0.5
+dump sereno2-paese-2
+aspetta 0.5
+dump sereno2-paese-3
+aspetta 0.5
+dump sereno2-paese-4
+aspetta 0.5
+dump sereno2-paese-5
+aspetta 0.5
+dump sereno2-paese-6
+aspetta 0.5
+dump sereno2-paese-7
+aspetta 0.5
+dump sereno2-paese-8
+aspetta 0.5
+dump sereno2-paese-9
+aspetta 0.5
+dump sereno2-paese-10
+aspetta 0.5
+dump sereno2-paese-11
+aspetta 0.5
+dump sereno2-paese-12
+aspetta 0.5
+ora 11
+meteo sereno
+tp 30 4 40
+camera 90 10 6
+aspetta 5
+dump sereno2-campagna-1
+aspetta 0.5
+dump sereno2-campagna-2
+aspetta 0.5
+dump sereno2-campagna-3
+aspetta 0.5
+dump sereno2-campagna-4
+aspetta 0.5
+dump sereno2-campagna-5
+aspetta 0.5
+dump sereno2-campagna-6
+aspetta 0.5
+dump sereno2-campagna-7
+aspetta 0.5
+dump sereno2-campagna-8
+aspetta 0.5
+dump sereno2-campagna-9
+aspetta 0.5
+dump sereno2-campagna-10
+aspetta 0.5
+dump sereno2-campagna-11
+aspetta 0.5
+dump sereno2-campagna-12
+aspetta 0.5
+esci
