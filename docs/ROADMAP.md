@@ -108,6 +108,7 @@ Strategia: **vertical slice prima**. Una demo giocabile (1 quest, 1 NPC, 1 nemic
 | 15.23 — Mucche | Mucche e pecore spaventate attraversano strade e sentieri e scappano fuori dal pascolo, poi tornano da sole; mappa del cammino solo per gli animali (paese murato ed edifici) | `v0.0.79.0` |
 | 15.24 — Il cavo della Risonanza | Il cavo di rame della Luce Viva sotto il pozzo: tondo, col verderame, staffe, collare e piastra; si accende con una scintilla che corre verso est e si può esaminare | `v0.0.80.0` |
 | 15.25 — Lamenti nei combattimenti | Colpito da banditi, frecce e guardie, il giocatore si lamenta con la sua voce (sei battute, al più una ogni 1,8 s) | `v0.0.81.0` |
+| 15.26 — La refurtiva | Le monete sfilate agli abitanti restano segnate come rubate e all'arresto si confiscano prima della multa; `dietro` della shell di nuovo alle spalle | `v0.0.82.0` |
 
 ## Backlog (fasi future, non ancora pianificate nel dettaglio)
 
