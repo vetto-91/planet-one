@@ -2,12 +2,13 @@
 
 Formato versione: `vMAJOR.MINOR.FEATURE.BUGFIX` (vedi [docs/VERSIONING.md](docs/VERSIONING.md)).
 
-## In sviluppo — Pesci veri
+## v0.0.83.0 — Pesci veri (2026-11-30)
 
 - **I pesci del laghetto** (segnalazione 2026-11-28_20-45-14: «sembrano dei girini giganti»): corpo
   affusolato e compresso ai fianchi, con le squame, coda forcuta che batte, pinna dorsale e pettorali,
   occhi, branchie e bocca. Quattro specie: trote punteggiate, persici a bande, carpe color bronzo e
   piccole alborelle argentate che nuotano in gruppo (17 pesci, prima 7). Copione `prove/pesci.txt`.
+- Copioni: una riga `# timeout: N` dà a un copione il suo limite di tempo (`fps-nel-tempo` ha 90 minuti).
 
 ## v0.0.82.0 — La refurtiva (2026-11-30)
 
