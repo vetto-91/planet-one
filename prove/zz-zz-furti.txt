@@ -4,6 +4,8 @@ meteo sereno
 ora 10
 aspetta 2
 # Il vigore cala correndo e torna da solo; senza fiato non si corre.
+# Verso nord, sulla terra: verso sud la corsa finisce in mare (e a nuoto non si allena la corsa).
+camera 180 15
 tp 0.5 3 -60
 aspetta 2
 verifica /vigore = 100
@@ -22,6 +24,8 @@ god on
 missioni on
 missione qs16 5
 abilita borseggio 100
+# Invisibili: chi guarda (ADR 0066) farebbe cogliere il ladro; qui si prova il furto.
+invisibile on
 dai moneta 40
 aspetta 1
 dietro beppe

@@ -38,12 +38,15 @@ aspetta 3
 verifica npc:ettore:fase != Called
 # Dita di Mercurio: con le monete di Beppe viene via la chiave di casa.
 abilita borseggio 100
+# Invisibili: chi guarda (ADR 0066) farebbe cogliere il ladro; qui si prova il furto.
+invisibile on
 ora 10
 dietro beppe
 aspetta 0.5
 premi f
 aspetta 1
 verifica /personaggio/chiavi contiene casa-media 0
+invisibile off
 # Controparata di Atena: un colpo parato con lo scudo prepara il contrattacco.
 abilita difesa 40
 dai scudo

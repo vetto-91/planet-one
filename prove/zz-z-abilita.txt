@@ -7,11 +7,13 @@ aspetta 2
 verifica /livello = 1
 verifica /abilita/atletica = 1
 verifica /abilita/acrobazia = 1
-# Correre allena l'atletica (un grado ogni decina di secondi all'inizio).
+# Correre allena l'atletica: il primo grado chiede 120 m di corsa (circa 16 s).
+# Verso nord, sulla terra: verso sud la corsa finisce in mare (e a nuoto non si allena la corsa).
+camera 180 15
 tp 0.5 3 -60
 aspetta 2
-tieni shift 24
-premi w 24
+tieni shift 18
+premi w 18
 verifica /abilita/atletica > 1
 # Ogni salto allena l'acrobazia: dodici per il primo grado.
 premi spazio 0.1

@@ -11,14 +11,14 @@ aspetta 1
 premi 1
 aspetta 1
 verifica /personaggio/armatura = Cotta di maglia
-# Lo Scatto di Ermes: col grado 30 di Atletica, X fa balzare avanti e costa vigore.
+# Lo Scatto di Ermes: col grado 30 di Atletica, Alt fa balzare avanti e costa vigore.
 god off
 tp 0.5 3 -60
 aspetta 2
 camera 90 15
 abilita atletica 30
 aspetta 1
-premi x
+premi alt
 aspetta 1
 verifica /vigore < 90
 # «Calma»: si lancia (Agnese la insegna; nelle prove senza missioni è già nota).

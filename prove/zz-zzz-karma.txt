@@ -57,6 +57,8 @@ premi j
 aspetta 1
 # Rubare pesa sulla bilancia (col talento Dita di Mercurio viene via anche la chiave: altri -2).
 abilita borseggio 100
+# Invisibili: chi guarda (ADR 0066) farebbe cogliere il ladro; qui si prova il furto.
+invisibile on
 dietro beppe
 aspetta 0.3
 premi f

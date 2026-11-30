@@ -14,7 +14,9 @@ davanti agnese 5
 aspetta 2
 verifica /segreti != agnese
 foto agnese-ti-vede
-# Marta parte per il mulino alle 19:30: le si sta dietro a 8 m, a passo con lei.
+# Marta parte per il mulino alle 19:30: le si sta dietro a 8 m, a passo con lei. Prima si va lontano:
+# dove ci ha lasciati Agnese, Marta ci passerebbe accanto e ci noterebbe subito.
+tp 0.5 3 -60
 ora 19.45
 aspetta 2
 attendi npc:marta:fase = Secret 60

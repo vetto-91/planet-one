@@ -2,6 +2,20 @@
 
 Formato versione: `vMAJOR.MINOR.FEATURE.BUGFIX` (vedi [docs/VERSIONING.md](docs/VERSIONING.md)).
 
+## In sviluppo — Copioni rimessi in pari
+
+- **Regali davanti all'abitante**: il tasto G regalava solo alle spalle (dove G infila le monete),
+  perché il regalo usava ancora il verso vecchio degli abitanti.
+- **Le guardie di ronda si fermano solo se ti vedono arrivare** (davanti a loro) o se le guardi:
+  prima si voltavano verso chiunque arrivasse vicino, anche alle spalle, e il taccuino della Guardia
+  Mario non si poteva sfilare.
+- Shell: `invisibile on` fa sparire subito la barra Nascosto/Visto di chi ti aveva già notato.
+- Pilota: `mira 400:0:0` sceglie il mobile con quella chiave, non le finestre del faro che la
+  contengono nel nome.
+- Copioni rimessi in pari col gioco: la scheda del personaggio è sul tasto K, lo Scatto su Alt, la corsa
+  di prova va verso nord (verso sud finiva in mare), i borseggi si provano invisibili, la pozza del
+  risveglio dal lato senza casse, il fiato pieno è di 25 s, Marta si pedina partendo lontano.
+
 ## v0.0.83.0 — Pesci veri (2026-11-30)
 
 - **I pesci del laghetto** (segnalazione 2026-11-28_20-45-14: «sembrano dei girini giganti»): corpo

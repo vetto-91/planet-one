@@ -29,8 +29,11 @@ camera 127 15 6
 aspetta 1
 foto legnaia-e-porticina
 # Le carte in tasca: con le Dita di Mercurio, dietro la Guardia Mario viene via il suo taccuino.
+# Mario fa la ronda sulle mura; chi gli arriva alle spalle senza guardarlo non lo fa voltare.
 abilita borseggio 100
-ora 23
+# Invisibili: chi guarda (ADR 0066) farebbe cogliere il ladro; qui si prova il furto.
+invisibile on
+ora 3
 aspetta 2
 dietro guardia mario
 aspetta 0.3
@@ -38,6 +41,7 @@ premi f
 aspetta 1
 verifica Relic(PoemBook) = 1
 verifica /segreti contiene guardia mario
+invisibile off
 # L'apnea: con il Nuoto al grado 30, Ctrl porta giù fino alla cassa sommersa.
 abilita nuoto 30
 # La cassa è chiusa a chiave: serve un grimaldello.
@@ -50,7 +54,8 @@ verifica /giocatore/sott_acqua = false
 tieni ctrl 6
 aspetta 5
 verifica /giocatore/sott_acqua = true
-verifica /giocatore/fiato < 20
+# Il fiato (pieno a 25 s) cala di un secondo al secondo.
+verifica /giocatore/fiato < 23
 foto in-apnea
 mira container
 aspetta 0.5
