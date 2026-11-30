@@ -5,8 +5,10 @@ meteo sereno
 ora 10
 aspetta 3
 attendi npc:guardia_gino:modo = Ready 60
+# La ronda si ferma per chi le arriva davanti (o la guarda); alle spalle non si accorge di nulla.
 tp guardia gino
-aspetta 1
+davanti guardia gino
+aspetta 0.5
 guarda guardia gino
 aspetta 0.5
 verifica /personaggio/prompt contiene Parla

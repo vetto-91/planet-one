@@ -675,6 +675,11 @@ fn spot(
 }
 
 /// Direzione (yaw) perché il davanti (-Z locale) guardi verso `d`.
+/// Chi guarda verso `ahead` vede arrivare chi sta a `to` da lui (davanti o di lato, non alle spalle).
+fn sees_coming(ahead: Vec2, to: Vec2) -> bool {
+    ahead.normalize_or_zero().dot(to.normalize_or_zero()) > 0.2
+}
+
 fn yaw_towards(d: Vec2) -> f32 {
     (-d.x).atan2(-d.y)
 }
@@ -1489,9 +1494,20 @@ pub fn villager_routine(
             // Si ferma anche mentre si chiacchiera con la IA (stato Chat), non solo nel dialogo scritto.
             let chatting = *app_state.get() == crate::AppState::Chat && chat.npc_name == v.def.name;
             let talking = (dialog.open && dialog.speaker_entity == Some(entity)) || chatting;
-            // Chi si avvicina fa fermare la ronda: la guardia si volta e aspetta che le si parli
-            // (prima continuava a camminare e usciva subito dalla portata del dialogo).
-            let greeted = player.filter(|pp| pp.distance(tf.translation) < PATROL_STOP);
+            // Chi si avvicina guardandola fa fermare la ronda: la guardia si volta e aspetta che le
+            // si parli (prima continuava a camminare e usciva subito dalla portata del dialogo).
+            // Basta che ti veda arrivare (le sei davanti) o che tu la guardi: prima si voltava verso
+            // chiunque le arrivasse vicino, anche alle spalle, e il taccuino della Guardia Mario
+            // (ADR 0055) non si poteva sfilare.
+            let aimed = eye.is_some_and(|(o, f)| {
+                let to = tf.translation + Vec3::Y * 0.3 - o;
+                let along = to.dot(f);
+                along > 0.0 && (to - f * along).length() < HAIL_AIM
+            });
+            let ahead = (tf.rotation * Vec3::NEG_Z).xz();
+            let greeted = player
+                .filter(|pp| pp.distance(tf.translation) < PATROL_STOP)
+                .filter(|pp| aimed || sees_coming(ahead, (*pp - tf.translation).xz()));
             if !talking && greeted.is_none() {
                 v.patrol = (v.patrol + PATROL_SPEED * dt).rem_euclid(length);
             }
@@ -2002,6 +2018,14 @@ pub fn plugin(app: &mut App) {
 mod tests {
     use super::*;
     use crate::debug_place::{PlaceMode, Placement};
+
+    #[test]
+    fn patrol_sees_who_comes_from_the_front_only() {
+        let ahead = Vec2::new(0.0, -1.0);
+        assert!(sees_coming(ahead, Vec2::new(0.3, -1.0)));
+        assert!(!sees_coming(ahead, Vec2::new(0.0, 1.1)));
+        assert!(!sees_coming(ahead, Vec2::new(1.0, 0.0)));
+    }
 
     #[test]
     fn pier_deck_is_found_only_on_the_deck() {
