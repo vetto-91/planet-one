@@ -9,8 +9,10 @@ use bevy::audio::Volume;
 use bevy::prelude::*;
 use std::sync::Mutex;
 
-/// Le esclamazioni del giocatore, come i file in `assets/audio/voci/giocatore/`.
+/// Le esclamazioni del giocatore che si scotta, come i file in `assets/audio/voci/giocatore/`.
 pub const PAIN_LINES: [&str; 6] = ["ahi", "ahia", "oooh", "caldo-caldo", "brucia", "scotta"];
+/// Quelle di chi viene colpito in combattimento (bandito, freccia, guardia).
+pub const HIT_LINES: [&str; 6] = ["ahi", "ahia", "oooh", "argh", "accidenti", "uff"];
 /// Secondi fra un lamento e l'altro, finché si resta nel fuoco.
 const PAIN_EVERY: f32 = 1.8;
 /// Oltre questa distanza (m) un fuoco non ha il suo suono: i focolari del paese sono tanti.
@@ -22,18 +24,33 @@ const CRACKLE_FAR: f32 = 21.0;
 struct FireSounds {
     crackle: Handle<AudioSource>,
     pain: Vec<Handle<AudioSource>>,
+    hit: Vec<Handle<AudioSource>>,
 }
 
 /// Il fuoco ha il suo crepitio: l'entità del suono.
 #[derive(Component)]
 struct Crackling(Entity);
 
-static OUCH: Mutex<bool> = Mutex::new(false);
+/// Che cosa ha fatto male: il fuoco o un colpo.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Pain {
+    Burn,
+    Hit,
+}
+
+static OUCH: Mutex<Option<Pain>> = Mutex::new(None);
 
 /// Il giocatore si è scottato: dirà qualcosa (al più uno ogni `PAIN_EVERY` secondi).
 pub fn ouch() {
     if let Ok(mut o) = OUCH.lock() {
-        *o = true;
+        *o = Some(Pain::Burn);
+    }
+}
+
+/// Il giocatore è stato colpito in combattimento: un lamento, con la stessa cadenza.
+pub fn hurt() {
+    if let Ok(mut o) = OUCH.lock() {
+        o.get_or_insert(Pain::Hit);
     }
 }
 
@@ -47,6 +64,10 @@ fn setup(
             bytes: crate::ambience::synth_fire().into(),
         }),
         pain: PAIN_LINES
+            .iter()
+            .map(|k| server.load(format!("audio/voci/giocatore/{k}.ogg")))
+            .collect(),
+        hit: HIT_LINES
             .iter()
             .map(|k| server.load(format!("audio/voci/giocatore/{k}.ogg")))
             .collect(),
@@ -128,22 +149,31 @@ fn pain_voice(
     mut last: Local<usize>,
 ) {
     *wait -= time.delta_secs();
-    let hurt = OUCH
-        .lock()
-        .map(|mut o| std::mem::take(&mut *o))
-        .unwrap_or(false);
-    if !hurt || *wait > 0.0 || sounds.pain.is_empty() {
+    let pain = OUCH.lock().ok().and_then(|mut o| o.take());
+    let Some(pain) = pain else {
+        return;
+    };
+    let (clips, names) = match pain {
+        Pain::Burn => (&sounds.pain, &PAIN_LINES),
+        Pain::Hit => (&sounds.hit, &HIT_LINES),
+    };
+    if *wait > 0.0 || clips.is_empty() {
         return;
     }
     *wait = PAIN_EVERY;
-    let n = sounds.pain.len();
+    let n = clips.len();
     let pick = (*last + 1 + (time.elapsed_secs() * 7.3) as usize % (n - 1).max(1)) % n;
     *last = pick;
     commands.spawn((
-        AudioPlayer::new(sounds.pain[pick].clone()),
+        AudioPlayer::new(clips[pick].clone()),
         PlaybackSettings::DESPAWN.with_volume(Volume::Linear(settings.voice_volume)),
     ));
-    info!("[FUOCO] il giocatore: «{}»", PAIN_LINES[pick]);
+    let tag = if pain == Pain::Burn {
+        "FUOCO"
+    } else {
+        "COLPITO"
+    };
+    info!("[{tag}] il giocatore: «{}»", names[pick]);
 }
 
 pub fn plugin(app: &mut App) {
@@ -167,7 +197,7 @@ mod tests {
 
     #[test]
     fn every_pain_line_has_its_clip() {
-        for k in PAIN_LINES {
+        for k in PAIN_LINES.iter().chain(&HIT_LINES) {
             let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
                 .join(format!("assets/audio/voci/giocatore/{k}.ogg"));
             assert!(p.is_file(), "manca {}", p.display());

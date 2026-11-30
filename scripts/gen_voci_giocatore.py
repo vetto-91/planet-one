@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Le esclamazioni del giocatore (quando si scotta), generate con Piper LOCALE e ffmpeg (nessuna rete).
+"""Le esclamazioni del giocatore (quando si scotta o viene colpito), generate con Piper LOCALE e ffmpeg (nessuna rete).
 
 Il personaggio del giocatore ha il suo profilo «Giocatore» in `assets/audio/voci/profili.txt` (ADR 0069).
 Scrive `assets/audio/voci/giocatore/<chiave>.ogg` per ogni riga di `LINES`; il gioco le sceglie a caso
@@ -29,6 +29,10 @@ LINES = {
     "caldo-caldo": "Caldo, caldo!",
     "brucia": "Brucia!",
     "scotta": "Ahi, scotta!",
+    # Colpito in combattimento (`fire_sound::HIT_LINES`).
+    "argh": "Argh!",
+    "accidenti": "Accidenti!",
+    "uff": "Uff!",
 }
 
 

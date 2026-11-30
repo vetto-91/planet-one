@@ -1,0 +1,12 @@
+# Lamenti nei combattimenti: colpito da un bandito, il giocatore dice «Ahi!», «Argh!», «Accidenti!»…
+# (righe [COLPITO] nel log), al più uno ogni 1,8 s; nel fuoco restano «Caldo, caldo!», «Brucia!».
+ia off
+meteo sereno
+ora 11
+tp 40 3 60
+aspetta 3
+bandito
+attendi vita < 100 25
+dump colpito
+god on
+esci

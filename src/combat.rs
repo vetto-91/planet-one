@@ -437,6 +437,7 @@ pub fn contact_damage(
             combat.iframe = PLAYER_IFRAME;
             cd.left = CONTACT_DAMAGE_COOLDOWN;
             info!("colpito: player vita {:.0}", hp.current);
+            crate::fire_sound::hurt();
             break;
         }
     }
@@ -813,6 +814,7 @@ pub fn update_enemy_arrows(
                     * crate::magic::ward_factor();
                 combat.iframe = PLAYER_IFRAME;
                 info!("[NEMICI] freccia: vita {:.0}", hp.current);
+                crate::fire_sound::hurt();
             }
         }
     }

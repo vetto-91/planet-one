@@ -226,7 +226,7 @@ pub fn guards_act(
             if !cheats.god && hp.current > 0.0 {
                 // Le guardie non uccidono: arrestano (vedi sotto).
                 hp.current = (hp.current - DAMAGE_PLAYER).max(1.0);
-                crate::fire_sound::ouch();
+                crate::fire_sound::hurt();
                 info!(
                     "[GUARDIE] {} colpisce il giocatore: vita {:.0}",
                     v.name(),
