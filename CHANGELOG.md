@@ -2,7 +2,7 @@
 
 Formato versione: `vMAJOR.MINOR.FEATURE.BUGFIX` (vedi [docs/VERSIONING.md](docs/VERSIONING.md)).
 
-## In sviluppo — Edifici
+## v0.0.78.0 — Edifici: grata, portoni, camini, forgia, lampadari (2026-11-30)
 
 - **Grata del pozzo**: il cordolo copre tutto il bordo del buco nel terreno, non si vede più sotto la
   mappa; sopra la Camera di Risonanza il terreno è piano e il soffitto di pietra non spunta più.
