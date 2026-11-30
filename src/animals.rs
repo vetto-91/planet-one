@@ -54,7 +54,6 @@ struct AnimalKit {
     wing: Handle<Mesh>,
     gull: [Handle<StandardMaterial>; 2],
     songbird: [Handle<StandardMaterial>; 3],
-    fish: Handle<StandardMaterial>,
     butterfly: [Handle<StandardMaterial>; 4],
 }
 
@@ -132,15 +131,6 @@ struct Songbird {
     flight: Option<Vec3>,
     away: f32,
     rng: u32,
-}
-
-#[derive(Component)]
-struct Fish {
-    center: Vec2,
-    radius: f32,
-    level: f32,
-    speed: f32,
-    phase: f32,
 }
 
 #[derive(Component)]
@@ -382,7 +372,6 @@ fn setup(
             matte(&mut materials, 0.25, 0.3, 0.42),
             matte(&mut materials, 0.62, 0.42, 0.2),
         ],
-        fish: matte(&mut materials, 0.35, 0.33, 0.3),
         butterfly: [
             matte(&mut materials, 0.95, 0.6, 0.15),
             matte(&mut materials, 0.95, 0.92, 0.75),
@@ -619,37 +608,7 @@ fn populate(
             );
         }
     }
-    if let Some((center, radius, level)) = field.lake() {
-        for i in 0..7 {
-            let k = i as f32;
-            commands
-                .spawn((
-                    SceneNode,
-                    Animal,
-                    Fish {
-                        center,
-                        radius: radius * (0.3 + 0.08 * k),
-                        level: level - 0.14 - k * 0.02,
-                        speed: 0.35 + k * 0.06,
-                        phase: k * 2.4,
-                    },
-                    Mesh3d(kit.body.clone()),
-                    MeshMaterial3d(kit.fish.clone()),
-                    Transform::from_xyz(center.x, level - 0.3, center.y),
-                    NotShadowCaster,
-                ))
-                .with_children(|p| {
-                    p.spawn((
-                        Mesh3d(kit.wing.clone()),
-                        MeshMaterial3d(kit.fish.clone()),
-                        Transform::from_xyz(0.0, 0.0, -1.0)
-                            .with_rotation(Quat::from_rotation_y(PI * 0.5))
-                            .with_scale(Vec3::new(0.9, 1.0, 1.1)),
-                        NotShadowCaster,
-                    ));
-                });
-        }
-    }
+    // I pesci del laghetto sono in `fish.rs`.
     for i in 0..BUTTERFLIES {
         spawn_flyer(
             commands,
@@ -1010,18 +969,6 @@ fn move_songbirds(
 }
 
 /// Sistema: pesci che girano nel laghetto muovendo la coda.
-fn move_fish(time: Res<Time>, mut fish: Query<(&Fish, &mut Transform)>) {
-    let now = time.elapsed_secs();
-    for (f, mut t) in &mut fish {
-        let a = now * f.speed + f.phase;
-        let r = f.radius * (1.0 + 0.2 * (a * 0.6).sin());
-        t.translation = Vec3::new(f.center.x + r * a.cos(), f.level, f.center.y + r * a.sin());
-        let wiggle = (now * 9.0 + f.phase).sin() * 0.12;
-        t.rotation = Quat::from_rotation_y(-a + PI + wiggle);
-        t.scale = Vec3::new(0.09, 0.08, 0.26);
-    }
-}
-
 /// Sistema: farfalle attorno al giocatore quando ci sono i fiori, di giorno e col bello.
 #[allow(clippy::type_complexity)]
 fn move_butterflies(
@@ -1105,7 +1052,6 @@ pub fn plugin(app: &mut App) {
             move_hens,
             move_gulls,
             move_songbirds,
-            move_fish,
             move_butterflies,
             flap_wings,
             lost_sheep,

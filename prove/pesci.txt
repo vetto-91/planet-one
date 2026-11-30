@@ -1,0 +1,25 @@
+# Pesci del laghetto (segnalazione 2026-11-28_20-45-14: «sembrano dei girini giganti»): corpo
+# affusolato con squame, coda forcuta che batte, pinne, occhi, branchie e bocca; quattro specie
+# (trote, persici, carpe, alborelle), grandi e piccoli.
+god on
+ia off
+meteo sereno
+ora 12
+noclip on
+# Al centro del laghetto, gli occhi sotto il pelo dell'acqua: i pesci girano attorno.
+tp 68 0.3 -18
+aspetta 4
+prima-persona
+camera 0 5
+aspetta 1
+foto pesci
+camera 90 5
+aspetta 1.5
+foto pesci-2
+camera 180 5
+aspetta 1.5
+foto pesci-3
+camera 270 5
+aspetta 1.5
+foto pesci-4
+esci
