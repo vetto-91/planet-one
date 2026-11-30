@@ -6,6 +6,8 @@ ora 10
 aspetta 3
 attendi npc:guardia_gino:modo = Ready 60
 # La ronda si ferma per chi le arriva davanti (o la guarda); alle spalle non si accorge di nulla.
+# In prima persona: sulle mura la camera da dietro finiva sopra il tetto della torre.
+prima-persona
 tp guardia gino
 davanti guardia gino
 aspetta 0.5
@@ -17,4 +19,5 @@ premi e
 aspetta 1
 verifica dialogo = true
 verifica parla = Guardia Gino
+prima-persona off
 esci

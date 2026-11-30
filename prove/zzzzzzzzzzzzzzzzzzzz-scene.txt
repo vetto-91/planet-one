@@ -1,6 +1,7 @@
 # Le scene delle secondarie (ADR 0052): il duello con Dino e la strada del Sud con Aldo (QS-09), il
 # campanile e la Camera di Risonanza (QS-12), Silvia e il bracciale nella grotta (QS-14), il paese
 # al molo prima della partenza (QS-15).
+# timeout: 1800
 # Il nome comincia per z perché un copione nuovo non sposti le risoluzioni degli altri.
 god on
 ia off
@@ -58,8 +59,9 @@ ora 12
 tp -8.8 10.6 12
 aspetta 3
 verifica /missioni/qs12 = 7
-prima-persona
-camera 90 -8 1
+# In terza persona: dal punto del copione la prima persona finisce dentro la guglia.
+camera 90 25 8
+aspetta 1.5
 foto dal-campanile
 prima-persona off
 tp -1.2 5 10

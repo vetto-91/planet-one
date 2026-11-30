@@ -11,8 +11,11 @@ foto primo-piano
 prima-persona off
 tp -12.21 15.8 94.77
 aspetta 3
-camera 290 35 5
+# In prima persona: nella cabina di vetro la camera da fuori finiva contro la testa.
+prima-persona
+guarda 290 35
 aspetta 1.5
 foto lanterna
+prima-persona off
 aspetta 1
 esci

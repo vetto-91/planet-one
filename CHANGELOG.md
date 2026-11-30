@@ -15,6 +15,10 @@ Formato versione: `vMAJOR.MINOR.FEATURE.BUGFIX` (vedi [docs/VERSIONING.md](docs/
 - Copioni rimessi in pari col gioco: la scheda del personaggio è sul tasto K, lo Scatto su Alt, la corsa
   di prova va verso nord (verso sud finiva in mare), i borseggi si provano invisibili, la pozza del
   risveglio dal lato senza casse, il fiato pieno è di 25 s, Marta si pedina partendo lontano.
+- Foto di riferimento aggiornate per 42 copioni (karma nell'HUD, faro, pozzi, nuoto, pannelli nuovi);
+  le foto degli interni in prima persona. Pilota: `giro-foto` aspetta che la camera arrivi (1,2 s) e lo
+  stato dice dove sta la camera (`/vista/camera`). La vista della piazza da sud (`giro-camera`,
+  `piazza-180`) resta da capire: la camera si ferma sopra il pozzo e vede una superficie grigia.
 
 ## v0.0.83.0 — Pesci veri (2026-11-30)
 

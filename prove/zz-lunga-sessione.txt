@@ -1,5 +1,6 @@
 # Partita lunga: giro dell'isola ripetuto, uno stato per tappa.
 # Serve a vedere cosa cresce (entità, asset, luci, suoni) mentre gli FPS calano (segnalazione 2026-11-19_22-17-36).
+# timeout: 1800
 god on
 dump inizio
 tp 0 3 20

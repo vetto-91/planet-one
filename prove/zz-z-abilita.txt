@@ -64,8 +64,8 @@ verifica /abilita/talento_atletica = 1
 verifica /nodi = 0
 talento atletica
 verifica /abilita/talento_atletica = 1
-# Il pannello del personaggio (C) mostra livello, abilità e talenti.
-premi c
+# Il pannello del personaggio (K) mostra livello, abilità e talenti.
+premi k
 aspetta 1
 foto pannello-abilita
 chiudi
