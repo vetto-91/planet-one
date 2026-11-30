@@ -62,6 +62,16 @@ struct AnimalKit {
 #[derive(Resource)]
 struct Pasture(Blocked);
 
+/// Per il pilota automatico (`/animali`): quanto è fuori dal pascolo l'animale più lontano (m oltre
+/// il raggio del suo pascolo, 0 se sono tutti dentro) e quanti scappano.
+#[derive(Resource, Default, Debug)]
+pub struct GrazerSummary {
+    pub outside: f32,
+    pub fleeing: usize,
+    /// Le mucche (posizione in pianta).
+    pub cows: Vec<Vec2>,
+}
+
 /// Mucca o pecora.
 #[derive(Component)]
 struct Grazer {
@@ -689,15 +699,17 @@ fn sync_animals(
         commands.entity(e).despawn();
     }
     let spec = crate::water::load_spec();
+    // Dove nascono: lontano da tutto (la mappa della vegetazione); dove camminano: quasi ovunque.
     let blocked = blocked_map(&dbg, &village, &spec);
     populate(&mut commands, &kit, &spec, &field, &blocked);
+    let roam = crate::nature::animal_map(&dbg, &village);
     info!(
         "[ANIMALI] {} mandrie, {} pollai, stormi in {} boschi",
         spec.herds.len(),
         spec.coops.len(),
         spec.forests.len()
     );
-    commands.insert_resource(Pasture(blocked));
+    commands.insert_resource(Pasture(roam));
 }
 
 /// Sistema: mucche e pecore pascolano, di notte stanno ferme, si scostano se ci si avvicina.
@@ -714,6 +726,7 @@ fn move_grazers(
     parents: Query<&ChildOf>,
     mut grazers: Query<(Entity, &mut Grazer, &mut Transform)>,
     mut anim: Query<(&mut AnimationPlayer, &mut AnimationTransitions)>,
+    mut summary: ResMut<GrazerSummary>,
 ) {
     let (Some(field), Some(pasture), Some(kit), Ok(me)) = (field, pasture, kit, player.single())
     else {
@@ -726,6 +739,19 @@ fn move_grazers(
     // e le mucche restavano compenetrate e incastrate (segnalazione 2026-11-28_20-18-39).
     let others: Vec<(Entity, Vec2, usize)> =
         grazers.iter().map(|(e, g, _)| (e, g.pos, g.kind)).collect();
+    *summary = GrazerSummary {
+        outside: grazers
+            .iter()
+            .filter(|(_, g, _)| !g.tame)
+            .map(|(_, g, _)| (g.pos.distance(g.home) - g.radius).max(0.0))
+            .fold(0.0, f32::max),
+        fleeing: grazers.iter().filter(|(_, g, _)| g.clip == RUN).count(),
+        cows: grazers
+            .iter()
+            .filter(|(_, g, _)| g.kind == 0)
+            .map(|(_, g, _)| g.pos)
+            .collect(),
+    };
     for (entity, mut g, mut t) in &mut grazers {
         let (_, _, walk, run) = GRAZERS[g.kind];
         let ok = |p: Vec2| walkable(&field, &pasture.0, p);
@@ -1070,6 +1096,7 @@ fn flap_wings(
 }
 
 pub fn plugin(app: &mut App) {
+    app.init_resource::<GrazerSummary>();
     app.add_systems(Startup, setup).add_systems(
         Update,
         (

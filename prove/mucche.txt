@@ -1,0 +1,26 @@
+# Mucche (segnalazione 2026-11-28_20-20-02): spaventate scappano anche fuori dal pascolo, per tutta
+# l'isola; poi tornano a casa da sole. Se restano incastrate e il giocatore è lontano, tornano al
+# loro posto senza farsi vedere.
+god on
+ia off
+meteo sereno
+ora 11
+tp -25.5 2 -47
+aspetta 3
+dump inizio
+# Le mucche pascolano a sud del pascolo: si scende verso sud passandoci in mezzo, e scappano davanti.
+vai -25.5 -52
+aspetta 1
+vai -25 -57
+aspetta 1
+vai -24.5 -62
+aspetta 2
+attendi /animali/fuori_pascolo > 3 30
+dump fuori
+foto fuga
+# Lontano dal pascolo: le mucche tornano a casa.
+tp 0 3 0
+aspetta 2
+attendi /animali/fuori_pascolo = 0 150
+dump tornate
+esci

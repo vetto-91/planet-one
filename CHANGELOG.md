@@ -2,6 +2,15 @@
 
 Formato versione: `vMAJOR.MINOR.FEATURE.BUGFIX` (vedi [docs/VERSIONING.md](docs/VERSIONING.md)).
 
+## In sviluppo — Mucche
+
+- **Le mucche e le pecore scappano davvero**: spaventate possono correre per tutta l'isola, attraversando
+  strade e sentieri, poi tornano al pascolo da sole. Prima usavano la mappa degli ostacoli della
+  vegetazione, che chiudeva ogni strada e ogni oggetto in un largo cerchio, e non uscivano dal pascolo
+  (segnalazione 2026-11-28_20-20-02). Il paese murato e gli edifici restano fuori dal loro cammino.
+- Stato del pilota `/animali` (quanto è fuori dal pascolo la più lontana, quante scappano, dove sono le
+  mucche) e copione `prove/mucche.txt`.
+
 ## v0.0.78.0 — Edifici: grata, portoni, camini, forgia, lampadari (2026-11-30)
 
 - **Grata del pozzo**: il cordolo copre tutto il bordo del buco nel terreno, non si vede più sotto la

@@ -385,6 +385,43 @@ pub(crate) fn blocked_map(dbg: &DebugPlace, village: &VillageInfo, island: &Isla
     b
 }
 
+/// Dove mucche e pecore non vanno: il paese murato (con un margine) e gli edifici. Strade, sentieri e
+/// piccoli oggetti no: prima gli animali usavano la mappa della vegetazione, che chiude ogni strada e
+/// ogni oggetto in un largo cerchio, e spaventati non uscivano dal pascolo (segnalazione
+/// 2026-11-28_20-20-02). Staccionate, carri e alberi li ferma il controllo davanti al muso
+/// (`animals::blocked_ahead`).
+pub(crate) fn animal_map(dbg: &DebugPlace, village: &VillageInfo) -> Blocked {
+    let n = crate::terrain::size() as usize + 1;
+    let mut b = Blocked {
+        n,
+        cells: vec![false; n * n],
+    };
+    let poly = &village.poly;
+    for z in 0..n {
+        for x in 0..n {
+            let p = Vec2::new(
+                x as f32 - crate::terrain::size() / 2.0 + 0.5,
+                z as f32 - crate::terrain::size() / 2.0 + 0.5,
+            );
+            if poly.len() >= 3
+                && (in_polygon(poly, p)
+                    || (0..poly.len())
+                        .any(|i| dist_to_segment(p, poly[i], poly[(i + 1) % poly.len()]) < 3.0))
+            {
+                b.cells[z * n + x] = true;
+            }
+        }
+    }
+    for pl in &dbg.items {
+        if let Some(h) = crate::buildings::interior_half(&pl.kind) {
+            for p in &pl.points {
+                b.stamp(*p, h.length() + 0.8);
+            }
+        }
+    }
+    b
+}
+
 /// Quanto bosco c'è in un punto, e di che tipo.
 fn forest_at(forests: &[Forest], p: Vec2) -> (f32, ForestKind) {
     let mut best = (SCATTER, ForestKind::Mixed);

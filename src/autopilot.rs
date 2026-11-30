@@ -1479,6 +1479,14 @@ pub fn snapshot(world: &mut World) -> Value {
         .filter(|(h, m)| h.current > 0.0 && m.chase)
         .count();
     state["guardie"] = json!({ "allarme": alarm, "arresto": arrest, "inseguono": chasing });
+    // Mucche e pecore (segnalazione 2026-11-28_20-20-02): quanto è fuori dal pascolo la più lontana.
+    if let Some(g) = world.get_resource::<crate::animals::GrazerSummary>() {
+        state["animali"] = json!({
+            "fuori_pascolo": (g.outside * 10.0).round() / 10.0,
+            "scappano": g.fleeing,
+            "mucche": g.cows.iter().map(|p| [(p.x * 10.0).round() / 10.0, (p.y * 10.0).round() / 10.0]).collect::<Vec<_>>(),
+        });
+    }
     state
 }
 
