@@ -2,7 +2,7 @@
 
 Formato versione: `vMAJOR.MINOR.FEATURE.BUGFIX` (vedi [docs/VERSIONING.md](docs/VERSIONING.md)).
 
-## In sviluppo — La refurtiva dei bauli
+## v0.0.86.0 — La refurtiva dei bauli (2026-11-30)
 
 - **Ciò che si prende dal baule di qualcuno è refurtiva** (ADR 0071): i bauli chiusi a chiave nelle
   case altrui e nella sacrestia hanno un padrone. Monete e oggetti presi lì sono segnati come rubati;

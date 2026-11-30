@@ -112,6 +112,7 @@ Strategia: **vertical slice prima**. Una demo giocabile (1 quest, 1 NPC, 1 nemic
 | 15.27 — Pesci veri | I pesci del laghetto con corpo affusolato, squame, coda che batte, pinne e occhi; quattro specie (trota, persico, carpa, alborella), 17 pesci | `v0.0.83.0` |
 | 15.28 — Copioni in pari | Regali col tasto G davanti all'abitante; le ronde si fermano solo per chi vedono arrivare o le guarda (il taccuino di Mario si sfila); `invisibile` toglie subito la barra; copioni e foto di riferimento rimessi in pari | `v0.0.84.0` |
 | 15.29 — La piazza da sud | Il tettino del pozzo ferma la camera: dietro il pozzo il timpano non copre più il giocatore | `v0.0.85.0` |
+| 15.30 — La refurtiva dei bauli | Ciò che si prende dai bauli con un padrone (case altrui, sacrestia) è rubato e le guardie lo confiscano all'arresto; gli oggetti di trama restano; note per la Fase 5 | `v0.0.86.0` |
 
 ## Backlog (fasi future, non ancora pianificate nel dettaglio)
 
