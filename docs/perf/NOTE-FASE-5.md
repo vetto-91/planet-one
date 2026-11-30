@@ -1,0 +1,82 @@
+# Note per la Fase 5 (prestazioni)
+
+Le regole del progetto rimandano le ottimizzazioni alla Fase 5 (AGENTS.md). Questa nota raccoglie
+ciò che le misure di fine novembre 2026 hanno già detto, così la Fase 5 parte da dati e non da
+impressioni. Non c'è nessuna modifica al gioco: solo misure e ipotesi da verificare.
+
+## Come si misura
+
+- `diagnosi` nella shell (`src/diagnosis.rs`, ADR 0065): undici prove da 3 secondi, spegnendo una
+  parte alla volta; per ognuna il tempo del fotogramma e la percentuale di tempo risparmiato.
+  Personaggio fermo, inquadratura fissa.
+- Copioni del pilota senza limite di FPS (`PLANET_ONE_HEADLESS=libero`): `prove/fps-pioggia.txt`,
+  `prove/fps-faro.txt`, `prove/fps-nel-tempo.txt`. Le misure scritte in testa ai copioni sono
+  mediane di 24 misure per vista.
+- Riga `[PERF]` nel log: tempi del fotogramma, tick del render, viste estratte.
+
+Le percentuali della diagnosi cambiano molto da un punto all'altro e fra giorno e sera: si confronta
+sempre lo stesso copione, alla stessa ora, con la stessa scheda video.
+
+## Cosa costa
+
+### Nel paese: ombre del sole e luci dei lampioni
+
+Diagnosi del 30 novembre (v0.0.81.0), in piazza (`tp -1.2 3 14`, `camera 0 15 6`), alle 11 con la
+neve, 1920×1080, preset Medio, RTX 3080 Ti su Linux:
+
+| parte spenta | tempo | FPS | risparmio |
+|---|---|---|---|
+| tutto acceso | 10,5 ms | 95 | — |
+| ombre del sole | 6,4 ms | 156 | **+39%** |
+| luci puntiformi (lampioni, torce, lanterne) | 7,8 ms | 128 | **+26%** |
+| luci negli edifici | 11,0 ms | 91 | −5% |
+| pioggia, neve e particelle | 10,5 ms | 95 | 0% |
+| vegetazione | 10,6 ms | 95 | −1% |
+| animazioni dei personaggi | 10,9 ms | 91 | −4% |
+| onde e schiuma, SSAO, bloom, antialiasing | 10,8–11,1 ms | 90–93 | da −3% a −6% |
+| scala di rendering al 50% | 11,1 ms | 90 | −6% |
+
+Le voci fra −6% e +0% sono rumore di misura. Contano soltanto le ombre del sole e le luci
+puntiformi; la scala al 50% non aiuta, quindi in piazza il limite non è il numero di pixel.
+
+### Sul PC Windows: ombre del sole, più di sera
+
+Dal [resoconto della prova su Windows](../beta/RESOCONTO-WINDOWS-FPS.md) (28 novembre, v0.0.71.0,
+2560×1440, preset Medio, RTX 3080 Ti): le ombre del sole fanno risparmiare il 7–16% di giorno e il
+30–33% di sera, quando il sole è basso e le ombre sono lunghe. Col preset Alta (lampioni con
+ombra) la stessa diagnosi dava +65% per le ombre del sole e +40% per le luci negli edifici.
+
+### Cosa non costa
+
+- **Il meteo**, a tempo fermo: pioggia, temporale e neve costano lo 0% (`fps-pioggia`). Costa il
+  passaggio da un tempo all'altro: subito dopo un cambio il paese scende a 80–90 FPS e un minuto dopo
+  torna a 100 e oltre.
+- **Il faro nuovo**: 143 FPS di notte dal mare prima, 154 dopo; ai piedi del faro 78 e 80
+  (`fps-faro`).
+- **Vegetazione, acqua, SSAO, bloom e antialiasing**: sotto il 6% in tutte le diagnosi.
+
+## Dove guardare nella Fase 5
+
+Ipotesi, in ordine di guadagno atteso. Ognuna va misurata con la stessa diagnosi in piazza, di
+giorno e di sera, prima e dopo.
+
+1. **Ombre del sole nel paese.** Distanza delle cascate, numero di cascate e risoluzione della mappa
+   d'ombra per preset (`src/graphics.rs`). Nel paese gli edifici sono vicini: forse bastano cascate
+   più corte. Di sera il costo raddoppia: da provare un limite alla lunghezza delle ombre col sole
+   basso.
+2. **Luci puntiformi.** Quante luci dei lampioni e delle torce sono accese insieme e quanto arrivano
+   lontano. Ipotesi: spegnere quelle lontane dalla camera, o limitarne il numero, come già si fa per
+   quelle con ombra (al più 3 nel preset Medio).
+3. **Cambio di tempo.** Il calo per un minuto dopo un cambio di meteo fa pensare a materiali,
+   particelle o luci create e preparate di nuovo a ogni cambio: da guardare con la riga `[PERF]`.
+4. **Viste d'ombra.** Il difetto di Bevy 0.20.1 sulle viste d'ombra che restano nel render è aggirato da
+   `graphics::drop_stale_light_views`. Va ricontrollato a ogni aggiornamento di Bevy: se Bevy lo
+   corregge, l'aggiramento si toglie.
+
+## Attenzione alla scheda video del container
+
+Dal pomeriggio del 30 novembre, nel container la RTX 3080 Ti non risponde (`nvidia-smi`: «Failed to
+initialize NVML: Unknown Error») e il gioco gira sulla Intel integrata. Una diagnosi in piazza fatta
+così, con la v0.0.85.0, dà 26 FPS di giorno e percentuali diverse: **non va confrontata** con quelle
+sopra. Prima di misurare per la Fase 5, controllare nel log la riga `AdapterInfo` (deve dire
+NVIDIA).
