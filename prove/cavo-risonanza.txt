@@ -1,0 +1,25 @@
+# La Camera di Risonanza (segnalazione 2026-11-28_20-01-43: «non capisco cosa rappresenti questa
+# barra»): il cavo di rame della Luce Viva, tondo e col verderame, con staffe, collare e piastra; toccando
+# l'acqua si accende e una scintilla corre verso est; vicino al muro si può esaminare.
+god on
+ia off
+ora 10
+noclip on
+tp -0.15 -2.4 11.75
+aspetta 3
+prima-persona
+camera 0 25
+aspetta 0.8
+foto cavo
+premi e
+aspetta 1.2
+foto cavo-acceso
+aspetta 4
+tp 2.2 -2.4 11.2
+aspetta 1
+camera 0 25
+aspetta 0.5
+premi e
+aspetta 2.5
+foto esamina
+esci

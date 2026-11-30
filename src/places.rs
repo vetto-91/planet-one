@@ -513,12 +513,8 @@ pub fn resonance_chamber(b: &mut B, int: &mut Interior) {
         v(3.6, TUB_RIM - RES_FLOOR, 3.6),
     ));
     b.force = Some(Mat::Plain);
-    // Il cavo di rame: esce dalla colonna e corre verso est, dentro il muro.
-    b.cuboid_c(
-        v((1.0 + x1) / 2.0, -1.7, 0.0),
-        v(x1 - 1.0, 0.12, 0.12),
-        COPPER_COL,
-    );
+    // Il cavo di rame è un'entità a parte (`resonance_cable`): tondo, col verderame, e si accende
+    // quando la stanza risuona.
     // Segni di rame sui muri: spirali come quelle della Porta Sommersa.
     for (x, z) in [(x0 + 0.03, 0.5), (x0 + 0.03, -1.8), (-1.5, z0 + 0.03)] {
         for k in 0..7 {
@@ -536,7 +532,166 @@ pub fn resonance_chamber(b: &mut B, int: &mut Interior) {
     b.force = None;
 }
 
-/// Dove si tocca l'acqua della vasca nella Camera di Risonanza (dal centro del pozzo, in piano).
+/// Il cavo di rame della Camera di Risonanza, in coordinate del pozzo: esce dalla colonna e corre
+/// verso est, dentro il muro (QS-13: «grosso come un polso»).
+const CABLE_FROM: f32 = 1.0;
+const CABLE_TO: f32 = 4.0;
+const CABLE_Y: f32 = -1.7;
+const CABLE_R: f32 = 0.055;
+
+/// Il cavo (il suo materiale si accende quando la stanza risuona).
+#[derive(Component)]
+pub struct ResonanceCable;
+
+/// La scintilla che corre lungo il cavo, dalla colonna al muro.
+#[derive(Component)]
+pub struct CableSpark;
+
+/// Sistema: mette il cavo di rame nella Camera di Risonanza, figlio del pozzo della piazza
+/// (segnalazione 2026-11-28_20-01-43: «non capisco cosa rappresenti questa barra»). Prima era una
+/// sbarra quadrata marrone; ora è un cavo tondo di rame col verderame, tenuto da staffe di ferro, con
+/// il collare sulla colonna e la piastra dove entra nel muro, verso est.
+pub fn resonance_cable(
+    mut commands: Commands,
+    wells: Query<(Entity, &Children), With<WellMouth>>,
+    cables: Query<(), With<ResonanceCable>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    for (well, children) in &wells {
+        if children.iter().any(|c| cables.contains(c)) {
+            continue;
+        }
+        let copper = materials.add(StandardMaterial {
+            base_color: Color::srgb(0.62, 0.36, 0.2),
+            metallic: 0.9,
+            perceptual_roughness: 0.45,
+            ..default()
+        });
+        let verdigris = materials.add(StandardMaterial {
+            base_color: Color::srgb(0.3, 0.52, 0.44),
+            perceptual_roughness: 0.8,
+            ..default()
+        });
+        let iron = materials.add(StandardMaterial {
+            base_color: Color::srgb(0.12, 0.11, 0.1),
+            metallic: 0.7,
+            perceptual_roughness: 0.6,
+            ..default()
+        });
+        let spark = materials.add(StandardMaterial {
+            base_color: Color::srgb(1.0, 0.75, 0.4),
+            emissive: LinearRgba::rgb(20.0, 9.0, 2.5),
+            unlit: true,
+            ..default()
+        });
+        let len = CABLE_TO - CABLE_FROM;
+        let mid = (CABLE_FROM + CABLE_TO) / 2.0;
+        let along = Quat::from_rotation_z(std::f32::consts::FRAC_PI_2);
+        let cable = commands
+            .spawn((
+                ResonanceCable,
+                Mesh3d(meshes.add(Cylinder::new(CABLE_R, len))),
+                MeshMaterial3d(copper),
+                Transform::from_xyz(mid, CABLE_Y, 0.0).with_rotation(along),
+            ))
+            .id();
+        let mut parts = vec![cable];
+        // Chiazze di verderame lungo il cavo.
+        for k in 0..5 {
+            let x = CABLE_FROM + 0.35 + k as f32 * 0.6;
+            parts.push(
+                commands
+                    .spawn((
+                        Mesh3d(meshes.add(Cylinder::new(CABLE_R + 0.004, 0.18))),
+                        MeshMaterial3d(verdigris.clone()),
+                        Transform::from_xyz(x, CABLE_Y, 0.0).with_rotation(along),
+                    ))
+                    .id(),
+            );
+        }
+        // Collare sulla colonna, staffe al soffitto, piastra sul muro.
+        parts.push(
+            commands
+                .spawn((
+                    Mesh3d(meshes.add(Cylinder::new(CABLE_R + 0.035, 0.12))),
+                    MeshMaterial3d(iron.clone()),
+                    Transform::from_xyz(CABLE_FROM + 0.06, CABLE_Y, 0.0).with_rotation(along),
+                ))
+                .id(),
+        );
+        for k in 0..3 {
+            let x = CABLE_FROM + 0.8 + k as f32 * 0.9;
+            parts.push(
+                commands
+                    .spawn((
+                        Mesh3d(meshes.add(Cuboid::new(0.04, RES_CEIL - CABLE_Y + 0.02, 0.04))),
+                        MeshMaterial3d(iron.clone()),
+                        Transform::from_xyz(x, (RES_CEIL + CABLE_Y) / 2.0, 0.0),
+                    ))
+                    .id(),
+            );
+        }
+        parts.push(
+            commands
+                .spawn((
+                    Mesh3d(meshes.add(Cuboid::new(0.03, 0.34, 0.34))),
+                    MeshMaterial3d(iron),
+                    Transform::from_xyz(CABLE_TO - 0.015, CABLE_Y, 0.0),
+                ))
+                .id(),
+        );
+        parts.push(
+            commands
+                .spawn((
+                    CableSpark,
+                    Mesh3d(meshes.add(Sphere::new(CABLE_R * 1.6).mesh().uv(10, 6))),
+                    MeshMaterial3d(spark),
+                    Transform::from_xyz(CABLE_FROM, CABLE_Y, 0.0),
+                    Visibility::Hidden,
+                    bevy::light::NotShadowCaster,
+                ))
+                .id(),
+        );
+        commands.entity(well).add_children(&parts);
+    }
+}
+
+/// Sistema: guardando il cavo da vicino, `E` dice che cos'è.
+pub fn examine_cable(
+    keys: Res<ButtonInput<KeyCode>>,
+    dialog: Res<crate::entities::DialogState>,
+    players: Query<&GlobalTransform, With<crate::player::Player>>,
+    cables: Query<&GlobalTransform, With<ResonanceCable>>,
+    mut nearest: ResMut<crate::entities::NearestInteract>,
+    mut session: ResMut<crate::save::Session>,
+) {
+    if dialog.open {
+        return;
+    }
+    let (Ok(player), Some(cable)) = (players.single(), cables.iter().next()) else {
+        return;
+    };
+    // Distanza dal segmento del cavo (centro, direzione lungo il cavo, metà lunghezza).
+    let half = (CABLE_TO - CABLE_FROM) / 2.0;
+    let dir = cable.rotation() * Vec3::Y;
+    let to = player.translation() + Vec3::Y * 0.8 - cable.translation();
+    let along = to.dot(dir).clamp(-half, half);
+    if (to - dir * along).length() > 1.6 {
+        return;
+    }
+    // Vicino alla vasca `E` tocca l'acqua: il cavo si esamina più in là, verso il muro.
+    if nearest.prompt.is_some() {
+        return;
+    }
+    nearest.prompt = Some("[E] Esamina il cavo di rame".to_string());
+    if keys.just_pressed(KeyCode::KeyE) {
+        session.notify(
+            "Un cavo di rame grosso come un polso, verde di salsedine: esce dalla colonna del pozzo e \
+             corre verso est, sotto le case. È un filo della Luce Viva, come quelli dei lampioni.",
+        );
+    }
+}
 const BASIN_REACH: f32 = 2.8;
 
 /// Il bagliore del cavo di rame quando la camera risuona: si spegne da solo.
@@ -613,16 +768,45 @@ pub fn resonance_basin(
 }
 
 /// Sistema: il bagliore del cavo si spegne in pochi secondi.
+#[allow(clippy::type_complexity)]
 pub fn resonance_pulse(
     mut commands: Commands,
     time: Res<Time>,
     mut pulses: Query<(Entity, &mut ResonancePulse, &mut PointLight)>,
+    cables: Query<&MeshMaterial3d<StandardMaterial>, With<ResonanceCable>>,
+    mut sparks: Query<(&mut Transform, &mut Visibility), With<CableSpark>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
+    let mut left = 0.0f32;
     for (e, mut pulse, mut light) in &mut pulses {
         pulse.left -= time.delta_secs();
+        left = left.max(pulse.left);
         light.intensity = 40_000.0 * (pulse.left / 3.0).max(0.0);
         if pulse.left <= 0.0 {
             commands.entity(e).despawn();
+        }
+    }
+    // Il rame si accende e si spegne con la stanza; una scintilla corre tre volte dalla colonna
+    // al muro, verso est: è lì che va la Luce Viva.
+    let glow = (left / 3.0).clamp(0.0, 1.0);
+    for m in &cables {
+        let want = LinearRgba::rgb(3.0 * glow, 1.2 * glow, 0.3 * glow);
+        if materials.get(&m.0).is_some_and(|mat| mat.emissive != want)
+            && let Some(mut mat) = materials.get_mut(&m.0)
+        {
+            mat.emissive = want;
+        }
+    }
+    for (mut t, mut vis) in &mut sparks {
+        let wanted = if left > 0.0 {
+            let k = ((3.0 - left) / 1.0).fract();
+            t.translation.x = CABLE_FROM + k * (CABLE_TO - CABLE_FROM);
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        };
+        if *vis != wanted {
+            *vis = wanted;
         }
     }
 }
@@ -1581,6 +1765,8 @@ pub fn plugin(app: &mut App) {
         (
             resonance_basin.after(crate::entities::interact),
             resonance_pulse,
+            resonance_cable,
+            examine_cable.after(resonance_basin),
         )
             .run_if(in_state(crate::AppState::Playing)),
     );

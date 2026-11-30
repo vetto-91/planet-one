@@ -2,6 +2,17 @@
 
 Formato versione: `vMAJOR.MINOR.FEATURE.BUGFIX` (vedi [docs/VERSIONING.md](docs/VERSIONING.md)).
 
+## In sviluppo — Il cavo della Camera di Risonanza
+
+- **Il cavo di rame** sotto il pozzo della piazza (segnalazione 2026-11-28_20-01-43: «non capisco cosa
+  rappresenti questa barra»): era una sbarra quadrata marrone; ora è il cavo della Luce Viva che la
+  storia racconta, tondo, di rame col verderame, tenuto da staffe di ferro, con il collare sulla colonna
+  del pozzo e la piastra dove entra nel muro, verso est.
+- Quando la stanza risuona il rame si accende e una scintilla corre tre volte lungo il cavo, dalla
+  colonna al muro: la Luce Viva va verso est.
+- Vicino al muro, `E` esamina il cavo e dice che cos'è.
+- Copione `prove/cavo-risonanza.txt`.
+
 ## v0.0.79.0 — Le mucche scappano davvero (2026-11-30)
 
 - **Le mucche e le pecore scappano davvero**: spaventate possono correre per tutta l'isola, attraversando
