@@ -888,15 +888,29 @@ pub fn run_autopilot(
             // la parola (`mira 400:0:0`: il primo mobile del faro).
             let wanted = words[1..].join(" ").to_lowercase();
             let here = players.single().map(|t| t.translation).unwrap_or_default();
+            // Chi ha proprio quel nome vince su chi lo contiene soltanto: le finestre del faro
+            // (`vetro:400:0:0`) passavano davanti al primo mobile (`400:0:0`).
+            let exact = |id: Option<&crate::hut::PropId>,
+                         chest: Option<&crate::containers::Container>| {
+                chest.is_some_and(|c| c.key == wanted)
+                    || id.is_some_and(|i| i.0.to_lowercase() == wanted)
+            };
+            let near = |(g, ..): &(&GlobalTransform, _, _, _)| g.translation().distance(here) < 6.0;
+            let any_exact = props
+                .iter()
+                .any(|item| near(&item) && exact(item.2, item.3));
             let target = props
                 .iter()
+                .filter(|item| near(item))
                 .filter(|(_, kind, id, chest)| {
+                    if any_exact {
+                        return exact(*id, *chest);
+                    }
                     format!("{kind:?}").to_lowercase().contains(&wanted)
                         || id.is_some_and(|i| i.0.to_lowercase().contains(&wanted))
                         || chest.is_some_and(|c| c.key == wanted)
                 })
                 .map(|(g, ..)| g.translation())
-                .filter(|p| p.distance(here) < 6.0)
                 .min_by(|a, b| a.distance(here).total_cmp(&b.distance(here)));
             match target {
                 Some(p) => pilot.aim = Some((p, 0)),
