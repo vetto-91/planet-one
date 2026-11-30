@@ -2,7 +2,7 @@
 
 Formato versione: `vMAJOR.MINOR.FEATURE.BUGFIX` (vedi [docs/VERSIONING.md](docs/VERSIONING.md)).
 
-## In sviluppo — Il cavo della Camera di Risonanza
+## v0.0.80.0 — Il cavo della Camera di Risonanza (2026-11-30)
 
 - **Il cavo di rame** sotto il pozzo della piazza (segnalazione 2026-11-28_20-01-43: «non capisco cosa
   rappresenti questa barra»): era una sbarra quadrata marrone; ora è il cavo della Luce Viva che la
