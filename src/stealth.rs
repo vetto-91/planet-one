@@ -182,7 +182,10 @@ pub fn observe(
             continue;
         }
         // Chi dorme non vede (`Npc` a letto, corpo disteso).
-        if g.up().y < 0.5
+        // Invisibili (shell): nessuno vede, da subito; prima la barra calava piano e chi ti aveva
+        // già notato vedeva ancora il furto qualche secondo dopo `invisibile on`.
+        if cheats.invisible
+            || g.up().y < 0.5
             || npcs
                 .get(e)
                 .is_ok_and(|n| n.mode == crate::entities::NpcMode::Asleep)
@@ -198,8 +201,7 @@ pub fn observe(
         let eye = at + Vec3::Y * 1.5;
         let to = (head - eye).normalize_or_zero();
         let cone = g.forward().dot(to.with_y(0.0).normalize_or_zero());
-        let visible = !cheats.invisible
-            && cone >= CONE_SIDE
+        let visible = cone >= CONE_SIDE
             && Dir3::new(head - eye).is_ok_and(|dir| {
                 spatial
                     .cast_ray(
@@ -211,11 +213,7 @@ pub fn observe(
                     )
                     .is_none()
             });
-        let rate = if cheats.invisible {
-            0.0
-        } else {
-            rise_rate(cone, dist, visible, light, stance, speed, rank)
-        };
+        let rate = rise_rate(cone, dist, visible, light, stance, speed, rank);
         let next = if rate > 0.0 {
             (before + rate * dt).min(1.0)
         } else {
