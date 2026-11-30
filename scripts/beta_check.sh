@@ -10,6 +10,9 @@
 # registra lo stesso). --con-finestra apre la finestra vera (foto con HUD e pannelli;
 # le risoluzioni più grandi dello schermo restano senza finestra); --con-casse fa suonare le casse.
 #
+# Ogni copione ha al più TIMEOUT secondi (di base 600); un copione lungo può dichiarare il suo con una
+# riga «# timeout: secondi» (fps-nel-tempo).
+#
 # Risoluzioni standard, come un giocatore vero: 720p (1280x720), 1080p (1920x1080),
 # 1440p (2560x1440), 4k (3840x2160). --risoluzioni sceglie:
 #   giro  (predefinito) ogni copione a una risoluzione diversa, a rotazione (sempre la stessa per
@@ -119,6 +122,8 @@ for run in "${runs[@]}"; do
   rm -rf "${OUT:?}/$key"
   # Variabili proprie del copione: righe «# env: CHIAVE=valore» (es. PLANET_ONE_SPEED=6).
   extra=$(sed -n 's/^# env: //p' "$s" | grep -v '^PLANET_ONE_SIZE=' | tr '\n' ' ')
+  # Tempo massimo proprio del copione: riga «# timeout: secondi» (i copioni lunghi, es. fps-nel-tempo).
+  limit=$(sed -n 's/^# timeout: *\([0-9][0-9]*\).*/\1/p' "$s" | head -1)
   w=${res%x*}; h=${res#*x}
   if [ -z "${PLANET_ONE_HEADLESS:-}" ] && [ "$screen_area" -gt 0 ] && [ $((w * h)) -ge "$screen_area" ]; then
     extra="$extra PLANET_ONE_HEADLESS=1"; shown="$res (senza finestra)"
@@ -132,7 +137,7 @@ for run in "${runs[@]}"; do
   PLANET_ONE_SIZE="$res" \
   PLANET_ONE_HOUR="${PLANET_ONE_HOUR:-11}" \
   PLANET_ONE_WEATHER="${PLANET_ONE_WEATHER:-sereno}" \
-    timeout "${TIMEOUT:-600}" cargo run --release --offline > "$log" 2>&1
+    timeout "${limit:-${TIMEOUT:-600}}" cargo run --release --offline > "$log" 2>&1
   code=$?
   clean=$(sed 's/\x1b\[[0-9;]*m//g' "$log")
   ok=$(grep -c "\[VERIFICA\] ok" <<< "$clean")
