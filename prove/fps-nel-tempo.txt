@@ -3,8 +3,10 @@
 # Rifà quella partita: grafica «medio», giri in paese, al faro e al laghetto, salti di T (`salta`)
 # fino a fine giugno. Ogni giro misura nello stesso punto, alla stessa ora e col sereno (dump misuraNN):
 # confrontare "fps" della prima e dell'ultima misura e le righe [PERF] (tick, viste, ms).
-# Lungo: si fa girare da solo, senza limite di FPS:
-#   PLANET_ONE_HEADLESS=libero TIMEOUT=5400 scripts/beta_check.sh prove/fps-nel-tempo.txt
+# Lungo: ha il suo tempo massimo (`# timeout:` qui sotto); per la misura vera si fa girare da solo,
+# senza limite di FPS:
+#   PLANET_ONE_HEADLESS=libero scripts/beta_check.sh prove/fps-nel-tempo.txt
+# timeout: 5400
 # env: PLANET_ONE_GFX=medio
 god on
 ia off
