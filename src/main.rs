@@ -33,6 +33,7 @@ mod entities;
 mod equipment;
 mod figure;
 mod fire_sound;
+mod forge;
 mod graphics;
 mod guards;
 mod house;
@@ -297,6 +298,7 @@ fn main() -> AppExit {
         .add_plugins(shop::plugin)
         .add_plugins(spring::plugin)
         .add_plugins(fire_sound::plugin)
+        .add_plugins(forge::plugin)
         .add_plugins(guards::plugin)
         .add_plugins(bells::plugin)
         .add_plugins(ambience::plugin)

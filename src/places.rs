@@ -407,6 +407,10 @@ pub const WELL_SHAFT_HOLE: (Vec2, Vec2) = (
 /// Sta sopra il fondo della vasca e sotto il suo bordo: prima era 1 cm sotto la pietra della vasca,
 /// che la copriva (segnalazione 2026-11-28_19-57-43: «nel pozzo manca l'acqua»).
 pub const WELL_WATER_Y: f32 = RES_FLOOR + 0.32;
+/// Centro (locale del pozzo) e semilati della Camera di Risonanza con i suoi muri: sopra, il terreno
+/// è piano (`terrain::update_terrain`), così il soffitto non spunta dal selciato.
+pub const RESONANCE_CENTER: Vec2 = Vec2::new(0.5, 0.5);
+pub const RESONANCE_HALF: Vec2 = Vec2::new(4.0, 4.0);
 /// Pavimento e soffitto della camera (quote locali del pozzo).
 const RES_FLOOR: f32 = -3.4;
 const RES_CEIL: f32 = -0.6;
@@ -456,8 +460,10 @@ pub fn resonance_chamber(b: &mut B, int: &mut Interior) {
     // terreno attorno sta più in alto della base del pozzo e tra bordo e parete si vedeva il cielo
     // (segnalazione 2026-11-18_23-52-52). Il collider resta a filo, niente gradino all'uscita.
     const CURB: f32 = 0.35;
-    // Il cordolo sporge 0,6 m fuori dal buco: copre dall'alto il bordo del terreno tagliato.
-    const RIM_OUT: f32 = 0.6;
+    // Il cordolo sporge 0,8 m fuori dal buco: copre dall'alto il bordo del terreno tagliato, che segue
+    // le celle della griglia (0,5 m, girate rispetto al pozzo: fino a 0,71 m oltre il buco). Con 0,6
+    // in un angolo si vedeva sotto la mappa (segnalazione 2026-11-28_19-58-20).
+    const RIM_OUT: f32 = 0.8;
     for (min, max) in [
         (
             v(x1, RES_CEIL, hz0 - RIM_OUT),

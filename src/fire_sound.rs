@@ -73,6 +73,7 @@ fn crackle(
             With<crate::village_life::Campfire>,
             With<crate::world_props::HearthFlame>,
             With<crate::world_props::LighthouseFlame>,
+            With<crate::forge::ForgeBed>,
         )>,
     >,
     states: Query<&crate::hut::PropState>,

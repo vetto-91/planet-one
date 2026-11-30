@@ -856,6 +856,13 @@ pub fn sync_village(
 
     // Ponte sopra ogni cancello, tra le due torri.
     for (gate, (gs, floor)) in info.gates.iter().zip(&gates_s) {
+        info!(
+            "[VILLAGGIO] ponte del cancello {} in ({:.1}, {:.1}): piano {floor:.2}, terreno {:.2}",
+            gate.name,
+            gate.pos.x,
+            gate.pos.y,
+            ground(gate.pos)
+        );
         let t = gate.tangent;
         let out = -gate.inward;
         let yaw = (-t.y).atan2(t.x);
@@ -927,7 +934,7 @@ pub fn sync_village(
     // --- Cancelli: battenti e maniglia (vano e ponte stanno nelle torri) ---
     let wood = pbr.get(crate::pbr::Mat::Planks);
     let mut gate_entities = Vec::new();
-    for gate in &info.gates {
+    for (gate, (_, floor)) in info.gates.iter().zip(&gates_s) {
         let g = gate.pos;
         let gy = ground(g);
         let t = gate.tangent;
@@ -965,7 +972,9 @@ pub fn sync_village(
             } else {
                 -sign_in * 1.55
             };
-            let leaf = crate::pbr::with_tangents(Cuboid::new(GATE_HALF, 3.1, 0.14));
+            // I battenti arrivano sotto il ponte, non dentro.
+            let leaf_h = (floor - BRIDGE_THICK - hy - 0.03).clamp(2.2, 3.1);
+            let leaf = crate::pbr::with_tangents(Cuboid::new(GATE_HALF, leaf_h, 0.14));
             commands
                 .spawn((
                     VillageWall,
@@ -984,13 +993,13 @@ pub fn sync_village(
                     d.spawn((
                         Mesh3d(meshes.add(leaf)),
                         MeshMaterial3d(wood.clone()),
-                        Transform::from_xyz(dir * GATE_HALF / 2.0, 1.55, 0.0),
+                        Transform::from_xyz(dir * GATE_HALF / 2.0, leaf_h / 2.0, 0.0),
                     ));
                     d.spawn((
                         DoorCollider,
-                        Collider::cuboid(GATE_HALF, 3.1, 0.3),
+                        Collider::cuboid(GATE_HALF, leaf_h, 0.3),
                         BlocksCamera,
-                        Transform::from_xyz(dir * GATE_HALF / 2.0, 1.55, 0.0),
+                        Transform::from_xyz(dir * GATE_HALF / 2.0, leaf_h / 2.0, 0.0),
                     ));
                 });
         }
@@ -1215,8 +1224,9 @@ const TOWER_ROOM_H: f32 = 2.7;
 const TOWER_WALL: f32 = 0.35;
 const TOWER_DOOR_HALF: f32 = 1.5;
 const TOWER_DOOR_H: f32 = 2.3;
-/// Spessore del ponte sopra il vano del cancello.
-const BRIDGE_THICK: f32 = 0.5;
+/// Spessore del ponte sopra il vano del cancello: con 0,5 m, da sotto si vedevano i piedi di chi
+/// sale o scende dalla ronda al cambio del turno (segnalazione 2026-11-28_20-03-40).
+const BRIDGE_THICK: f32 = 0.8;
 /// Lunghezza massima dei tratti di muro.
 const PIECE_LEN: f32 = 2.2;
 

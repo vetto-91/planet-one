@@ -1,0 +1,53 @@
+# Edifici (segnalazioni del 2026-11-28): il terreno attorno alla grata del pozzo e sopra la Camera di
+# Risonanza (19-58-20, 19-59-24), il ponte sopra il portone (20-03-40), i camini cavi (20-04-15), la
+# forgia del fabbro (19-46-48), i lampadari (20-28-23).
+god on
+ia off
+meteo sereno
+ora 10
+noclip on
+tp 0.8 1.2 8.5
+aspetta 3
+prima-persona
+camera 180 45
+aspetta 0.6
+foto grata
+prima-persona off
+tp -1.2 1.0 17.2
+aspetta 2
+camera 0 20 4
+foto camera-risonanza
+# Sotto il portone Sud, guardando in su.
+tp 1.5 0.5 28.8
+aspetta 2
+prima-persona
+camera 300 -40
+aspetta 0.6
+foto ponte-portone
+prima-persona off
+# Un camino dall'alto.
+tp -13.3 10.4 -5.7
+aspetta 2
+prima-persona
+camera 245 60
+aspetta 0.6
+foto camino
+prima-persona off
+# La forgia del fabbro, accesa.
+ora 19.9
+tp -10.2 0.7 -4.5
+aspetta 3
+prima-persona
+camera 270 20
+aspetta 0.8
+foto forgia
+prima-persona off
+# Un lampadario.
+tp 2.5 3.6 -68.1
+aspetta 3
+prima-persona
+camera 140 -25
+aspetta 0.8
+foto lampadario
+prima-persona off
+esci

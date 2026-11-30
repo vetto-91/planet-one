@@ -462,6 +462,21 @@ pub fn update_terrain(
                         yaw: p.yaw(j),
                     })
                 })
+                // Sopra la Camera di Risonanza del pozzo il terreno è piano: dove scendeva, il
+                // soffitto di pietra della camera spuntava dal selciato (segnalazione
+                // 2026-11-28_19-59-24).
+                .chain(d.items.iter().filter(|p| p.kind == "pozzo").flat_map(|p| {
+                    p.points.iter().enumerate().map(move |(j, q)| {
+                        let yaw = p.yaw(j);
+                        let (sin, cos) = yaw.sin_cos();
+                        let l = crate::places::RESONANCE_CENTER;
+                        BuildingPad {
+                            center: *q + Vec2::new(l.x * cos + l.y * sin, -l.x * sin + l.y * cos),
+                            half: crate::places::RESONANCE_HALF,
+                            yaw,
+                        }
+                    })
+                }))
                 // Il terreno della casa del giocatore è piano fin dall'inizio (ADR 0042).
                 .chain(
                     (crate::region::current() == crate::region::Region::Isola).then_some(

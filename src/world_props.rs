@@ -44,6 +44,17 @@ pub fn has_model(kind: &str) -> bool {
 #[derive(Component)]
 pub struct WorldProp;
 
+/// Mesh e materiali condivisi del lampadario delle stanze.
+struct Chandelier {
+    ring: Handle<Mesh>,
+    chain: Handle<Mesh>,
+    candle: Handle<Mesh>,
+    flame: Handle<Mesh>,
+    iron: Handle<StandardMaterial>,
+    wax: Handle<StandardMaterial>,
+    fire: Handle<StandardMaterial>,
+}
+
 /// Luce di un lampione.
 #[derive(Component)]
 pub struct LampLight;
@@ -288,6 +299,31 @@ pub fn sync_world_props(
     let pole_mesh = meshes.add(crate::pbr::with_tangents(Cylinder::new(0.06, 3.4)));
     let base_mesh = meshes.add(crate::pbr::with_tangents(Cylinder::new(0.15, 0.7)));
     let lantern_mesh = meshes.add(Cuboid::new(0.28, 0.4, 0.28));
+    // Lampadario delle stanze (segnalazione 2026-11-28_20-28-23: la luce c'era, l'oggetto no):
+    // anello di ferro con quattro candele, appeso a una catena che sale fin dentro il soffitto.
+    let chandelier = Chandelier {
+        ring: meshes.add(Torus::new(0.26, 0.3)),
+        chain: meshes.add(Cylinder::new(0.012, 0.9)),
+        candle: meshes.add(Cylinder::new(0.025, 0.12)),
+        flame: meshes.add(Sphere::new(0.022).mesh().uv(8, 6)),
+        iron: materials.add(StandardMaterial {
+            base_color: Color::srgb(0.12, 0.11, 0.1),
+            metallic: 0.8,
+            perceptual_roughness: 0.5,
+            ..default()
+        }),
+        wax: materials.add(StandardMaterial {
+            base_color: Color::srgb(0.93, 0.88, 0.76),
+            perceptual_roughness: 0.7,
+            ..default()
+        }),
+        fire: materials.add(StandardMaterial {
+            base_color: Color::srgb(1.0, 0.75, 0.35),
+            emissive: LinearRgba::rgb(10.0, 5.5, 1.5),
+            unlit: true,
+            ..default()
+        }),
+    };
     // Cartelli: palo, tabella e faccia uguali per tutti; un materiale per scritta (ADR 0056).
     let sign_post = meshes.add(crate::pbr::with_tangents(Cuboid::new(0.12, 2.9, 0.12)));
     let sign_board = meshes.add(crate::pbr::with_tangents(Cuboid::new(1.74, 0.68, 0.07)));
@@ -782,6 +818,9 @@ pub fn sync_world_props(
                     for at in interior.fires {
                         crate::village_life::spawn_campfire(c, at, &mut meshes, &mut materials);
                     }
+                    for at in &interior.forges {
+                        crate::forge::spawn(c, *at, &mut meshes, &mut materials);
+                    }
                     for (at, key) in &interior.signs {
                         // Tabella con la scritta della bottega sulla targa accanto alla porta.
                         let sign_mat = sign_mats
@@ -844,6 +883,34 @@ pub fn sync_world_props(
                             .id()
                         });
                     for at in interior.lights {
+                        // Il lampadario sta poco sopra la luce; le fiammelle sono figlie della luce,
+                        // così si accendono e si spengono con lei.
+                        let k = &chandelier;
+                        c.spawn((
+                            Transform::from_translation(at + Vec3::Y * 0.15),
+                            Visibility::default(),
+                        ))
+                        .with_children(|l| {
+                            l.spawn((
+                                Mesh3d(k.ring.clone()),
+                                MeshMaterial3d(k.iron.clone()),
+                                Transform::default(),
+                            ));
+                            l.spawn((
+                                Mesh3d(k.chain.clone()),
+                                MeshMaterial3d(k.iron.clone()),
+                                Transform::from_xyz(0.0, 0.45, 0.0),
+                            ));
+                            for (x, z) in
+                                [(0.28f32, 0.0f32), (-0.28, 0.0), (0.0, 0.28), (0.0, -0.28)]
+                            {
+                                l.spawn((
+                                    Mesh3d(k.candle.clone()),
+                                    MeshMaterial3d(k.wax.clone()),
+                                    Transform::from_xyz(x, 0.07, z),
+                                ));
+                            }
+                        });
                         let mut light = c.spawn((
                             InteriorLight,
                             PointLight {
@@ -859,6 +926,19 @@ pub fn sync_world_props(
                             Transform::from_translation(at),
                             Visibility::Hidden,
                         ));
+                        light.with_children(|f| {
+                            for (x, z) in
+                                [(0.28f32, 0.0f32), (-0.28, 0.0), (0.0, 0.28), (0.0, -0.28)]
+                            {
+                                f.spawn((
+                                    Mesh3d(chandelier.flame.clone()),
+                                    MeshMaterial3d(chandelier.fire.clone()),
+                                    Transform::from_xyz(x, 0.3, z)
+                                        .with_scale(Vec3::new(1.0, 1.6, 1.0)),
+                                    bevy::light::NotShadowCaster,
+                                ));
+                            }
+                        });
                         if let Some(state) = switch {
                             light.insert(SwitchedBy(state));
                         }

@@ -163,6 +163,8 @@ pub struct Interior {
     pub chimneys: Vec<Vec3>,
     /// Falò sempre accesi.
     pub fires: Vec<Vec3>,
+    /// Forge dei fabbri: centro del piano della brace (`forge.rs`: metallo fuso, scintille, fumo).
+    pub forges: Vec<Vec3>,
     /// Falde dei tetti come lastre inclinate (centro, rotazione, dimensioni), gronde comprese:
     /// fermano la camera, che altrimenti entrava nelle gronde sporgenti.
     pub roofs: Vec<(Vec3, Quat, Vec3)>,
@@ -842,16 +844,64 @@ fn door_front(b: &mut B, int: &mut Interior, x: f32, z: f32, w: f32, h: f32) {
 }
 
 fn chimney(b: &mut B, x: f32, z: f32, y0: f32, y1: f32) {
+    chimney_stack(b, Vec2::new(x, z), Vec2::splat(0.35), y0, y1, 0.15);
+}
+
+/// Profondità (m) della bocca cava di un camino, dalla cima.
+const FLUE_DEPTH: f32 = 0.9;
+/// Fuliggine: quasi nero, opaco.
+const SOOT: Col = [0.035, 0.03, 0.03, 1.0];
+
+/// Canna fumaria di pietra (`half`: semilati esterni in x e z) da `y0` a `y1`, con la copertina
+/// alta `cap`: piena in basso, cava nell'ultimo tratto, annerita dentro e chiusa da un fondo di
+/// fuliggine, così dall'alto non si vede in fondo (segnalazione 2026-11-28_20-04-15).
+fn chimney_stack(b: &mut B, c: Vec2, half: Vec2, y0: f32, y1: f32, cap: f32) {
+    let v = Vec3::new;
+    let wall = 0.11;
+    let mouth = (y1 - FLUE_DEPTH).max(y0);
     b.cuboid(
-        Vec3::new(x - 0.35, y0, z - 0.35),
-        Vec3::new(x + 0.35, y1, z + 0.35),
+        v(c.x - half.x, y0, c.y - half.y),
+        v(c.x + half.x, mouth, c.y + half.y),
         STONE_DARK,
     );
-    b.cuboid(
-        Vec3::new(x - 0.45, y1, z - 0.45),
-        Vec3::new(x + 0.45, y1 + 0.15, z + 0.45),
-        STONE,
-    );
+    let (ix, iz) = (half.x - wall, half.y - wall);
+    for (min, max) in [
+        (v(-half.x, mouth, -half.y), v(half.x, y1, -iz)),
+        (v(-half.x, mouth, iz), v(half.x, y1, half.y)),
+        (v(-half.x, mouth, -iz), v(-ix, y1, iz)),
+        (v(ix, mouth, -iz), v(half.x, y1, iz)),
+    ] {
+        b.cuboid(min + v(c.x, 0.0, c.y), max + v(c.x, 0.0, c.y), STONE_DARK);
+    }
+    // Dentro: pareti nere di fuliggine e il fondo, poco sotto la bocca.
+    b.force = Some(Mat::Plain);
+    let l = 0.012;
+    for (min, max) in [
+        (v(-ix, mouth, -iz), v(ix, y1 - 0.01, -iz + l)),
+        (v(-ix, mouth, iz - l), v(ix, y1 - 0.01, iz)),
+        (v(-ix, mouth, -iz), v(-ix + l, y1 - 0.01, iz)),
+        (v(ix - l, mouth, -iz), v(ix, y1 - 0.01, iz)),
+        (v(-ix, mouth, -iz), v(ix, mouth + 0.02, iz)),
+    ] {
+        b.cuboid(min + v(c.x, 0.0, c.y), max + v(c.x, 0.0, c.y), SOOT);
+    }
+    b.force = None;
+    // La copertina: una cornice che sporge, aperta sulla canna.
+    let out = 0.1;
+    for (min, max) in [
+        (
+            v(-half.x - out, y1, -half.y - out),
+            v(half.x + out, y1 + cap, -iz),
+        ),
+        (
+            v(-half.x - out, y1, iz),
+            v(half.x + out, y1 + cap, half.y + out),
+        ),
+        (v(-half.x - out, y1, -iz), v(-ix, y1 + cap, iz)),
+        (v(ix, y1, -iz), v(half.x + out, y1 + cap, iz)),
+    ] {
+        b.cuboid(min + v(c.x, 0.0, c.y), max + v(c.x, 0.0, c.y), STONE);
+    }
 }
 
 /// Casa a base `w`×`d` su `floors` piani, cava: pareti, solai, scale, porta e sottotetto. Restituisce l'altezza dei muri.
@@ -1099,15 +1149,13 @@ fn house(
         let top = wh + rh * (1.0 - (h.z.abs() - 0.3) / hd) + 0.9;
         // Canna incassata nel muro di fondo: nelle stanze dei piani superiori sporge di 15 cm.
         let wall_z = h.z - 0.28 - 0.1;
-        b.cuboid(
-            Vec3::new(h.x - 0.35, h.y, wall_z - 0.25),
-            Vec3::new(h.x + 0.35, top, wall_z + 0.25),
-            STONE_DARK,
-        );
-        b.cuboid(
-            Vec3::new(h.x - 0.45, top, wall_z - 0.35),
-            Vec3::new(h.x + 0.45, top + 0.12, wall_z + 0.35),
-            STONE,
+        chimney_stack(
+            b,
+            Vec2::new(h.x, wall_z),
+            Vec2::new(0.35, 0.25),
+            h.y,
+            top,
+            0.12,
         );
         int.chimneys.push(Vec3::new(h.x, top + 0.2, wall_z));
         int.walls.push((

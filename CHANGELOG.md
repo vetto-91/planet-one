@@ -2,6 +2,19 @@
 
 Formato versione: `vMAJOR.MINOR.FEATURE.BUGFIX` (vedi [docs/VERSIONING.md](docs/VERSIONING.md)).
 
+## In sviluppo — Edifici
+
+- **Grata del pozzo**: il cordolo copre tutto il bordo del buco nel terreno, non si vede più sotto la
+  mappa; sopra la Camera di Risonanza il terreno è piano e il soffitto di pietra non spunta più.
+- **Portoni**: il ponte sopra i portoni è più spesso (80 cm) e i battenti un po' più bassi: da sotto non
+  si vedono più i piedi delle guardie.
+- **Camini cavi**: l'ultimo metro della canna è vuoto, nero di fuliggine dentro, con il fondo chiuso.
+- **Forgia del fabbro**: un bacino di pietra con la brace e il metallo fuso che brilla e ribolle,
+  scintille che saltano, un filo di fumo, la cappa, una luce che tremola e il crepitio.
+- **Lampadari**: ogni luce delle stanze ha il suo lampadario di ferro con quattro candele, appeso a una
+  catena; le fiammelle si accendono e si spengono con la luce.
+- Copione `prove/edifici-28-11.txt`.
+
 ## v0.0.77.0 — Le guardie difendono e arrestano (2026-11-30)
 
 - **Le guardie difendono il giocatore** (ADR 0071): un bandito che ti insegue vicino a una guardia, anche

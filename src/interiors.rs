@@ -798,18 +798,66 @@ pub(crate) fn furnish(
             chest(b, int, r.x(0.5), r.z(0.3), y);
         }
         ("fabbro", 0) => {
+            // La forgia (segnalazione 2026-11-28_19-46-48): un banco di pietra con il bacino della
+            // brace in cima, bordato di pietra, e la cappa sopra. Metallo fuso, scintille e fumo
+            // sono in `forge.rs`.
+            let (fx, fz) = (r.x(0.82), r.z(0.28));
+            let top = y + 0.9;
             solid(
                 b,
                 int,
-                Vec3::new(r.x(0.82), y + 0.5, r.z(0.28)),
-                Vec3::new(1.4, 1.0, 1.0),
+                Vec3::new(fx, y + 0.45, fz),
+                Vec3::new(1.4, 0.9, 1.0),
+                STONE_FIRE,
+            );
+            let (bx, bz, rim) = (0.55, 0.35, 0.18);
+            for (c, s) in [
+                (
+                    Vec3::new(fx, top + rim / 2.0, fz - bz - 0.07),
+                    Vec3::new(2.0 * bx + 0.28, rim, 0.14),
+                ),
+                (
+                    Vec3::new(fx, top + rim / 2.0, fz + bz + 0.07),
+                    Vec3::new(2.0 * bx + 0.28, rim, 0.14),
+                ),
+                (
+                    Vec3::new(fx - bx - 0.07, top + rim / 2.0, fz),
+                    Vec3::new(0.14, rim, 2.0 * bz),
+                ),
+                (
+                    Vec3::new(fx + bx + 0.07, top + rim / 2.0, fz),
+                    Vec3::new(0.14, rim, 2.0 * bz),
+                ),
+            ] {
+                b.cuboid_c(c, s, STONE_FIRE);
+            }
+            // Il letto di carbone, nero, sotto il metallo che brilla.
+            b.force = Some(crate::pbr::Mat::Plain);
+            b.cuboid_c(
+                Vec3::new(fx, top + 0.02, fz),
+                Vec3::new(2.0 * bx, 0.04, 2.0 * bz),
+                [0.05, 0.04, 0.035, 1.0],
+            );
+            b.force = None;
+            // La cappa: quattro montanti di ferro e un tronco di piramide di pietra sopra.
+            for (dx, dz) in [(-1.0f32, -1.0f32), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
+                b.cuboid_c(
+                    Vec3::new(fx + dx * 0.62, top + 0.55, fz + dz * 0.42),
+                    Vec3::new(0.05, 1.1, 0.05),
+                    IRON,
+                );
+            }
+            b.cuboid_c(
+                Vec3::new(fx, top + 1.2, fz),
+                Vec3::new(1.4, 0.2, 1.0),
                 STONE_FIRE,
             );
             b.cuboid_c(
-                Vec3::new(r.x(0.82), y + 1.02, r.z(0.28)),
-                Vec3::new(0.9, 0.06, 0.6),
-                [0.95, 0.4, 0.1, 1.0],
+                Vec3::new(fx, top + 1.5, fz),
+                Vec3::new(0.9, 0.4, 0.6),
+                STONE_FIRE,
             );
+            int.forges.push(Vec3::new(fx, top + 0.05, fz));
             // Incudine su ceppo.
             let (ax, az) = (r.x(0.66), r.z(0.62));
             solid(
