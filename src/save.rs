@@ -510,6 +510,12 @@ impl SaveData {
             line(format!("chiave = {key}"));
         }
         line(format!("refurtiva = {}", self.thievery.stolen_coins));
+        if !self.thievery.stolen_items.is_empty() {
+            line(format!(
+                "refurtiva-oggetti = {}",
+                items_text(&self.thievery.stolen_items)
+            ));
+        }
         line(String::new());
         line("[tempo]".into());
         line(format!("anno = {}", self.year));
@@ -865,6 +871,7 @@ impl SaveData {
                     "serrature" => self.thievery.picked = v.parse().ok()?,
                     "tentativi" => self.thievery.attempts = v.parse().ok()?,
                     "refurtiva" => self.thievery.stolen_coins = v.parse().ok()?,
+                    "refurtiva-oggetti" => self.thievery.stolen_items = read_items(v)?,
                     "chiave" => {
                         self.thievery.keys.insert(v.to_string());
                     }
@@ -2147,6 +2154,7 @@ mod tests {
         d.thievery.keys.insert("casa-piccola 2".into());
         d.thievery.slipped.insert("guardia bruno".into(), 15);
         d.thievery.stolen_coins = 23;
+        d.thievery.stolen_items = vec![(ItemKind::HealthPotion, 2), (ItemKind::Apple, 1)];
         d.vigor = 42.0;
         d.magic = 17.0;
         d.house = crate::house::House {

@@ -48,6 +48,9 @@ pub struct Thievery {
     /// La refurtiva: monete sfilate di tasca agli abitanti e non ancora confiscate. Se le guardie ti
     /// arrestano te le tolgono, prima della multa (`guards`, ADR 0071).
     pub stolen_coins: u32,
+    /// Gli oggetti presi dai bauli che hanno un padrone ([`owned_chest`]) e non ancora confiscati;
+    /// le monete di quei bauli vanno in `stolen_coins`. Rimessi nel baule non contano più.
+    pub stolen_items: Vec<(ItemKind, u32)>,
 }
 
 impl Thievery {
@@ -65,6 +68,48 @@ impl Thievery {
                 .map(|(name, n)| (format!("infilate:{name}"), *n)),
         );
         out
+    }
+
+    /// Segna come refurtiva ciò che si è preso dal baule di qualcuno. Gli oggetti di trama
+    /// (`Relic`: indizi, ricordi) no: le guardie non li confiscano, servono alle missioni.
+    pub fn add_stolen(&mut self, kind: ItemKind, qty: u32) {
+        if qty == 0 || matches!(kind, ItemKind::Relic(_)) {
+            return;
+        }
+        if kind == ItemKind::Coin {
+            self.stolen_coins += qty;
+            return;
+        }
+        match self.stolen_items.iter_mut().find(|(k, _)| *k == kind) {
+            Some((_, n)) => *n += qty,
+            None => self.stolen_items.push((kind, qty)),
+        }
+    }
+
+    /// Ciò che si rimette nel baule di qualcuno non è più refurtiva.
+    pub fn return_stolen(&mut self, kind: ItemKind, qty: u32) {
+        if kind == ItemKind::Coin {
+            self.stolen_coins = self.stolen_coins.saturating_sub(qty);
+            return;
+        }
+        if let Some((_, n)) = self.stolen_items.iter_mut().find(|(k, _)| *k == kind) {
+            *n = n.saturating_sub(qty);
+        }
+        self.stolen_items.retain(|(_, n)| *n > 0);
+    }
+
+    /// All'arresto: toglie dall'inventario gli oggetti rubati che si hanno ancora (quelli venduti o
+    /// usati sono persi) e svuota l'elenco. Rende ciò che è stato confiscato.
+    pub fn confiscate_items(&mut self, inventory: &mut Inventory) -> Vec<(ItemKind, u32)> {
+        let mut taken = Vec::new();
+        for (kind, qty) in std::mem::take(&mut self.stolen_items) {
+            let n = qty.min(inventory.qty(kind));
+            if n > 0 {
+                inventory.consume(kind, n);
+                taken.push((kind, n));
+            }
+        }
+        taken
     }
 
     fn next_roll(&mut self, key: &str) -> f32 {
@@ -87,6 +132,14 @@ pub fn lock_grade(kind: ContainerKind, building: &str) -> u8 {
         "grotta" => 3,
         _ => 1,
     }
+}
+
+/// Il baule ha un padrone: chiuso a chiave, in una casa altrui o nella sacrestia. Forzarlo è un
+/// furto (ADR 0046) e ciò che se ne prende è refurtiva; le casse senza padrone no.
+pub fn owned_chest(kind: ContainerKind, building: &str) -> bool {
+    lock_grade(kind, building) > 0
+        && ((building.starts_with("casa") && building != crate::house::KIND)
+            || building == "chiesa")
 }
 
 pub fn lock_name(grade: u8) -> &'static str {
@@ -756,6 +809,37 @@ pub fn plugin(app: &mut App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_chests_with_an_owner_make_loot() {
+        assert!(owned_chest(ContainerKind::Chest, "casa-media"));
+        assert!(owned_chest(ContainerKind::Chest, "chiesa"));
+        assert!(!owned_chest(ContainerKind::Chest, crate::house::KIND));
+        assert!(!owned_chest(ContainerKind::Chest, "grotta"));
+        assert!(!owned_chest(ContainerKind::Crate, "casa-media"));
+    }
+
+    #[test]
+    fn loot_from_chests_is_tracked_returned_and_confiscated() {
+        let mut t = Thievery::default();
+        t.add_stolen(ItemKind::HealthPotion, 2);
+        t.add_stolen(ItemKind::Coin, 7);
+        t.add_stolen(ItemKind::Relic(crate::inventory::Relic::NightLog), 1);
+        assert_eq!(t.stolen_coins, 7);
+        assert_eq!(t.stolen_items, vec![(ItemKind::HealthPotion, 2)]);
+        // Una rimessa nel baule non è più refurtiva.
+        t.return_stolen(ItemKind::HealthPotion, 1);
+        assert_eq!(t.stolen_items, vec![(ItemKind::HealthPotion, 1)]);
+        // All'arresto si toglie solo ciò che si ha ancora.
+        let mut inv = Inventory::default();
+        inv.add(ItemKind::HealthPotion, 3);
+        assert_eq!(
+            t.confiscate_items(&mut inv),
+            vec![(ItemKind::HealthPotion, 1)]
+        );
+        assert_eq!(inv.qty(ItemKind::HealthPotion), 2);
+        assert!(t.stolen_items.is_empty());
+    }
 
     fn chest(building: &str) -> Container {
         Container {

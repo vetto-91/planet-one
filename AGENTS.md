@@ -94,7 +94,7 @@ Su Linux servono `libudev`, `alsa` e un driver Vulkan.
 - `src/main_menu.rs`, `src/settings_ui.rs`, `src/save.rs`: menu principale, impostazioni e salvataggi di testo (ADR 0025).
 - `src/character.rs`: statistiche, classi, portata ed effetti (ADR 0024).
 - `src/skills.rs`: abilità che crescono con l'uso, livello, Nodi d'Oro e talenti (`train`, `reward`, `rank`; ADR 0038); pannello in `character.rs`.
-- `src/vitals.rs`: vigore e magia (`Vitals`, `spend`); barre in `hud.rs` (ADR 0039). `src/thievery.rs`: scasso dei bauli (`AppState::Lockpick`) e borseggio (`F`/`G` alle spalle).
+- `src/vitals.rs`: vigore e magia (`Vitals`, `spend`); barre in `hud.rs` (ADR 0039). `src/thievery.rs`: scasso dei bauli (`AppState::Lockpick`) e borseggio (`F`/`G` alle spalle); refurtiva (`stolen_coins`, `stolen_items` dei bauli con padrone, `owned_chest`) confiscata all'arresto (ADR 0071). Note sulle prestazioni per la Fase 5 in `docs/perf/NOTE-FASE-5.md`.
 - `src/magic.rs`: cinque incantesimi (`Z` sceglie, `Q` lancia), dardi, lume, scudo (`ward_factor`; ADR 0041).
 - `src/house.rs`: la casa del giocatore sul Poggio del Naufrago (terreno fisso, legname e pietra col tasto `R`, due tappe, piazzamento `casa-naufrago` in memoria; ADR 0042).
 - `src/archery.rs`: la Prova dell'Arco, tre anelli lungo il ruscello da centrare in fila (`Trial`; ADR 0043).

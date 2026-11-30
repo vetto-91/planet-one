@@ -9,6 +9,7 @@ use crate::entities::Interactable;
 use crate::hut::{PropKind, PropState};
 use crate::inventory::{Equipment, Inventory, ItemKind, ItemStack};
 use crate::inventory_ui::{ItemIcons, normalize, paint_icon};
+use crate::thievery::Thievery;
 use bevy::prelude::*;
 use bevy_egui::{EguiContexts, egui};
 use std::collections::HashMap;
@@ -325,6 +326,8 @@ pub struct Containers {
     stores: HashMap<String, Store>,
     kinds: HashMap<String, ContainerKind>,
     open: Option<(String, ContainerKind)>,
+    /// Il mobile aperto è il baule di qualcuno: ciò che se ne prende è refurtiva.
+    open_owned: bool,
 }
 
 impl Containers {
@@ -339,6 +342,7 @@ impl Containers {
             store
         });
         self.open = Some((c.key.clone(), c.kind));
+        self.open_owned = crate::thievery::owned_chest(c.kind, &c.building);
         info!("[CONTAINER] aperto {} ({})", c.key, c.kind.name());
     }
 
@@ -379,8 +383,15 @@ impl Containers {
         Some((key.clone(), self.stores.get(key)?.items.clone()))
     }
 
-    /// Prende tutto dal mobile aperto (come il tasto R); restituisce quanti pezzi.
-    pub fn take_all_open(&mut self, inventory: &mut Inventory) -> u32 {
+    /// Il mobile aperto è il baule di qualcuno?
+    pub fn open_owned(&self) -> bool {
+        self.open.is_some() && self.open_owned
+    }
+
+    /// Prende tutto dal mobile aperto (come il tasto R); restituisce quanti pezzi. Se è il baule di
+    /// qualcuno, ciò che si prende è refurtiva.
+    pub fn take_all_open(&mut self, inventory: &mut Inventory, thievery: &mut Thievery) -> u32 {
+        let owned = self.open_owned();
         let Some((key, _)) = self.open.clone() else {
             return 0;
         };
@@ -389,7 +400,11 @@ impl Containers {
         };
         let mut moved = 0;
         for s in store.items.clone() {
-            moved += take(store, inventory, s.kind, s.qty);
+            let n = take(store, inventory, s.kind, s.qty);
+            if owned {
+                thievery.add_stolen(s.kind, n);
+            }
+            moved += n;
         }
         moved
     }
@@ -414,6 +429,7 @@ impl Containers {
         self.stores.clear();
         self.kinds.clear();
         self.open = None;
+        self.open_owned = false;
         for c in saved {
             let mut store = Store::empty(c.kind.capacity());
             for (item, qty) in &c.items {
@@ -469,6 +485,7 @@ fn sorted(items: &[ItemStack]) -> Vec<ItemStack> {
 }
 
 /// Sistema (egui): due colonne, oggetti del giocatore e del mobile.
+#[allow(clippy::too_many_arguments)]
 pub fn container_window(
     mut contexts: EguiContexts,
     mut containers: ResMut<Containers>,
@@ -477,6 +494,7 @@ pub fn container_window(
     icons: Option<Res<ItemIcons>>,
     mut next: ResMut<NextState<AppState>>,
     load: Res<crate::character::Load>,
+    mut thievery: ResMut<Thievery>,
 ) {
     let Ok(ctx) = contexts.ctx_mut() else {
         return;
@@ -485,6 +503,7 @@ pub fn container_window(
         next.set(AppState::Playing);
         return;
     };
+    let owned = containers.open_owned();
     let Some(store) = containers.stores.get_mut(&key) else {
         next.set(AppState::Playing);
         return;
@@ -577,14 +596,23 @@ pub fn container_window(
         });
     match action {
         Some(Action::Take(item, qty)) => {
-            take(store, &mut inventory, item, qty);
+            let n = take(store, &mut inventory, item, qty);
+            if owned {
+                thievery.add_stolen(item, n);
+            }
         }
         Some(Action::Put(item, qty)) => {
-            put(store, &mut inventory, item, qty);
+            let n = put(store, &mut inventory, item, qty);
+            if owned {
+                thievery.return_stolen(item, n);
+            }
         }
         Some(Action::TakeAll) => {
             for s in store.items.clone() {
-                take(store, &mut inventory, s.kind, s.qty);
+                let n = take(store, &mut inventory, s.kind, s.qty);
+                if owned {
+                    thievery.add_stolen(s.kind, n);
+                }
             }
         }
         None => {}

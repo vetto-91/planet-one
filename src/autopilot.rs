@@ -494,6 +494,7 @@ pub struct PilotUi<'w, 's> {
     shop: ResMut<'w, crate::shop::ShopState>,
     containers: ResMut<'w, crate::containers::Containers>,
     inventory: ResMut<'w, crate::inventory::Inventory>,
+    thievery: ResMut<'w, crate::thievery::Thievery>,
     next: ResMut<'w, NextState<crate::AppState>>,
     chat: ResMut<'w, crate::ai::AiChat>,
     diagnostics: Res<'w, DiagnosticsStore>,
@@ -872,7 +873,9 @@ pub fn run_autopilot(
             }
         }
         "prendi" | "take" => {
-            let moved = ui.containers.take_all_open(&mut ui.inventory);
+            let moved = ui
+                .containers
+                .take_all_open(&mut ui.inventory, &mut ui.thievery);
             info!("[PILOTA] presi {moved} oggetti dal mobile");
         }
         "chiudi" | "close" => ui.next.set(crate::AppState::Playing),
@@ -1480,6 +1483,16 @@ pub fn snapshot(world: &mut World) -> Value {
         .map(|w| w.physical_width());
     state["vista"]["bersaglio_x"] = json!(target.map(|t| t.x));
     state["vista"]["finestra_x"] = json!(window);
+    // La refurtiva non ancora confiscata: monete e oggetti dei bauli altrui (per nome).
+    let thievery = world.resource::<crate::thievery::Thievery>();
+    let stolen: serde_json::Map<String, Value> = thievery
+        .stolen_items
+        .iter()
+        .map(|(k, n)| (k.name().to_string(), json!(n)))
+        .collect();
+    let pieces: u32 = thievery.stolen_items.iter().map(|(_, n)| n).sum();
+    state["refurtiva"] =
+        json!({ "monete": thievery.stolen_coins, "oggetti": stolen, "pezzi": pieces });
     // Dove sta la camera 3D (per capire che cosa la copre in una foto).
     let eye = world
         .query_filtered::<&GlobalTransform, With<Camera3d>>()

@@ -28,8 +28,14 @@ poteva colpirle: i colpi raggiungevano solo i nemici.
 - **Fuga**: lontano più di 45 m da ogni guardia per 20 s, l'allarme cessa.
 - **Refurtiva** (v0.0.82.0): le monete sfilate di tasca agli abitanti sono segnate come rubate
   (`Thievery.stolen_coins`, nei salvataggi `refurtiva`). All'arresto si tolgono per prime, poi la multa
-  è la metà delle monete che restano. Gli oggetti presi nei bauli forzati non contano: i mobili non
-  sanno di chi sono.
+  è la metà delle monete che restano.
+- **Refurtiva dei bauli** (v0.0.86.0): ciò che si prende dal baule di qualcuno è rubato. Un baule ha
+  un padrone con la stessa regola del karma dello scasso (ADR 0046): chiuso a chiave, in una casa
+  altrui o nella sacrestia (`thievery::owned_chest`); le casse senza padrone e la casa del
+  giocatore no. Le monete vanno in `stolen_coins`, gli oggetti in `Thievery.stolen_items` (nei
+  salvataggi `refurtiva-oggetti`); rimessi nel baule non contano più. All'arresto le guardie
+  confiscano gli oggetti rubati che si hanno ancora (quelli venduti o usati sono persi). Gli oggetti di
+  trama (`Relic`: indizi, ricordi) non sono mai refurtiva: servono alle missioni.
 
 ## Conseguenze
 

@@ -2,6 +2,17 @@
 
 Formato versione: `vMAJOR.MINOR.FEATURE.BUGFIX` (vedi [docs/VERSIONING.md](docs/VERSIONING.md)).
 
+## In sviluppo — La refurtiva dei bauli
+
+- **Ciò che si prende dal baule di qualcuno è refurtiva** (ADR 0071): i bauli chiusi a chiave nelle
+  case altrui e nella sacrestia hanno un padrone. Monete e oggetti presi lì sono segnati come rubati;
+  se le guardie ti arrestano li confiscano, con le monete sfilate di tasca. Rimessi nel baule non
+  contano più; venduti o usati sono persi. Gli oggetti di trama (indizi, ricordi) restano sempre:
+  servono alle missioni. La refurtiva si ricorda nei salvataggi. Copione `prove/refurtiva-bauli.txt`.
+- **Note per la Fase 5** (`docs/perf/NOTE-FASE-5.md`): che cosa costa (nel paese le ombre del sole
+  e le luci dei lampioni), che cosa non costa (meteo, faro, vegetazione) e dove guardare.
+- Pilota: lo stato dice la refurtiva (`/refurtiva/monete`, `/refurtiva/oggetti`, `/refurtiva/pezzi`).
+
 ## v0.0.85.0 — La piazza vista da sud (2026-11-30)
 
 - **Il tettino del pozzo ferma la camera**: con la camera dietro il pozzo della piazza, l'inquadratura

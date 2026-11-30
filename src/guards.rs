@@ -345,6 +345,8 @@ fn run_arrest(
         let (confiscated, fine) = arrest_toll(coins, thievery.stolen_coins);
         inventory.consume(crate::inventory::ItemKind::Coin, confiscated + fine);
         thievery.stolen_coins = 0;
+        // Anche gli oggetti presi dai bauli altrui, quelli che si hanno ancora.
+        let items = thievery.confiscate_items(&mut inventory);
         clock.advance(CELL_HOURS);
         if let Ok((mut t, mut v, mut hp)) = player.single_mut() {
             hp.current = hp.current.max(hp.max * 0.6);
@@ -363,9 +365,16 @@ fn run_arrest(
             }
         }
         crate::karma::deed(-2, "sei stato arrestato");
+        let mut loot: Vec<String> = Vec::new();
         if confiscated > 0 {
+            loot.push(format!("{confiscated} monete rubate"));
+        }
+        loot.extend(items.iter().map(|(k, n)| format!("{} ×{n}", k.name())));
+        if !loot.is_empty() {
+            info!("[GUARDIE] refurtiva confiscata: {}", loot.join(", "));
             cutscene.queue_notice(format!(
-                "Le guardie ti tolgono la refurtiva: {confiscated} monete rubate."
+                "Le guardie ti tolgono la refurtiva: {}.",
+                loot.join(", ")
             ));
         }
         cutscene.queue_notice(format!(
