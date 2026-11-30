@@ -310,6 +310,13 @@ pub fn arrest_fine(coins: u32) -> u32 {
     coins.div_ceil(2)
 }
 
+/// All'arresto: (refurtiva confiscata, multa). Prima si tolgono le monete rubate che hai ancora,
+/// poi la multa è la metà di quelle che restano.
+pub fn arrest_toll(coins: u32, stolen: u32) -> (u32, u32) {
+    let confiscated = stolen.min(coins);
+    (confiscated, arrest_fine(coins - confiscated))
+}
+
 /// Sistema: a schermo nero, la cella e la multa; poi in strada davanti alla caserma.
 #[allow(clippy::too_many_arguments)]
 fn run_arrest(
@@ -317,6 +324,7 @@ fn run_arrest(
     mut cutscene: ResMut<crate::cutscene::Cutscene>,
     mut clock: ResMut<crate::daynight::GameClock>,
     mut inventory: ResMut<crate::inventory::Inventory>,
+    mut thievery: ResMut<crate::thievery::Thievery>,
     homes: Res<crate::world_props::Homes>,
     field: Option<Res<crate::terrain::TerrainField>>,
     mut player: Query<
@@ -334,8 +342,9 @@ fn run_arrest(
     if !arrest.applied && cutscene.elapsed >= crate::cutscene::FADE_SECS {
         arrest.applied = true;
         let coins = inventory.qty(crate::inventory::ItemKind::Coin);
-        let fine = arrest_fine(coins);
-        inventory.consume(crate::inventory::ItemKind::Coin, fine);
+        let (confiscated, fine) = arrest_toll(coins, thievery.stolen_coins);
+        inventory.consume(crate::inventory::ItemKind::Coin, confiscated + fine);
+        thievery.stolen_coins = 0;
         clock.advance(CELL_HOURS);
         if let Ok((mut t, mut v, mut hp)) = player.single_mut() {
             hp.current = hp.current.max(hp.max * 0.6);
@@ -354,10 +363,17 @@ fn run_arrest(
             }
         }
         crate::karma::deed(-2, "sei stato arrestato");
+        if confiscated > 0 {
+            cutscene.queue_notice(format!(
+                "Le guardie ti tolgono la refurtiva: {confiscated} monete rubate."
+            ));
+        }
         cutscene.queue_notice(format!(
             "Multa pagata: {fine} monete. Le guardie ti rimettono in libertà."
         ));
-        info!("[GUARDIE] arresto: multa {fine} monete, {CELL_HOURS} ore in cella");
+        info!(
+            "[GUARDIE] arresto: refurtiva {confiscated}, multa {fine} monete, {CELL_HOURS} ore in cella"
+        );
     }
     if arrest.applied && !cutscene.active() {
         *arrest = Arrest::default();
@@ -385,6 +401,15 @@ pub fn plugin(app: &mut App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stolen_coins_go_first_then_half_of_the_rest() {
+        // 40 monete, di cui 10 rubate: via le 10, poi metà delle 30 restanti.
+        assert_eq!(arrest_toll(40, 10), (10, 15));
+        // Rubate più di quante ne restano (le altre spese): si toglie quello che c'è.
+        assert_eq!(arrest_toll(6, 20), (6, 0));
+        assert_eq!(arrest_toll(30, 0), (0, 15));
+    }
 
     #[test]
     fn the_fine_is_half_the_coins_rounded_up() {

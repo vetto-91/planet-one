@@ -1,0 +1,36 @@
+# La refurtiva (ADR 0071): le monete sfilate a un abitante restano segnate come rubate; arrestato, te le
+# tolgono prima della multa. Si parte da 30 monete: qualunque sia il bottino, dopo l'arresto ne restano
+# 15 (via il bottino, poi metà delle 30).
+god on
+ia off
+meteo sereno
+ora 10
+abilita borseggio 100
+# Invisibili: nessuno (nemmeno la guardia della porta) vede il furto, che riesce.
+invisibile on
+aspetta 2
+tp beppe
+aspetta 1
+attendi npc:beppe:modo = Ready 60
+dietro beppe
+aspetta 0.3
+premi f
+aspetta 1
+verifica /inventario/Coin > 30
+# Ora si aggredisce una guardia, fino all'arresto (senza god: le guardie devono poter ferire).
+god off
+invisibile off
+tp guardia carlo
+aspetta 3
+tp -4 1 23.4
+aspetta 1
+vai guardia carlo
+aspetta 4
+guarda guardia carlo
+premi click
+aspetta 0.5
+verifica /guardie/allarme = true
+attendi /guardie/arresto = true 40
+attendi /guardie/arresto = false 40
+verifica /inventario/Coin = 15
+esci

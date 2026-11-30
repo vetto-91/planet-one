@@ -509,6 +509,7 @@ impl SaveData {
         for key in &self.thievery.keys {
             line(format!("chiave = {key}"));
         }
+        line(format!("refurtiva = {}", self.thievery.stolen_coins));
         line(String::new());
         line("[tempo]".into());
         line(format!("anno = {}", self.year));
@@ -863,6 +864,7 @@ impl SaveData {
                 match k {
                     "serrature" => self.thievery.picked = v.parse().ok()?,
                     "tentativi" => self.thievery.attempts = v.parse().ok()?,
+                    "refurtiva" => self.thievery.stolen_coins = v.parse().ok()?,
                     "chiave" => {
                         self.thievery.keys.insert(v.to_string());
                     }
@@ -2144,6 +2146,7 @@ mod tests {
         d.thievery.attempts = 7;
         d.thievery.keys.insert("casa-piccola 2".into());
         d.thievery.slipped.insert("guardia bruno".into(), 15);
+        d.thievery.stolen_coins = 23;
         d.vigor = 42.0;
         d.magic = 17.0;
         d.house = crate::house::House {
@@ -2161,6 +2164,7 @@ mod tests {
         let text = d.to_text();
         let back = SaveData::parse(&text).unwrap();
         assert_eq!(back.skills, d.skills);
+        assert_eq!(back.thievery.stolen_coins, 23);
         assert_eq!(back.thievery, d.thievery);
         assert_eq!(back.choices, d.choices);
         assert_eq!(back.repeats, d.repeats);

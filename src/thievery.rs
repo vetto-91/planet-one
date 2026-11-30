@@ -45,6 +45,9 @@ pub struct Thievery {
     wary: HashMap<String, u32>,
     /// Chiavi di casa sfilate con le Dita di Mercurio (`casa 2`, `forno 0`…): aprono quella porta.
     pub keys: BTreeSet<String>,
+    /// La refurtiva: monete sfilate di tasca agli abitanti e non ancora confiscate. Se le guardie ti
+    /// arrestano te le tolgono, prima della multa (`guards`, ADR 0071).
+    pub stolen_coins: u32,
 }
 
 impl Thievery {
@@ -604,6 +607,7 @@ pub fn pickpocket(
     } else {
         let loot = pocket_coins(&name, day);
         inventory.add(ItemKind::Coin, loot);
+        thievery.stolen_coins += loot;
         thievery.emptied.insert(name, day);
         skills::train(Skill::Pickpocket, 12.0);
         crate::karma::deed_as("onesta", -3, format!("hai derubato {}", npc.name));

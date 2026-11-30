@@ -2,6 +2,13 @@
 
 Formato versione: `vMAJOR.MINOR.FEATURE.BUGFIX` (vedi [docs/VERSIONING.md](docs/VERSIONING.md)).
 
+## In sviluppo — La refurtiva
+
+- **Arrestato, perdi la refurtiva** (ADR 0071): le monete sfilate di tasca agli abitanti restano segnate
+  come rubate; se le guardie ti arrestano te le tolgono, e la multa è la metà di quelle che restano.
+  La refurtiva si ricorda nei salvataggi. Gli oggetti presi nei bauli forzati non contano ancora: i
+  mobili non sanno di chi sono.
+
 ## v0.0.81.0 — Lamenti nei combattimenti (2026-11-30)
 
 - **Colpito, il giocatore si lamenta**: dai banditi (corpo a corpo e frecce) e dalle guardie dice a caso

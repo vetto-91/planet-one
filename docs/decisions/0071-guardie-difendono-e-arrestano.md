@@ -26,8 +26,10 @@ poteva colpirle: i colpi raggiungevano solo i nemici.
   monete (arrotondata in su), 6 ore che passano, vita almeno al 60%, karma −2; poi in strada davanti
   alla porta della caserma.
 - **Fuga**: lontano più di 45 m da ogni guardia per 20 s, l'allarme cessa.
-- **Refurtiva**: l'inventario non segna gli oggetti rubati, quindi per ora non si confisca nulla oltre
-  alla multa.
+- **Refurtiva** (v0.0.82.0): le monete sfilate di tasca agli abitanti sono segnate come rubate
+  (`Thievery.stolen_coins`, nei salvataggi `refurtiva`). All'arresto si tolgono per prime, poi la multa
+  è la metà delle monete che restano. Gli oggetti presi nei bauli forzati non contano: i mobili non
+  sanno di chi sono.
 
 ## Conseguenze
 
