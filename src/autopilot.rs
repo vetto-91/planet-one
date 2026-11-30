@@ -845,7 +845,7 @@ pub fn run_autopilot(
             for i in 0..count {
                 let yaw = i as f32 * 360.0 / count as f32;
                 expanded.push((n, format!("camera {yaw:.0} {pitch}{dist}")));
-                expanded.push((n, "aspetta 0.4".to_string()));
+                expanded.push((n, "aspetta 1.2".to_string()));
                 expanded.push((n, format!("foto {name}-{:03.0}", yaw)));
             }
             for l in expanded.into_iter().rev() {
@@ -1480,6 +1480,13 @@ pub fn snapshot(world: &mut World) -> Value {
         .map(|w| w.physical_width());
     state["vista"]["bersaglio_x"] = json!(target.map(|t| t.x));
     state["vista"]["finestra_x"] = json!(window);
+    // Dove sta la camera 3D (per capire che cosa la copre in una foto).
+    let eye = world
+        .query_filtered::<&GlobalTransform, With<Camera3d>>()
+        .iter(world)
+        .next()
+        .map(|g| g.translation());
+    state["vista"]["camera"] = json!(eye.map(|e| [e.x, e.y, e.z]));
     // Le guardie (segnalazione 2026-11-28_19-44-18): allarme, arresto in corso, nemici vivi.
     let alarm = world
         .get_resource::<crate::guards::GuardAlarm>()
