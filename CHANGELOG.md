@@ -2,7 +2,7 @@
 
 Formato versione: `vMAJOR.MINOR.FEATURE.BUGFIX` (vedi [docs/VERSIONING.md](docs/VERSIONING.md)).
 
-## In sviluppo — Mucche
+## v0.0.79.0 — Le mucche scappano davvero (2026-11-30)
 
 - **Le mucche e le pecore scappano davvero**: spaventate possono correre per tutta l'isola, attraversando
   strade e sentieri, poi tornano al pascolo da sole. Prima usavano la mappa degli ostacoli della

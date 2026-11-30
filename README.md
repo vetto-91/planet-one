@@ -5,7 +5,8 @@ RPG 3D open source in terza persona, con grafica realistica PBR. Scritto in **Ru
 [egui](https://github.com/emilk/egui). Un naufrago si risveglia sulla spiaggia dell'Isola di Fontevivo
 senza ricordare nulla: la storia del Prologo lo porta fino al Continente del Nord.
 
-> **Stato**: ultimo rilascio **`v0.0.78.0`** (fase 15.22: camini cavi, forgia del fabbro accesa, lampadari, grata e
+> **Stato**: ultimo rilascio **`v0.0.79.0`** (fase 15.23: mucche e pecore spaventate scappano fuori dal pascolo e
+> tornano; prima, fase 15.22: camini cavi, forgia del fabbro accesa, lampadari, grata e
 > portoni sistemati; prima, fase 15.21: le guardie difendono il giocatore dai banditi e arrestano
 > chi le aggredisce; prima, fase 15.20: il fuoco crepita e chi si scotta si lamenta; prima, fase 15.19: il faro con le finestre vere, la cabina di vetro col
 > braciere e il fascio che illumina solo il mare; prima, fase 15.18: il ruscello in un canale fino al mare, con la schiuma

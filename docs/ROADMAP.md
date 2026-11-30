@@ -105,6 +105,7 @@ Strategia: **vertical slice prima**. Una demo giocabile (1 quest, 1 NPC, 1 nemic
 | 15.20 — Suoni del fuoco | Crepitio di falò, focolari e braciere del faro (sintetizzato, posizionale, solo vicino); lamenti del giocatore che si scotta, con un profilo di voce suo | `v0.0.76.0` |
 | 15.21 — Le guardie | Le guardie a piedi corrono contro i banditi che inseguono il giocatore; chi le aggredisce mette in allarme le guardie e, con poca vita, viene arrestato: cella, multa di metà delle monete, ore che passano, fuori dalla caserma (ADR 0071) | `v0.0.77.0` |
 | 15.22 — Edifici | Terreno piano sopra la Camera di Risonanza e cordolo della grata, ponte dei portoni più spesso, camini cavi e anneriti, forgia del fabbro con metallo fuso, scintille e fumo, lampadari a ogni luce delle stanze | `v0.0.78.0` |
+| 15.23 — Mucche | Mucche e pecore spaventate attraversano strade e sentieri e scappano fuori dal pascolo, poi tornano da sole; mappa del cammino solo per gli animali (paese murato ed edifici) | `v0.0.79.0` |
 
 ## Backlog (fasi future, non ancora pianificate nel dettaglio)
 
