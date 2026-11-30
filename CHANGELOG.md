@@ -2,7 +2,7 @@
 
 Formato versione: `vMAJOR.MINOR.FEATURE.BUGFIX` (vedi [docs/VERSIONING.md](docs/VERSIONING.md)).
 
-## In sviluppo — Lamenti nei combattimenti
+## v0.0.81.0 — Lamenti nei combattimenti (2026-11-30)
 
 - **Colpito, il giocatore si lamenta**: dai banditi (corpo a corpo e frecce) e dalle guardie dice a caso
   «Ahi!», «Ahia!», «Oooh!», «Argh!», «Accidenti!», «Uff!», al più uno ogni 1,8 s; nel fuoco restano

@@ -107,6 +107,7 @@ Strategia: **vertical slice prima**. Una demo giocabile (1 quest, 1 NPC, 1 nemic
 | 15.22 — Edifici | Terreno piano sopra la Camera di Risonanza e cordolo della grata, ponte dei portoni più spesso, camini cavi e anneriti, forgia del fabbro con metallo fuso, scintille e fumo, lampadari a ogni luce delle stanze | `v0.0.78.0` |
 | 15.23 — Mucche | Mucche e pecore spaventate attraversano strade e sentieri e scappano fuori dal pascolo, poi tornano da sole; mappa del cammino solo per gli animali (paese murato ed edifici) | `v0.0.79.0` |
 | 15.24 — Il cavo della Risonanza | Il cavo di rame della Luce Viva sotto il pozzo: tondo, col verderame, staffe, collare e piastra; si accende con una scintilla che corre verso est e si può esaminare | `v0.0.80.0` |
+| 15.25 — Lamenti nei combattimenti | Colpito da banditi, frecce e guardie, il giocatore si lamenta con la sua voce (sei battute, al più una ogni 1,8 s) | `v0.0.81.0` |
 
 ## Backlog (fasi future, non ancora pianificate nel dettaglio)
 
