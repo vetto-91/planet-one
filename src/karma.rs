@@ -638,12 +638,9 @@ pub fn give_gift(
         .iter()
         .filter(|(_, t, _)| {
             let to = (p - t.translation()).with_y(0.0);
-            // Davanti a lui: alle spalle la mano è quella del borseggio.
-            to.length() <= GIFT_RANGE
-                && to
-                    .normalize_or_zero()
-                    .dot((t.rotation() * Vec3::Z).with_y(0.0))
-                    >= -0.2
+            // Davanti a lui: alle spalle la mano è quella del borseggio. Gli abitanti guardano
+            // verso il loro −Z (`thievery::behind`); col +Z il regalo andava solo alle spalle.
+            facing_gift(to, t.rotation() * Vec3::NEG_Z)
         })
         .min_by(|a, b| {
             a.1.translation()
@@ -683,6 +680,12 @@ pub fn give_gift(
     info!("[KARMA] regalo a {}: {}", npc.name, gift.name());
 }
 
+/// Il giocatore, a `to` dall'abitante che guarda verso `facing`, è abbastanza vicino e davanti
+/// per fargli un regalo.
+fn facing_gift(to: Vec3, facing: Vec3) -> bool {
+    to.length() <= GIFT_RANGE && to.normalize_or_zero().dot(facing.with_y(0.0)) >= -0.2
+}
+
 pub fn plugin(app: &mut App) {
     app.init_resource::<Karma>()
         .init_resource::<Secrets>()
@@ -692,6 +695,15 @@ pub fn plugin(app: &mut App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gifts_go_to_the_front_not_to_the_back() {
+        // Un abitante che guarda verso −Z: davanti è −Z, alle spalle +Z.
+        let facing = Vec3::NEG_Z;
+        assert!(facing_gift(Vec3::new(0.0, 0.0, -1.3), facing));
+        assert!(!facing_gift(Vec3::new(0.0, 0.0, 1.1), facing));
+        assert!(!facing_gift(Vec3::new(0.0, 0.0, -3.0), facing));
+    }
 
     #[test]
     fn every_villager_has_a_complete_secret() {
