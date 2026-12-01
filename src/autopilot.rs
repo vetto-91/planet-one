@@ -1502,6 +1502,23 @@ pub fn snapshot(world: &mut World) -> Value {
         let want = (f64::from(w) * f64::from(scale) / 100.0).round() as i64;
         (i64::from(t.x) - want).abs() <= 1
     }));
+    // Le luci puntiformi (Fase 5): quante ce ne sono, quante visibili (le estrae il render) e quante
+    // accese davvero (intensità sopra zero), più quelle che fanno ombra.
+    let (mut total, mut visible, mut lit, mut shadows) = (0, 0, 0, 0);
+    let mut lights = world.query::<(&PointLight, &InheritedVisibility)>();
+    for (l, v) in lights.iter(world) {
+        total += 1;
+        if v.get() {
+            visible += 1;
+            if l.intensity > 0.0 {
+                lit += 1;
+            }
+            if l.shadow_maps_enabled {
+                shadows += 1;
+            }
+        }
+    }
+    state["luci"] = json!({"totali": total, "visibili": visible, "accese": lit, "ombre": shadows});
     // La shell: la riga scritta e l'ultima risposta (completamento col TAB, `completa`).
     let shell = world.resource::<crate::shell::Shell>();
     state["shell"] = json!({

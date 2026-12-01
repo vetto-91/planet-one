@@ -356,11 +356,12 @@ pub fn limit_frame_rate(settings: Res<AudioSettings>, mut deadline: Local<Option
 }
 
 /// Sistema: applica le opzioni quando cambiano, o quando un reset ha ricreato il sole.
-#[allow(clippy::type_complexity)]
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
 pub fn apply_graphics(
     mut commands: Commands,
     settings: Res<AudioSettings>,
     mut shadow_map: ResMut<DirectionalLightShadowMap>,
+    mut point_map: ResMut<bevy::light::PointLightShadowMap>,
     cameras: Query<Entity, With<Camera3d>>,
     mut suns: Query<(&mut DirectionalLight, &mut CascadeShadowConfig), With<Sun>>,
     fresh: Query<(), Added<Sun>>,
@@ -371,12 +372,33 @@ pub fn apply_graphics(
         return;
     }
     *last = Some(gfx);
-    let (cascades, size, distance) = gfx.shadows.params();
+    let (mut cascades, mut size, mut distance) = gfx.shadows.params();
+    // Fase 5, solo per le misure: `PLANET_ONE_OMBRE=cascate,mappa,distanza` sostituisce il preset.
+    if let Ok(v) = std::env::var("PLANET_ONE_OMBRE") {
+        let p: Vec<f32> = v.split(',').filter_map(|x| x.trim().parse().ok()).collect();
+        if let [c, m, d] = p[..] {
+            (cascades, size, distance) = (c as usize, m as usize, d);
+            info!(
+                "[GRAFICA] ombre del sole per la prova: {cascades} cascate, {size}, {distance} m"
+            );
+        }
+    }
+    // `PLANET_ONE_MAPPA_PUNTI=n` (solo misure, Fase 5): il lato della mappa d'ombra delle luci
+    // puntiformi (sei facce per luce).
+    if let Some(n) = std::env::var("PLANET_ONE_MAPPA_PUNTI")
+        .ok()
+        .and_then(|v| v.trim().parse::<usize>().ok())
+        && point_map.size != n
+    {
+        point_map.size = n;
+    }
     if shadow_map.size != size {
         shadow_map.size = size;
     }
     for (mut light, mut config) in &mut suns {
-        light.shadow_maps_enabled = gfx.shadows != Shadows::Off;
+        // `PLANET_ONE_OMBRE=0,…` (solo misure): il sole senza ombre, le luci puntiformi come prima.
+        light.shadow_maps_enabled = gfx.shadows != Shadows::Off && cascades > 0;
+        let cascades = cascades.max(1);
         *config = CascadeShadowConfigBuilder {
             num_cascades: cascades,
             minimum_distance: 0.5,
@@ -571,21 +593,36 @@ impl ShadowWanted {
 }
 
 /// Quante luci puntiformi fanno ombra insieme, secondo la qualità delle ombre.
+///
+/// Fase 5 (2026-12-01): ogni luce con ombra ridisegna la scena sei volte, una per faccia del cubo,
+/// ed era la voce più cara del gioco (senza, il paese di sera passava da 82 a 147 FPS sulla RTX
+/// 3080 Ti). Prima erano 1, 2, 3, 4 luci entro 30 m; ora l'ombra la fa solo la luce più vicina nel
+/// Medio, due nell'Alto, nessuna nel Basso e nell'Integrata (vedi [`point_shadow_range`]).
 pub fn point_shadow_budget(shadows: Shadows) -> usize {
     match shadows {
-        Shadows::Off => 0,
-        Shadows::Minimal => 1,
-        Shadows::Low => 2,
-        Shadows::Medium => 3,
-        Shadows::High => 4,
+        Shadows::Off | Shadows::Minimal | Shadows::Low => 0,
+        Shadows::Medium => 1,
+        Shadows::High => 2,
     }
 }
 
-/// Oltre questa distanza dalla camera una luce puntiforme non fa ombra.
-const POINT_SHADOW_RANGE: f32 = 30.0;
+/// Oltre questa distanza dalla camera una luce puntiforme non fa ombra: 12 m nel Medio (prima 30),
+/// 20 m nell'Alto. `PLANET_ONE_RAGGIO_PUNTI` la cambia per le misure.
+pub fn point_shadow_range(shadows: Shadows) -> f32 {
+    static OVERRIDE: std::sync::OnceLock<Option<f32>> = std::sync::OnceLock::new();
+    let over = *OVERRIDE.get_or_init(|| {
+        std::env::var("PLANET_ONE_RAGGIO_PUNTI")
+            .ok()
+            .and_then(|v| v.trim().parse().ok())
+    });
+    over.unwrap_or(match shadows {
+        Shadows::High => 20.0,
+        _ => 12.0,
+    })
+}
 
 /// Sceglie le luci che fanno ombra: tra quelle che la vogliono, accese e visibili entro
-/// [`POINT_SHADOW_RANGE`], solo le [`point_shadow_budget`] più vicine alla camera. Ricalcola
+/// [`point_shadow_range`], solo le [`point_shadow_budget`] più vicine alla camera. Ricalcola
 /// quattro volte al secondo, così le ombre non si accendono e spengono a ogni passo.
 pub fn budget_point_shadows(
     time: Res<Time>,
@@ -610,12 +647,18 @@ pub fn budget_point_shadows(
         return;
     };
     picks.clear();
+    let range = point_shadow_range(settings.gfx.shadows);
     picks.extend(lights.iter().filter_map(|(e, l, want, t, vis)| {
         let d = t.translation().distance(cam);
-        (want.0 && vis.get() && l.intensity > 1.0 && d <= POINT_SHADOW_RANGE).then_some((d, e))
+        (want.0 && vis.get() && l.intensity > 1.0 && d <= range).then_some((d, e))
     }));
     picks.sort_by(|a, b| a.0.total_cmp(&b.0));
-    picks.truncate(point_shadow_budget(settings.gfx.shadows));
+    // `PLANET_ONE_OMBRE_PUNTI=n` (solo misure, Fase 5): quante luci puntiformi fanno ombra.
+    let budget = std::env::var("PLANET_ONE_OMBRE_PUNTI")
+        .ok()
+        .and_then(|v| v.trim().parse().ok())
+        .unwrap_or_else(|| point_shadow_budget(settings.gfx.shadows));
+    picks.truncate(budget);
     for (e, mut l, ..) in &mut lights {
         let on = picks.iter().any(|(_, p)| *p == e);
         if l.shadow_maps_enabled != on {
@@ -642,6 +685,53 @@ fn keep_lit_meshes_visible(mut commands: Commands, lit: Query<Entity, CulledLitM
         commands
             .entity(e)
             .insert(bevy::camera::visibility::NoFrustumCulling);
+    }
+}
+
+/// Fase 5: un'ottimizzazione si può spegnere per confrontare prima e dopo nello stesso eseguibile,
+/// con `PLANET_ONE_SENZA=nome,nome` (`scripts/misura_fps.sh` alterna le corse con e senza).
+pub fn optimization_off(name: &str) -> bool {
+    static OFF: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    OFF.get_or_init(|| {
+        std::env::var("PLANET_ONE_SENZA")
+            .unwrap_or_default()
+            .split(',')
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .collect()
+    })
+    .iter()
+    .any(|o| o == name)
+}
+
+/// Una luce puntiforme nascosta da [`hide_dark_lights`] perché spenta.
+#[derive(Component)]
+pub struct DarkHidden;
+
+/// Fase 5: una luce spenta (intensità zero, per esempio un lampione di giorno) resta una luce
+/// visibile, e il render la estrae, la mette nei cluster e la fa calcolare allo shader per ogni
+/// pixel. Nel paese di giorno erano 36 lampioni spenti su 55 luci visibili. Qui la si nasconde
+/// finché resta spenta, e torna visibile appena si riaccende. Si toccano solo le luci nascoste da qui
+/// (`DarkHidden`): quelle che altri nascondono apposta (le luci degli interni) restano come sono. Si
+/// saltano le luci con una mesh o dei figli (nasconderle toglierebbe anche la fiamma o il corpo) e
+/// quelle che fanno ancora ombra (vedi [`keep_shadow_lights_extracted`]).
+#[allow(clippy::type_complexity)]
+fn hide_dark_lights(
+    mut commands: Commands,
+    mut lights: Query<
+        (Entity, &PointLight, &mut Visibility, Has<DarkHidden>),
+        (Without<Mesh3d>, Without<Children>),
+    >,
+) {
+    for (e, light, mut vis, hidden) in &mut lights {
+        let dark = light.intensity <= 0.0 && !light.shadow_maps_enabled;
+        if dark && !hidden && *vis != Visibility::Hidden {
+            *vis = Visibility::Hidden;
+            commands.entity(e).insert(DarkHidden);
+        } else if !dark && hidden {
+            *vis = Visibility::Inherited;
+            commands.entity(e).remove::<DarkHidden>();
+        }
     }
 }
 
@@ -703,6 +793,9 @@ pub fn plugin(app: &mut App) {
                 budget_point_shadows,
                 keep_lit_meshes_visible,
                 keep_shadow_lights_extracted.after(budget_point_shadows),
+                hide_dark_lights
+                    .after(budget_point_shadows)
+                    .run_if(|| !optimization_off("luci-spente")),
             ),
         )
         .add_systems(Last, limit_frame_rate);

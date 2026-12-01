@@ -97,3 +97,4 @@ Pro, contro, impatto sul codice e sulla roadmap.
 | 0070 | Il ruscello in un canale, sempre visibile, fino al mare | accettato |
 | 0071 | Le guardie difendono il giocatore e arrestano chi le aggredisce | accettato |
 | 0072 | Installazione guidata dell'IA dal gioco | accettato |
+| 0073 | Fase 5: le ombre delle luci e le luci spente | accettato |

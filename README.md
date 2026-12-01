@@ -376,7 +376,7 @@ già dati.
 | `tp x y z`, `tp chiesa`, `tp porta nord`, `tp marta`, `tp casa-media 1` | Teletrasporto |
 | `salta <ore>` | Fa passare ore e giorni come «Aspetta» (T) |
 | `appoggi` | Controlla che oggetti, mura e piante poggino sul terreno: conta i sospesi e i sepolti e scrive i casi peggiori nel log |
-| `diagnosi` | Spegne una parte del gioco alla volta (ombre, luci, particelle, vegetazione, animazioni, acqua, effetti, scala al 50%) e scrive nel log quanto costa ognuna; circa un minuto, da fermi |
+| `diagnosi` | Spegne una parte del gioco alla volta (ombre, luci, particelle, vegetazione, animazioni, acqua, effetti, scala al 50%) e scrive nel log quanto costa ognuna; circa un minuto, da fermi. «Ombre» spegne insieme quelle del sole e quelle delle luci: per separarle e per confronti precisi c'è `scripts/misura_fps.sh` (ADR 0073) |
 | `passepartout [off]`, `chiavi`, `dai mela 3` | Chiave che apre tutto, chi ha quali chiavi, oggetti |
 | `f3`, `f4`, `debug on`, `coordinate` | Collider, piazzamenti, tasti di debug, coordinate nell'HUD |
 | `ora 21.5`, `meteo neve`, `meteo auto` | Ora e meteo |

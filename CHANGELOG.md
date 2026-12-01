@@ -2,6 +2,19 @@
 
 Formato versione: `vMAJOR.MINOR.FEATURE.BUGFIX` (vedi [docs/VERSIONING.md](docs/VERSIONING.md)).
 
+## In sviluppo — Fase 5: le ombre delle luci
+
+- **Molti più FPS di sera, in paese e negli interni** (ADR 0073): ogni luce che fa ombra ridisegna la
+  scena sei volte, ed era la voce più cara del gioco. Ora fa ombra solo la luce accesa più vicina, entro
+  12 m, nel preset Medio (prima tre entro 30 m); due entro 20 m nell'Alto, nessuna nel Basso e
+  nell'Integrata. Sulla RTX 3080 Ti, a 1920×1080: dentro il forno da 79 a 125 FPS, il paese di sera da
+  84 a 132, il porto di sera da 83 a 117, il paese di giorno da 116 a 155.
+- **Le luci spente non pesano più**: un lampione spento di giorno era ancora una luce per il render (36
+  su 55 in piazza); ora si nasconde finché resta spento (+4–5% di giorno).
+- Le stagioni aggiornano solo ciò che cambia: la neve che si scioglie non riscrive più erba e fiori.
+- Misure: `scripts/misura_fps.sh` (mediana per vista, corse alternate con e senza un'ottimizzazione),
+  copioni `prove/fps-fase5.txt` e `prove/fps-meteo-cambio.txt`, stato del pilota `/luci`.
+
 ## In sviluppo — I due copioni che non passavano da soli
 
 - `ia-locale` gira con l'IA finta (`PLANET_ONE_AI_MOCK`): prova la chat da cima a fondo anche nel giro

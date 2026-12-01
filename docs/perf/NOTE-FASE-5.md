@@ -1,5 +1,12 @@
 # Note per la Fase 5 (prestazioni)
 
+> **Aggiornamento del 2026-12-01 (v0.0.90.0, [ADR 0073](../decisions/0073-fase-5-ombre-e-luci.md)).**
+> Separando le voci si è visto che le «ombre del sole» della diagnosi erano soprattutto le **ombre
+> delle luci puntiformi** (la diagnosi spegne le due cose insieme). Ora fa ombra una sola luce entro
+> 12 m nel Medio, e le luci spente si nascondono: +33–59% in paese, al porto e negli interni. Le
+> misure si fanno con `scripts/misura_fps.sh` e `prove/fps-fase5.txt`, a corse alternate. Il resto di
+> questa nota è com'era prima.
+
 Le regole del progetto rimandano le ottimizzazioni alla Fase 5 (AGENTS.md). Questa nota raccoglie
 ciò che le misure di fine novembre 2026 hanno già detto, così la Fase 5 parte da dati e non da
 impressioni. Non c'è nessuna modifica al gioco: solo misure e ipotesi da verificare.

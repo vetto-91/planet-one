@@ -1,0 +1,154 @@
+# Fase 5: FPS a inquadrature ferme, per confrontare le ottimizzazioni (prima e dopo). Da lanciare
+# senza limite di FPS e col preset Medio, con scripts/misura_fps.sh (mediana per vista dei campi fps
+# di stato-<vista>-<n>.json). Ogni vista aspetta 20 s prima di misurare: la scena appena raggiunta
+# prepara ancora materiali e ombre (vedi docs/perf/NOTE-FASE-5.md).
+# timeout: 900
+god on
+ia off
+meteo sereno
+meteo sereno
+ora 11
+tp -1.2 3 14
+camera 0 15 6
+aspetta 20
+dump paese-giorno-1
+aspetta 0.5
+dump paese-giorno-2
+aspetta 0.5
+dump paese-giorno-3
+aspetta 0.5
+dump paese-giorno-4
+aspetta 0.5
+dump paese-giorno-5
+aspetta 0.5
+dump paese-giorno-6
+aspetta 0.5
+dump paese-giorno-7
+aspetta 0.5
+dump paese-giorno-8
+aspetta 0.5
+dump paese-giorno-9
+aspetta 0.5
+dump paese-giorno-10
+aspetta 0.5
+dump paese-giorno-11
+aspetta 0.5
+dump paese-giorno-12
+aspetta 0.5
+meteo sereno
+ora 21
+tp -1.2 3 14
+camera 0 15 6
+aspetta 20
+dump paese-sera-1
+aspetta 0.5
+dump paese-sera-2
+aspetta 0.5
+dump paese-sera-3
+aspetta 0.5
+dump paese-sera-4
+aspetta 0.5
+dump paese-sera-5
+aspetta 0.5
+dump paese-sera-6
+aspetta 0.5
+dump paese-sera-7
+aspetta 0.5
+dump paese-sera-8
+aspetta 0.5
+dump paese-sera-9
+aspetta 0.5
+dump paese-sera-10
+aspetta 0.5
+dump paese-sera-11
+aspetta 0.5
+dump paese-sera-12
+aspetta 0.5
+meteo sereno
+ora 11
+tp 30 4 40
+camera 90 10 6
+aspetta 20
+dump campagna-giorno-1
+aspetta 0.5
+dump campagna-giorno-2
+aspetta 0.5
+dump campagna-giorno-3
+aspetta 0.5
+dump campagna-giorno-4
+aspetta 0.5
+dump campagna-giorno-5
+aspetta 0.5
+dump campagna-giorno-6
+aspetta 0.5
+dump campagna-giorno-7
+aspetta 0.5
+dump campagna-giorno-8
+aspetta 0.5
+dump campagna-giorno-9
+aspetta 0.5
+dump campagna-giorno-10
+aspetta 0.5
+dump campagna-giorno-11
+aspetta 0.5
+dump campagna-giorno-12
+aspetta 0.5
+meteo sereno
+ora 21
+tp 6 3 90
+camera 200 12 7
+aspetta 20
+dump porto-sera-1
+aspetta 0.5
+dump porto-sera-2
+aspetta 0.5
+dump porto-sera-3
+aspetta 0.5
+dump porto-sera-4
+aspetta 0.5
+dump porto-sera-5
+aspetta 0.5
+dump porto-sera-6
+aspetta 0.5
+dump porto-sera-7
+aspetta 0.5
+dump porto-sera-8
+aspetta 0.5
+dump porto-sera-9
+aspetta 0.5
+dump porto-sera-10
+aspetta 0.5
+dump porto-sera-11
+aspetta 0.5
+dump porto-sera-12
+aspetta 0.5
+meteo sereno
+ora 18
+tp 2.55 0.74 19.33
+camera 120 10 3
+aspetta 20
+dump forno-dentro-1
+aspetta 0.5
+dump forno-dentro-2
+aspetta 0.5
+dump forno-dentro-3
+aspetta 0.5
+dump forno-dentro-4
+aspetta 0.5
+dump forno-dentro-5
+aspetta 0.5
+dump forno-dentro-6
+aspetta 0.5
+dump forno-dentro-7
+aspetta 0.5
+dump forno-dentro-8
+aspetta 0.5
+dump forno-dentro-9
+aspetta 0.5
+dump forno-dentro-10
+aspetta 0.5
+dump forno-dentro-11
+aspetta 0.5
+dump forno-dentro-12
+aspetta 0.5
+esci
