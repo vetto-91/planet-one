@@ -39,6 +39,23 @@ neve, 1920×1080, preset Medio, RTX 3080 Ti su Linux:
 Le voci fra −6% e +0% sono rumore di misura. Contano soltanto le ombre del sole e le luci
 puntiformi; la scala al 50% non aiuta, quindi in piazza il limite non è il numero di pixel.
 
+Rifatta il 1° dicembre con la v0.0.86.0, stesso punto e stessa scheda, col sereno e il preset Medio
+(`PLANET_ONE_GFX=medio`), lasciando 25 secondi alla scena prima della diagnosi:
+
+| ora | tutto acceso | ombre del sole | luci puntiformi | il resto |
+|---|---|---|---|---|
+| 11 (due prove) | 8,7–9,1 ms (109–115 FPS) | **+20%, +26%** | **+12%, +16%** | fra −9% e +3% |
+| 21 | 12,1 ms (83 FPS) | **+43%** | −7% | fra −5% e −1% |
+
+Le ombre del sole restano la voce più grande, e di sera pesano il doppio. Le luci puntiformi costano
+di giorno e non di sera: da capire (di sera molte sono dentro le case o dietro i muri?). Il resto
+non costa niente.
+
+**Attenzione alla prima misura.** Una diagnosi lanciata dopo soli 6 secondi in piazza ha dato
+12,9 ms con tutto acceso e risparmi del 20–30% per *ogni* voce, perché la scena si stava ancora
+assestando (materiali e ombre preparati la prima volta). Prima della `diagnosi` vanno lasciati almeno
+20 secondi.
+
 ### Sul PC Windows: ombre del sole, più di sera
 
 Dal [resoconto della prova su Windows](../beta/RESOCONTO-WINDOWS-FPS.md) (28 novembre, v0.0.71.0,
@@ -60,7 +77,7 @@ ombra) la stessa diagnosi dava +65% per le ombre del sole e +40% per le luci neg
 Ipotesi, in ordine di guadagno atteso. Ognuna va misurata con la stessa diagnosi in piazza, di
 giorno e di sera, prima e dopo.
 
-1. **Ombre del sole nel paese.** Distanza delle cascate, numero di cascate e risoluzione della mappa
+1. **Ombre del sole nel paese** (20–43% del fotogramma, di sera il doppio che di giorno). Distanza delle cascate, numero di cascate e risoluzione della mappa
    d'ombra per preset (`src/graphics.rs`). Nel paese gli edifici sono vicini: forse bastano cascate
    più corte. Di sera il costo raddoppia: da provare un limite alla lunghezza delle ombre col sole
    basso.
@@ -75,8 +92,8 @@ giorno e di sera, prima e dopo.
 
 ## Attenzione alla scheda video del container
 
-Dal pomeriggio del 30 novembre, nel container la RTX 3080 Ti non risponde (`nvidia-smi`: «Failed to
-initialize NVML: Unknown Error») e il gioco gira sulla Intel integrata. Una diagnosi in piazza fatta
-così, con la v0.0.85.0, dà 26 FPS di giorno e percentuali diverse: **non va confrontata** con quelle
-sopra. Prima di misurare per la Fase 5, controllare nel log la riga `AdapterInfo` (deve dire
-NVIDIA).
+Il pomeriggio del 30 novembre la RTX 3080 Ti del container ha smesso di rispondere (`nvidia-smi`:
+«Failed to initialize NVML: Unknown Error») e il gioco è passato da solo alla Intel integrata: una
+diagnosi in piazza così dava 26 FPS di giorno e percentuali diverse, da non confrontare con quelle
+sopra. Il 1° dicembre la scheda è tornata. Prima di misurare per la Fase 5, controllare nel log la
+riga `AdapterInfo` (deve dire NVIDIA).
