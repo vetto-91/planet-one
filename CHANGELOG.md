@@ -2,7 +2,7 @@
 
 Formato versione: `vMAJOR.MINOR.FEATURE.BUGFIX` (vedi [docs/VERSIONING.md](docs/VERSIONING.md)).
 
-## In sviluppo — L'IA si installa dal gioco
+## v0.0.87.0 — L'IA si installa dal gioco (2026-12-01)
 
 - **Al primo avvio il gioco propone l'IA dei dialoghi** (ADR 0072): mostra il PC (scheda video e sua
   memoria, RAM, core, spazio libero), consiglia un modello e dice se è adatto. Se il PC è al limite
