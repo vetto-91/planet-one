@@ -2,6 +2,15 @@
 
 Formato versione: `vMAJOR.MINOR.FEATURE.BUGFIX` (vedi [docs/VERSIONING.md](docs/VERSIONING.md)).
 
+## In sviluppo — I due copioni che non passavano da soli
+
+- `ia-locale` gira con l'IA finta (`PLANET_ONE_AI_MOCK`): prova la chat da cima a fondo anche nel giro
+  dei copioni, dove non c'è Ollama. La prova con un modello vero è `prove/ia-installa/chat-vera.txt`,
+  da lanciare a mano.
+- `scala-ritorno` dichiara `# finestra: si`: senza `--con-finestra` viene saltato invece di fallire, con
+  la finestra passa. Non confronta più numeri fissi: lo stato del pilota dice la scala (`/vista/scala`) e
+  se l'immagine della camera ha la misura giusta per la finestra (`/vista/scala_giusta`).
+
 ## v0.0.89.0 — TAB nella shell (2026-12-01)
 
 - **La shell completa col TAB** (richiesta della beta 067): il comando e i suoi argomenti, `on`/`off`, le

@@ -11,7 +11,8 @@
 # le risoluzioni più grandi dello schermo restano senza finestra); --con-casse fa suonare le casse.
 #
 # Ogni copione ha al più TIMEOUT secondi (di base 600); un copione lungo può dichiarare il suo con una
-# riga «# timeout: secondi» (fps-nel-tempo).
+# riga «# timeout: secondi» (fps-nel-tempo). Un copione con la riga «# finestra: si» prova qualcosa che
+# esiste solo con la finestra vera (scala-ritorno): senza --con-finestra viene saltato.
 #
 # Risoluzioni standard, come un giocatore vero: 720p (1280x720), 1080p (1920x1080),
 # 1440p (2560x1440), 4k (3840x2160). --risoluzioni sceglie:
@@ -124,6 +125,13 @@ for run in "${runs[@]}"; do
   extra=$(sed -n 's/^# env: //p' "$s" | grep -v '^PLANET_ONE_SIZE=' | tr '\n' ' ')
   # Tempo massimo proprio del copione: riga «# timeout: secondi» (i copioni lunghi, es. fps-nel-tempo).
   limit=$(sed -n 's/^# timeout: *\([0-9][0-9]*\).*/\1/p' "$s" | head -1)
+  # Copioni che provano qualcosa che esiste solo con la finestra vera: riga «# finestra: si»
+  # (scala-ritorno). Senza --con-finestra si saltano, invece di fallire.
+  if grep -q '^# finestra: si' "$s" && [ $window -eq 0 ]; then
+    echo "| \`$key\` | $res | ⏭️ saltato (lancialo con --con-finestra) | — | — | — | — | — | — | — |" >> "$report"
+    echo "$key ($res): saltato (serve la finestra: --con-finestra)"
+    continue
+  fi
   w=${res%x*}; h=${res#*x}
   if [ -z "${PLANET_ONE_HEADLESS:-}" ] && [ "$screen_area" -gt 0 ] && [ $((w * h)) -ge "$screen_area" ]; then
     extra="$extra PLANET_ONE_HEADLESS=1"; shown="$res (senza finestra)"

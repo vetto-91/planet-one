@@ -1,0 +1,30 @@
+# Chat con un modello vero (fuori dal giro dei copioni: scarica davvero, circa 3,7 GB la prima volta).
+# Installa Ollama e llama3.2:3b, il più leggero, se non ci sono, poi parla con Marta. Da lanciare con
+# una cartella dati da tenere fra una prova e l'altra, per non riscaricare:
+#   PLANET_ONE_DATA_DIR=~/planet-one-prova-ia scripts/beta_check.sh prove/ia-installa/chat-vera.txt
+# timeout: 3600
+god on
+ia installa llama3.2:3b
+attendi /ia/installazione/finito = true 3000
+verifica /ia/installazione/errore = null
+ia on
+aspetta 3
+tp marta
+attendi npc:marta:modo = Ready 60
+guarda marta
+premi e
+aspetta 1
+avanza
+scegli parliamo
+aspetta 1
+verifica app = Chat
+attendi /chat/turni >= 1 300
+di Buongiorno! Che cosa vendi oggi?
+attendi /chat/turni >= 3 300
+dump risposta
+foto chat
+verifica /chat/errore = null
+chiudi
+aspetta 1
+verifica app = Playing
+esci

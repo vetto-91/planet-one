@@ -1,5 +1,7 @@
-# Chat con l'IA locale (Ollama su questo computer): si parla con un abitante e si attende la risposta.
-# Se Ollama non è attivo il copione fallisce alla prima verifica sulla chat.
+# Chat con l'IA: si parla con un abitante, si apre «Parliamo d'altro…», si scrive e si attende la
+# risposta. Gira con l'IA finta (risposte fisse, niente Ollama), così passa anche nel giro dei copioni,
+# dove la cartella dati è sempre nuova. La prova con un modello vero è prove/ia-installa/chat-vera.txt.
+# env: PLANET_ONE_AI_MOCK=1
 god on
 ia on
 aspetta 5

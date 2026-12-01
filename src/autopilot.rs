@@ -1491,6 +1491,17 @@ pub fn snapshot(world: &mut World) -> Value {
         .map(|w| w.physical_width());
     state["vista"]["bersaglio_x"] = json!(target.map(|t| t.x));
     state["vista"]["finestra_x"] = json!(window);
+    // La scala di rendering e se l'immagine della camera ha la misura giusta per la finestra
+    // (`render_scale`, ADR 0058): niente numeri fissi nei copioni, che girano a misure diverse.
+    let scale = world
+        .resource::<crate::audio::AudioSettings>()
+        .gfx
+        .render_scale;
+    state["vista"]["scala"] = json!(scale);
+    state["vista"]["scala_giusta"] = json!(target.zip(window).map(|(t, w)| {
+        let want = (f64::from(w) * f64::from(scale) / 100.0).round() as i64;
+        (i64::from(t.x) - want).abs() <= 1
+    }));
     // La shell: la riga scritta e l'ultima risposta (completamento col TAB, `completa`).
     let shell = world.resource::<crate::shell::Shell>();
     state["shell"] = json!({
