@@ -71,6 +71,7 @@ mod seasons;
 mod settings_ui;
 mod sfx;
 mod shell;
+mod shell_complete;
 mod shop;
 mod side_scenes;
 mod skills;

@@ -123,7 +123,6 @@ Strategia: **vertical slice prima**. Una demo giocabile (1 quest, 1 NPC, 1 nemic
   - faro rifatto: più alto, scala esterna, riflettore su ingranaggi;
   - mappe dei sotterranei;
   - isola e continente in un'unica mappa con coordinate comuni;
-  - completamento con TAB nella shell;
   - F12 con l'elenco delle segnalazioni da cancellare e un tasto «Annulla».
 - **Continente del Nord**: missioni ed eventi (oggi è esplorabile, con abitanti e negozi).
 - **Game over / schermata di vittoria**: non ancora implementate.

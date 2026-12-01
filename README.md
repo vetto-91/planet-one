@@ -364,7 +364,11 @@ nuovo prende un profilo da `scripts/assign_voci.py`.
 ### Shell dei trucchi (tasto `\`)
 
 Giocando normalmente non ci sono trucchi. Il tasto `\` apre una shell; Esc o `\` la chiudono. A ogni avvio
-si riparte con tutto spento. `aiuto` mostra i comandi:
+si riparte con tutto spento. `aiuto` mostra i comandi. **TAB completa** il comando e i suoi argomenti:
+`on`/`off`, le parti fisse (`meteo pio` → `meteo pioggia`) e i nomi del mondo (abitanti e luoghi per
+`tp`, `vai`, `dove`, `dietro`; oggetti per `dai`; abilità, incantesimi, missioni, modelli dell'IA). Se
+le scelte sono più d'una, completa la parte comune e le elenca. Freccia su e giù richiamano i comandi
+già dati.
 
 | Comando | Effetto |
 |---|---|
@@ -379,6 +383,7 @@ si riparte con tutto spento. `aiuto` mostra i comandi:
 | `missioni`, `missione <id> <tappa>`, `veloce [luogo]`, `regione <isola\|nord>` | Storia, viaggio veloce e regioni |
 | `abilita`, `livello <n>`, `talento <abilità>`, `stat forza 15` | Personaggio |
 | `ia [on\|off]`, `ia modelli`, `ia modello <nome>` | Dialoghi IA, sempre e solo locali |
+| `ia installa [modello] [voci] [amd] [microfono]`, `ia scarica\|elimina <modello>`, `ia amd`, `ia microfono`, `ia hardware`, `ia finestra` | Installazione dell'IA dal gioco (ADR 0072) |
 | `tts [on\|off]`, `tts voci`, `tts voce <nome\|auto>` | Voce IA |
 | `stt [on\|off]`, `stt modelli`, `stt modello <nome>` | Microfono nella chat |
 | `vai`, `dove`, `guarda`, `foto`, `dump`, `copione <file>` | Comandi del pilota automatico |

@@ -195,6 +195,8 @@ pub struct Shell {
     pub pending: Vec<String>,
     history: Vec<String>,
     cursor: Option<usize>,
+    /// Un TAB chiesto dal pilota automatico (`completa <riga>`): stessa strada del tasto.
+    pub tab_request: bool,
 }
 
 impl Shell {
@@ -1725,11 +1727,66 @@ pub fn apply_cheats(
     }
 }
 
+/// I nomi del mondo per il completamento col TAB (`shell_complete`).
+#[derive(SystemParam)]
+pub struct ShellNames<'w, 's> {
+    npcs: Query<'w, 's, &'static Npc>,
+    village: Res<'w, crate::village::VillageInfo>,
+    homes: Res<'w, crate::world_props::Homes>,
+    missions: Res<'w, crate::quests::missions::Missions>,
+    known: Res<'w, crate::places::Known>,
+}
+
+impl ShellNames<'_, '_> {
+    fn vocab(&self) -> crate::shell_complete::Vocab {
+        let mut places: Vec<String> = self
+            .village
+            .gates
+            .iter()
+            .map(|g| format!("porta {}", g.name.to_lowercase()))
+            .collect();
+        places.extend(self.homes.list.iter().map(|h| h.kind.to_lowercase()));
+        let prefix = format!("{}|", crate::region::current().key());
+        crate::shell_complete::Vocab {
+            people: self.npcs.iter().map(|n| n.name.to_lowercase()).collect(),
+            places,
+            missions: self.missions.list.iter().map(|m| m.id.clone()).collect(),
+            known: self
+                .known
+                .0
+                .keys()
+                .filter_map(|k| k.strip_prefix(&prefix))
+                .map(str::to_lowercase)
+                .collect(),
+        }
+    }
+}
+
 /// Sistema (egui): pannello della shell, con registro e riga di comando.
-pub fn shell_panel(mut contexts: EguiContexts, mut shell: ResMut<Shell>) {
+pub fn shell_panel(mut contexts: EguiContexts, mut shell: ResMut<Shell>, names: ShellNames) {
     let Ok(ctx) = contexts.ctx_mut() else {
         return;
     };
+    // TAB completa (prima che egui lo usi per spostare il fuoco fuori dalla riga).
+    let tab = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Tab))
+        || std::mem::take(&mut shell.tab_request);
+    let mut moved_to_end = false;
+    if tab {
+        let line = shell.input.clone();
+        if let Some(c) = crate::shell_complete::complete(&line, HELP, &names.vocab()) {
+            if c.options.len() > 1 {
+                let shown: Vec<&str> = c.options.iter().take(40).map(String::as_str).collect();
+                let more = c.options.len().saturating_sub(40);
+                shell.say(if more > 0 {
+                    format!("{} … e altri {more}", shown.join(" · "))
+                } else {
+                    shown.join(" · ")
+                });
+            }
+            shell.input = c.line;
+            moved_to_end = true;
+        }
+    }
     let (enter, up, down) = ctx.input(|i| {
         (
             i.key_pressed(egui::Key::Enter),
@@ -1761,8 +1818,20 @@ pub fn shell_panel(mut contexts: EguiContexts, mut shell: ResMut<Shell>) {
                 let edit = egui::TextEdit::singleline(&mut shell.input)
                     .desired_width(f32::INFINITY)
                     .font(egui::TextStyle::Monospace)
-                    .hint_text("comando (aiuto per l'elenco, \\ per chiudere)");
-                ui.add(edit).request_focus();
+                    .hint_text("comando (aiuto per l'elenco, TAB completa, \\ per chiudere)");
+                let edit_id = ui.make_persistent_id("shell_input");
+                let response = ui.add(edit.id(edit_id));
+                response.request_focus();
+                // Dopo un completamento il cursore va in fondo alla riga.
+                if moved_to_end
+                    && let Some(mut state) = egui::TextEdit::load_state(ui.ctx(), edit_id)
+                {
+                    let end = egui::text::CCursor::new(shell.input.chars().count());
+                    state
+                        .cursor
+                        .set_char_range(Some(egui::text::CCursorRange::one(end)));
+                    state.store(ui.ctx(), edit_id);
+                }
             });
         });
     // Il tasto che apre o chiude la shell non deve finire nel testo.

@@ -2,6 +2,16 @@
 
 Formato versione: `vMAJOR.MINOR.FEATURE.BUGFIX` (vedi [docs/VERSIONING.md](docs/VERSIONING.md)).
 
+## In sviluppo — TAB nella shell
+
+- **La shell completa col TAB** (richiesta della beta 067): il comando e i suoi argomenti, `on`/`off`, le
+  parti fisse (`meteo pio` → `meteo pioggia`, `ia scarica gemma4:e4` → `gemma4:e4b`) e i nomi del mondo,
+  anche di più parole: abitanti e luoghi per `tp`, `vai`, `dove`, `dietro`, `davanti` (`tp porta n` →
+  `tp porta nord`), oggetti per `dai`, abilità, statistiche, incantesimi, missioni, luoghi scoperti,
+  modelli dell'IA. Con più scelte completa la parte comune e le elenca.
+- Pilota: `completa <riga>` (scrive la riga e preme TAB), stato `/shell/riga` e `/shell/ultima`.
+  Copione `prove/shell-tab.txt`.
+
 ## v0.0.88.0 — Schede AMD e microfono dal gioco (2026-12-01)
 
 - **Schede AMD** (ADR 0072): con una Radeon dedicata l'installazione propone, già spuntato, il supporto

@@ -1,0 +1,41 @@
+# Completamento col TAB nella shell dei trucchi: comandi, parti fisse e nomi del mondo (abitanti,
+# luoghi, oggetti, missioni). `completa <riga>` scrive la riga e chiede un TAB, come il tasto.
+god on
+missioni on
+aspetta 3
+completa me
+aspetta 0.5
+verifica app = Shell
+verifica /shell/riga = meteo
+completa meteo pio
+aspetta 0.5
+verifica /shell/riga = meteo pioggia
+completa ia scarica gemma4:e4
+aspetta 0.5
+verifica /shell/riga = ia scarica gemma4:e4b
+# Nomi di più parole: le porte del paese e gli abitanti in scena.
+completa tp porta n
+aspetta 0.5
+verifica /shell/riga = tp porta nord
+completa tp guardia m
+aspetta 0.5
+verifica /shell/riga = tp guardia mario
+completa dietro mar
+aspetta 0.5
+verifica /shell/riga = dietro marta
+# Più scelte: si completa la parte comune e la shell le elenca.
+completa tp guardia
+aspetta 0.5
+verifica /shell/riga contiene tp guardia
+verifica /shell/ultima contiene guardia mario
+completa dai poz
+aspetta 0.5
+verifica /shell/riga contiene dai pozione
+completa missione qs1
+aspetta 0.5
+verifica /shell/ultima contiene qs12
+foto elenco
+chiudi
+aspetta 0.5
+verifica app = Playing
+esci

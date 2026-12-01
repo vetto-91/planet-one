@@ -108,7 +108,7 @@ Su Linux servono `libudev`, `alsa` e un driver Vulkan.
 - `src/karma.rs` + `assets/world/segreti.txt`: karma, fiducia per abitante, regali e segreti confidati (`deed`, `trust`; ADR 0040); sblocchi, indizi (`CLUES`) e valori (`deed_as`, `praise`; ADR 0045); scheda «Volti e segreti» in `menu.rs`.
 - `src/tailing.rs`: pedinare un abitante la sera (`pedina:` in `abitanti.txt`, fase `Secret` della routine; ADR 0045).
 - `src/containers.rs`: inventari dei mobili (`AppState::Container`, capienze, contenuto iniziale; ADR 0023).
-- `src/shell.rs`: shell dei trucchi (tasto `\`, `AppState::Shell`, `Cheats` non salvata; ADR 0021).
+- `src/shell.rs`: shell dei trucchi (tasto `\`, `AppState::Shell`, `Cheats` non salvata; ADR 0021); completamento col TAB in `src/shell_complete.rs` (comandi dall'aiuto, argomenti fissi, nomi del mondo in `Vocab`), nel pilota `completa <riga>` e stato `/shell/riga`.
 - `src/interiors.rs`: arredi, solai e scale degli edifici (ADR 0019), porte e luci in `world_props.rs`, spiazzi in `terrain.rs`, letti in `abitanti.txt` (`casa:`).
 - `src/village.rs` e `src/buildings.rs`: villaggio murato (mura da piazzamenti `muro`, cancelli, edifici procedurali con parti per materiale PBR e UV in metri; ADR 0007, ADR 0016; dati in `assets/world/villaggio.txt`); di notte gli abitanti aprono i cancelli chiusi (`gate_for_villagers`, ADR 0062).
 - `src/guards.rs`: le guardie corrono contro i banditi che inseguono il giocatore e, se aggredite, lo inseguono e lo arrestano (multa, ore in cella, fuori dalla caserma); movimento in `villagers::charge`, shell `bandito`, stato `/guardie` (ADR 0071).

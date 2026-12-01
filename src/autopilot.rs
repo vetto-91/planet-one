@@ -880,6 +880,13 @@ pub fn run_autopilot(
             info!("[PILOTA] presi {moved} oggetti dal mobile");
         }
         "chiudi" | "close" => ui.next.set(crate::AppState::Playing),
+        "completa" | "tab" => {
+            // La shell aperta con la riga scritta, e un TAB (come il tasto, `shell::shell_panel`).
+            let text = line.split_once(' ').map_or("", |(_, t)| t);
+            shell.input = text.to_string();
+            shell.tab_request = true;
+            ui.next.set(crate::AppState::Shell);
+        }
         "di" | "say" => {
             if *state.get() == crate::AppState::Chat {
                 ui.chat.action = Some(crate::ai::ChatAction::Send(words[1..].join(" ")));
@@ -1484,6 +1491,13 @@ pub fn snapshot(world: &mut World) -> Value {
         .map(|w| w.physical_width());
     state["vista"]["bersaglio_x"] = json!(target.map(|t| t.x));
     state["vista"]["finestra_x"] = json!(window);
+    // La shell: la riga scritta e l'ultima risposta (completamento col TAB, `completa`).
+    let shell = world.resource::<crate::shell::Shell>();
+    state["shell"] = json!({
+        // Senza lo spazio che il completamento lascia in fondo per l'argomento dopo.
+        "riga": shell.input.trim_end(),
+        "ultima": shell.log.last(),
+    });
     // La refurtiva non ancora confiscata: monete e oggetti dei bauli altrui (per nome).
     let thievery = world.resource::<crate::thievery::Thievery>();
     let stolen: serde_json::Map<String, Value> = thievery
