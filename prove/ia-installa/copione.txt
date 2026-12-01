@@ -1,0 +1,54 @@
+# Installazione guidata dell'IA senza internet (ADR 0072). Da lanciare SOLO con
+# scripts/prova_ia_installa.sh: prepara un finto Ollama, un finto Piper e un server locale
+# (PLANET_ONE_AI_MIRROR). Senza, `ia installa` scaricherebbe davvero da internet.
+god on
+meteo sereno
+aspetta 2
+verifica /ia/installazione = null
+verifica /ia/finestra = false
+# La finestra della proposta: il PC, il consiglio, il modello, le voci.
+ia finestra
+aspetta 1
+verifica /ia/finestra = true
+foto proposta
+# Tutto insieme: Ollama (scarico, controllo dell'hash, scompatto), avvio, modello, voci.
+ia installa qwen3:4b voci
+aspetta 1
+verifica /ia/installazione/in_corso = true
+attendi /ia/installazione/passo = Scarico il modello 60
+aspetta 3
+foto progresso
+attendi /ia/installazione/finito = true 120
+aspetta 0.5
+foto installata
+verifica /ia/installazione/errore = null
+verifica /ia/installazione/fatti = 6
+# Un altro modello dall'elenco.
+ia scarica llama3.2:3b
+attendi /ia/installazione/finito = true 60
+verifica /ia/installazione/errore = null
+# Annullato a metà.
+ia scarica gemma4:e2b
+aspetta 2
+verifica /ia/installazione/in_corso = true
+ia annulla
+attendi /ia/installazione/finito = true 30
+verifica /ia/installazione/errore = annullato
+# Un modello che Ollama non conosce: l'errore di Ollama arriva al giocatore.
+ia scarica inesistente:1b
+attendi /ia/installazione/finito = true 30
+verifica /ia/installazione/errore contiene does not exist
+# La gestione dei modelli (Ollama c'è: si apre l'elenco).
+ia finestra
+aspetta 3
+foto modelli
+# Togliere un modello.
+ia elimina llama3.2:3b
+attendi /ia/installazione/finito = true 30
+verifica /ia/installazione/errore = null
+# Una seconda installazione salta ciò che c'è già (Ollama, archivio, scompattamento).
+ia installa qwen3:4b
+attendi /ia/installazione/finito = true 60
+verifica /ia/installazione/errore = null
+verifica /ia/installazione/saltati = 3
+esci

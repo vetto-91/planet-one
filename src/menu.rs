@@ -389,6 +389,9 @@ pub fn ui(
                                         .color(crate::ui_style::GOLD),
                                 );
                                 ui.label(crate::version::GAME_VERSION);
+                                if let Some(line) = crate::ai::setup_ui::status_line() {
+                                    ui.label(line);
+                                }
                                 ui.add_space(12.0);
                                 let bsize = egui::vec2(260.0, 40.0);
                                 let btn =

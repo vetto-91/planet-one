@@ -485,6 +485,7 @@ fn main() -> AppExit {
                 }),
                 main_menu::loading_ui.run_if(in_state(AppState::Loading)),
                 settings_ui::settings_window,
+                ai::setup_ui::ai_setup_window,
                 save::draw_notice,
                 cutscene::draw_cutscene,
             )

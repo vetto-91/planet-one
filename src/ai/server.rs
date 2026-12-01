@@ -526,10 +526,27 @@ fn kill_orphans(exe: &std::path::Path) {
 #[cfg(not(target_os = "linux"))]
 fn kill_orphans(_: &std::path::Path) {}
 
-/// Sistema: accende e spegne il server insieme alla IA (menu Esc o shell).
-pub fn follow_ai_switch(settings: Res<crate::audio::AudioSettings>, mut last: Local<Option<bool>>) {
+/// Sistema: accende e spegne il server insieme alla IA (menu Esc o shell). Con l'IA accesa e Ollama
+/// mancante ricontrolla ogni tanto: un Ollama installato a gioco aperto (dalla finestra dell'IA o con
+/// lo script) parte da solo.
+pub fn follow_ai_switch(
+    settings: Res<crate::audio::AudioSettings>,
+    time: Res<Time<Real>>,
+    mut last: Local<Option<bool>>,
+    mut recheck: Local<f32>,
+) {
     let before = last.replace(settings.ai_enabled);
     if before == Some(settings.ai_enabled) {
+        if settings.ai_enabled && state() == ServerState::Missing {
+            *recheck -= time.delta_secs();
+            if *recheck <= 0.0 {
+                *recheck = 10.0;
+                if find_ollama().is_some() {
+                    info!("[IA] Ollama trovato: lo avvio");
+                    start();
+                }
+            }
+        }
         return;
     }
     if settings.ai_enabled {

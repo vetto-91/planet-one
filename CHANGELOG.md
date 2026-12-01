@@ -2,6 +2,22 @@
 
 Formato versione: `vMAJOR.MINOR.FEATURE.BUGFIX` (vedi [docs/VERSIONING.md](docs/VERSIONING.md)).
 
+## In sviluppo — L'IA si installa dal gioco
+
+- **Al primo avvio il gioco propone l'IA dei dialoghi** (ADR 0072): mostra il PC (scheda video e sua
+  memoria, RAM, core, spazio libero), consiglia un modello e dice se è adatto. Se il PC è al limite
+  avvisa: potresti avere problemi; in caso, spegni l'IA nelle Impostazioni e riavvia il gioco. Si può
+  installare, rimandare o rinunciare.
+- **Installazione con il progresso**: Ollama, il modello e le voci dei personaggi, con una barra per ogni
+  passo (MB, velocità, tempo che manca). Si può annullare o continuare a giocare mentre scarica.
+  Ollama arriva dalla release ufficiale ed è controllato con lo SHA-256; il gioco resta senza TLS
+  (scarica il `curl` del sistema).
+- **Altre IA quando vuoi**: dal menu principale, «IA per i dialoghi» (o Impostazioni → Gioco), sette
+  modelli da 2 a 8 GB con il consiglio per il tuo PC: Scarica, Usa, Togli.
+- Un Ollama installato a gioco aperto (anche con lo script) parte da solo.
+- Shell: `ia installa [modello] [voci]`, `ia scarica|elimina <modello>`, `ia annulla`, `ia hardware`,
+  `ia finestra`. Prova senza internet: `scripts/prova_ia_installa.sh`.
+
 ## v0.0.86.0 — La refurtiva dei bauli (2026-11-30)
 
 - **Ciò che si prende dal baule di qualcuno è refurtiva** (ADR 0071): i bauli chiusi a chiave nelle

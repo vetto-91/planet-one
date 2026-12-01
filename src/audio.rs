@@ -25,7 +25,7 @@ fn is_night_music(clock: &crate::daynight::GameClock) -> bool {
 const DEFAULT_MUSIC_VOLUME: f32 = 0.6;
 const DEFAULT_AMBIENT_VOLUME: f32 = 0.6;
 /// Modello e host predefiniti dei dialoghi IA (solo locale).
-const DEFAULT_AI_MODEL: &str = "gemma4:e4b";
+pub const DEFAULT_AI_MODEL: &str = "gemma4:e4b";
 const DEFAULT_AI_HOST: &str = "http://127.0.0.1:11434";
 /// Volume iniziale delle voci (0..1).
 const DEFAULT_VOICE_VOLUME: f32 = 0.9;
@@ -41,6 +41,8 @@ pub struct AudioSettings {
     pub voice_volume: f32,
     /// Dialoghi con IA locale (Ollama) attivi?
     pub ai_enabled: bool,
+    /// Al primo avvio il gioco ha già chiesto se installare l'IA (ADR 0072).
+    pub ai_offered: bool,
     /// Modello Ollama usato per i dialoghi.
     pub ai_model: String,
     /// Indirizzo di Ollama: solo loopback (vedi `ai::ollama::local_base`).
@@ -82,6 +84,7 @@ impl Default for AudioSettings {
             ambient_volume: DEFAULT_AMBIENT_VOLUME,
             voice_volume: DEFAULT_VOICE_VOLUME,
             ai_enabled: true,
+            ai_offered: false,
             ai_model: DEFAULT_AI_MODEL.to_string(),
             ai_host: DEFAULT_AI_HOST.to_string(),
             stt_enabled: false,
@@ -163,6 +166,9 @@ impl Default for AudioSettings {
                     && [1, 2, 4, 8].contains(&v)
                 {
                     s.time_speed = v;
+                }
+                if let Some(v) = line.trim().strip_prefix("ai_offered=") {
+                    s.ai_offered = v.trim() != "0";
                 }
                 if let Some(v) = line.trim().strip_prefix("ai_host=")
                     && !v.trim().is_empty()
@@ -375,11 +381,12 @@ pub fn save_settings(mut settings: ResMut<AudioSettings>, mouse: Res<ButtonInput
     match std::fs::write(
         &path,
         format!(
-            "music_volume={:.2}\nambient_volume={:.2}\nvoice_volume={:.2}\nai_enabled={}\nai_model={}\nai_host={}\ntts_enabled={}\ntts_voice={}\nstt_enabled={}\nstt_model={}\ntime_speed={}\nmouse_sensitivity={:.5}\nshow_fps={}\nhide_hud={}\nfullscreen={}\nui_scale={:.2}\n{}{}",
+            "music_volume={:.2}\nambient_volume={:.2}\nvoice_volume={:.2}\nai_enabled={}\nai_offered={}\nai_model={}\nai_host={}\ntts_enabled={}\ntts_voice={}\nstt_enabled={}\nstt_model={}\ntime_speed={}\nmouse_sensitivity={:.5}\nshow_fps={}\nhide_hud={}\nfullscreen={}\nui_scale={:.2}\n{}{}",
             settings.music_volume,
             settings.ambient_volume,
             settings.voice_volume,
             u8::from(settings.ai_enabled),
+            u8::from(settings.ai_offered),
             settings.ai_model,
             settings.ai_host,
             u8::from(settings.tts_enabled),

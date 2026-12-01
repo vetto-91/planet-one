@@ -6,9 +6,13 @@
 //! Una thread worker parla con Ollama; il gioco non si blocca mai. Spenta dal menu o con
 //! il servizio assente, il gioco procede esattamente come senza IA.
 
+pub mod catalog;
+pub mod hardware;
+pub mod install;
 pub mod ollama;
 pub mod persona;
 pub mod server;
+pub mod setup_ui;
 pub mod stt;
 pub mod tts;
 pub mod ui;
@@ -50,20 +54,8 @@ impl AiStatus {
         match self {
             AiStatus::Off => "spenta",
             AiStatus::Ready => "pronta (locale)",
-            AiStatus::NoModel => {
-                if cfg!(windows) {
-                    "modello non installato: apri installa_ia.bat nella cartella del gioco"
-                } else {
-                    "modello non installato: ./setup_ai.sh --pull nella cartella del gioco"
-                }
-            }
-            AiStatus::Unreachable => {
-                if cfg!(windows) {
-                    "IA non installata: apri installa_ia.bat nella cartella del gioco"
-                } else {
-                    "IA non installata: ./setup_ai.sh --ollama nella cartella del gioco"
-                }
-            }
+            AiStatus::NoModel => "modello non scaricato: menu principale, «IA per i dialoghi»",
+            AiStatus::Unreachable => "IA non installata: menu principale, «IA per i dialoghi»",
             AiStatus::BadHost => "host non locale: rifiutato",
             AiStatus::Starting => "avvio di Ollama…",
             AiStatus::ServerFailed => "Ollama non è partito (vedi server.log)",
@@ -622,6 +614,12 @@ pub fn log_status(
 pub fn plugin(app: &mut App) {
     app.init_resource::<AiState>()
         .init_resource::<AiChat>()
+        .init_resource::<setup_ui::AiSetupUi>()
+        .add_systems(Startup, hardware::read_adapter)
+        .add_systems(
+            Update,
+            (setup_ui::first_start_offer, setup_ui::apply_finished),
+        )
         .init_resource::<tts::TtsState>()
         .init_resource::<stt::SttState>()
         .add_systems(

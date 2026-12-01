@@ -1493,6 +1493,30 @@ pub fn snapshot(world: &mut World) -> Value {
     let pieces: u32 = thievery.stolen_items.iter().map(|(_, n)| n).sum();
     state["refurtiva"] =
         json!({ "monete": thievery.stolen_coins, "oggetti": stolen, "pezzi": pieces });
+    // L'installazione guidata dell'IA (ADR 0072): passo, percentuale, errore; e il consiglio.
+    let job = crate::ai::install::progress();
+    let hw = crate::ai::hardware::get();
+    let pick = crate::ai::hardware::pick(
+        &hw,
+        crate::ai::catalog::models(),
+        crate::ai::hardware::OLLAMA_GB,
+    );
+    state["ia"] = json!({
+        "installazione": job.as_ref().map(|p| json!({
+            "in_corso": p.running,
+            "finito": p.finished,
+            "passo": p.current().map(|s| s.label()),
+            "fatti": p.steps.iter().filter(|s| s.1 == crate::ai::install::StepState::Done).count(),
+            "saltati": p.steps.iter().filter(|s| s.1 == crate::ai::install::StepState::Skipped).count(),
+            "percentuale": p.fraction().map(|f| (f * 100.0).round()),
+            "errore": p.error,
+        })),
+        "consiglio": pick.map(|m| json!({
+            "modello": m.name,
+            "livello": crate::ai::hardware::advise(&hw, m, crate::ai::hardware::OLLAMA_GB).level.label(),
+        })),
+        "finestra": world.resource::<crate::ai::setup_ui::AiSetupUi>().open,
+    });
     // Dove sta la camera 3D (per capire che cosa la copre in una foto).
     let eye = world
         .query_filtered::<&GlobalTransform, With<Camera3d>>()

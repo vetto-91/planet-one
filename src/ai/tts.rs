@@ -3,7 +3,8 @@
 //! Vincolo del progetto: tutto gira sul PC dell'utente. Piper non usa la rete: il testo va
 //! sul suo stdin e torna audio PCM sul stdout, che qui diventa un WAV in memoria (nessun
 //! file temporaneo) e viene riprodotto come una voce qualsiasi (ducking della musica incluso).
-//! Programma e voci si installano con `scripts/setup_ai.sh --tts` (una tantum, con consenso).
+//! Programma e voci si installano dal gioco (finestra dell'IA, ADR 0072) o con
+//! `scripts/setup_ai.sh --tts` (una tantum, con consenso).
 
 use crate::audio::AudioSettings;
 use crate::voice::{VoiceClip, VoiceProfile};
@@ -36,11 +37,7 @@ impl TtsStatus {
             TtsStatus::Off => "spenta",
             TtsStatus::Ready => "pronta (locale)",
             TtsStatus::NoPiper | TtsStatus::NoVoice => {
-                if cfg!(windows) {
-                    "voce non installata: apri installa_ia.bat nella cartella del gioco"
-                } else {
-                    "voce non installata: ./setup_ai.sh --tts nella cartella del gioco"
-                }
+                "voce non installata: menu principale, «IA per i dialoghi»"
             }
         }
     }
@@ -168,7 +165,7 @@ pub fn data_dir() -> PathBuf {
 }
 
 /// Cerca l'eseguibile di Piper: `PLANET_ONE_PIPER`, cartella dati, poi `PATH`.
-fn find_piper() -> Option<PathBuf> {
+pub(crate) fn find_piper() -> Option<PathBuf> {
     let exe = if cfg!(target_os = "windows") {
         "piper.exe"
     } else {

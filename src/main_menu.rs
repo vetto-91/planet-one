@@ -26,6 +26,8 @@ pub struct MenuUi {
     confirm_delete: Option<PathBuf>,
     /// Da ricaricare l'elenco dei salvataggi.
     stale: bool,
+    /// Aprire la finestra dell'IA (la apre `main_menu_ui`).
+    open_ai: bool,
 }
 
 impl Default for MenuUi {
@@ -37,6 +39,7 @@ impl Default for MenuUi {
             message: None,
             confirm_delete: None,
             stale: true,
+            open_ai: false,
         }
     }
 }
@@ -112,6 +115,13 @@ fn main_screen(
         ui.add_space(8.0);
         if big_button(ui, "Impostazioni", true) {
             settings.open = true;
+        }
+        ui.add_space(8.0);
+        if big_button(ui, "IA per i dialoghi", true) {
+            menu.open_ai = true;
+        }
+        if let Some(line) = crate::ai::setup_ui::status_line() {
+            ui.label(egui::RichText::new(line).size(14.0));
         }
         ui.add_space(8.0);
         if big_button(ui, "Esci", true) {
@@ -230,6 +240,7 @@ fn load_screen(ui: &mut egui::Ui, menu: &mut MenuUi, in_game: bool) -> Option<Ch
 }
 
 /// Sistema (egui): menu principale, e schermata di caricamento aperta dalla pausa.
+#[allow(clippy::too_many_arguments)]
 pub fn main_menu_ui(
     mut contexts: EguiContexts,
     mut menu: ResMut<MenuUi>,
@@ -238,7 +249,16 @@ pub fn main_menu_ui(
     mut request: ResMut<LoadRequest>,
     mut next: ResMut<NextState<AppState>>,
     mut exit: MessageWriter<AppExit>,
+    mut ai_setup: ResMut<crate::ai::setup_ui::AiSetupUi>,
 ) {
+    if std::mem::take(&mut menu.open_ai) {
+        // Senza Ollama si propone l'installazione; con Ollama, i modelli.
+        if crate::ai::server::find_ollama().is_some() {
+            ai_setup.open_manager();
+        } else {
+            ai_setup.open_offer();
+        }
+    }
     let in_game = *state.get() == AppState::Paused;
     // Le impostazioni si aprono sopra il menu: niente testo sovrapposto.
     if (in_game && menu.screen != Screen::Load) || settings.open {
@@ -262,6 +282,10 @@ pub fn main_menu_ui(
                 egui::Color32::from_rgba_unmultiplied(6, 8, 14, 200),
             );
         });
+    // La finestra dell'IA sta sopra il menu (con lo sfondo scuro): il menu aspetta che si chiuda.
+    if ai_setup.open {
+        return;
+    }
     let frame = egui::Frame::default()
         .fill(egui::Color32::from_rgba_unmultiplied(10, 12, 20, 235))
         .stroke(egui::Stroke::new(2.0, crate::ui_style::GOLD))

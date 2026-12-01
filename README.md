@@ -60,10 +60,28 @@ anche offline (ADR 0005).
 
 ### Installare la IA
 
+**Dal gioco** (ADR 0072). Al primo avvio il gioco chiede se installare l'IA dei dialoghi:
+- mostra il tuo PC (scheda video e sua memoria, RAM, core, spazio libero);
+- consiglia un modello e dice se è adatto. Se il PC è al limite avvisa: potresti avere problemi; in caso,
+  spegni l'IA nelle Impostazioni (scheda Gioco) e riavvia il gioco;
+- puoi scegliere un altro modello dall'elenco, e se scaricare anche le voci;
+- con **Installa** scarica Ollama, il modello e le voci, con una barra per ogni passo (MB, velocità,
+  tempo che manca). Puoi annullare, o chiudere la finestra e giocare mentre scarica;
+- **Non ora** lo richiede al prossimo avvio; **No, non chiedere più** spegne l'IA.
+
+Dopo, dal menu principale, **«IA per i dialoghi»** (o Impostazioni → Gioco → «Gestisci IA e modelli…»)
+apre l'elenco dei modelli: per ognuno peso e consiglio per il tuo PC, e i pulsanti Scarica (con il
+progresso), Usa e Togli. L'elenco sta in `assets/ai/modelli.txt` e si modifica a mano.
+
+I programmi li scarica il `curl` del sistema (c'è su Linux, macOS e Windows 10 e successivi): il gioco
+non ha connessioni cifrate proprie. Ollama arriva dalla sua release ufficiale ed è controllato con lo
+SHA-256 pubblicato; i modelli li scarica Ollama dalla sua libreria.
+
+**Con gli script**, la strada di prima, che vale ancora (e serve per il microfono e le schede AMD).
 Dalla cartella del gioco (o da `scripts/` se lavori sul codice):
 
 ```bash
-./setup_ai.sh --ollama        # Ollama del gioco (~1,7 GB) e modello gemma4:e4b (~10 GB)
+./setup_ai.sh --ollama        # Ollama del gioco (~1,7 GB) e modello gemma4:e4b (~6,6 GB)
 ./setup_ai.sh --tts           # voce: Piper e le tre voci italiane dei personaggi (~150 MB)
 ./setup_ai.sh --stt           # microfono: whisper.cpp (serve cmake) e un modello da 148 MB
 ```
@@ -71,7 +89,7 @@ Dalla cartella del gioco (o da `scripts/` se lavori sul codice):
 - **Windows**: doppio clic su `installa_ia.bat` nella cartella del gioco: installa Ollama, il modello e la
   voce (lancia `setup_ai.ps1 -Ollama -Tts` senza i blocchi di PowerShell). Il microfono a parte, con
   `setup_ai.ps1 -Stt`, che ha bisogno di cmake e Visual Studio.
-- **Se manca qualcosa**: il menu Esc → «Dialoghi con IA» e il log (righe `[AI]`) dicono cosa installare.
+- **Se manca qualcosa**: «IA per i dialoghi» nel menu principale e il log (righe `[AI]` e `[IA]`) dicono cosa installare.
 - **Schede AMD**: aggiungi `--amd` (`-Amd`).
 - **PC più deboli**: `MODEL=gemma4:e2b ./setup_ai.sh --ollama`, poi scegli il modello nel menu Esc.
 - **Senza scaricare nulla**: `--dry-run` mostra cosa verrebbe scaricato.

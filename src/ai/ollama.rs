@@ -250,9 +250,133 @@ pub fn unload(host: &str, model: &str) {
         .send_string(&json!({"model": model, "keep_alive": 0}).to_string());
 }
 
+/// A che punto è uno scaricamento di Ollama: la somma dei livelli già visti.
+#[derive(Default, Debug, Clone, PartialEq)]
+pub struct PullProgress {
+    /// Fase raccontata da Ollama (`pulling manifest`, `downloading`, `verifying sha256 digest`…).
+    pub status: String,
+    pub completed: u64,
+    pub total: u64,
+    /// Byte per livello (digest → (fatti, totali)).
+    layers: Vec<(String, u64, u64)>,
+}
+
+impl PullProgress {
+    /// Legge una riga dello stream di `/api/pull`; `Err` con il messaggio se Ollama dà un errore.
+    pub fn read_line(&mut self, line: &str) -> Result<(), String> {
+        let line = line.trim();
+        if line.is_empty() {
+            return Ok(());
+        }
+        let v: Value = serde_json::from_str(line).map_err(|e| format!("risposta strana: {e}"))?;
+        if let Some(err) = v["error"].as_str() {
+            return Err(err.to_string());
+        }
+        if let Some(st) = v["status"].as_str() {
+            self.status = st.to_string();
+        }
+        if let (Some(digest), Some(total)) = (v["digest"].as_str(), v["total"].as_u64()) {
+            let done = v["completed"].as_u64().unwrap_or(0);
+            match self.layers.iter_mut().find(|l| l.0 == digest) {
+                Some(l) => {
+                    l.1 = done.max(l.1);
+                    l.2 = total;
+                }
+                None => self.layers.push((digest.to_string(), done, total)),
+            }
+            self.completed = self.layers.iter().map(|l| l.1).sum();
+            self.total = self.layers.iter().map(|l| l.2).sum();
+        }
+        Ok(())
+    }
+
+    pub fn success(&self) -> bool {
+        self.status == "success"
+    }
+}
+
+/// Scarica un modello con Ollama (bloccante: va chiamata da una thread). Ollama scarica dalla sua
+/// libreria; il gioco parla solo col loopback. `on_progress` riceve ogni passo; `cancel` interrompe.
+pub fn pull(
+    host: &str,
+    model: &str,
+    cancel: &std::sync::atomic::AtomicBool,
+    mut on_progress: impl FnMut(&PullProgress),
+) -> Result<(), String> {
+    use std::io::BufRead;
+    let base = local_base(host).ok_or("host non locale")?;
+    // Niente tempo massimo per tutto lo scaricamento (gigabyte), ma un tempo massimo fra due righe.
+    let agent = ureq::AgentBuilder::new()
+        .timeout_connect(Duration::from_secs(2))
+        .timeout_read(Duration::from_secs(120))
+        .build();
+    let resp = agent
+        .post(&format!("{base}/api/pull"))
+        .set("Content-Type", "application/json")
+        .send_string(&json!({"model": model, "stream": true}).to_string())
+        .map_err(|e| match e {
+            ureq::Error::Status(_, r) => r
+                .into_string()
+                .ok()
+                .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+                .and_then(|v| v["error"].as_str().map(str::to_string))
+                .unwrap_or_else(|| "Ollama ha rifiutato lo scaricamento".into()),
+            other => format!("Ollama non risponde: {other}"),
+        })?;
+    let mut progress = PullProgress::default();
+    for line in std::io::BufReader::new(resp.into_reader()).lines() {
+        if cancel.load(std::sync::atomic::Ordering::Relaxed) {
+            return Err("annullato".into());
+        }
+        let line = line.map_err(|e| format!("scaricamento interrotto: {e}"))?;
+        progress.read_line(&line)?;
+        on_progress(&progress);
+        if progress.success() {
+            return Ok(());
+        }
+    }
+    Err("scaricamento interrotto".into())
+}
+
+/// Toglie un modello dal disco.
+pub fn delete(host: &str, model: &str) -> Result<(), String> {
+    let base = local_base(host).ok_or("host non locale")?;
+    agent(30)
+        .request("DELETE", &format!("{base}/api/delete"))
+        .set("Content-Type", "application/json")
+        .send_string(&json!({"model": model}).to_string())
+        .map(|_| ())
+        .map_err(|e| format!("non sono riuscito a toglierlo: {e}"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pull_progress_sums_the_layers() {
+        let mut p = PullProgress::default();
+        let lines = [
+            r#"{"status":"pulling manifest"}"#,
+            r#"{"status":"pulling aaa","digest":"sha256:aaa","total":1000,"completed":250}"#,
+            r#"{"status":"pulling bbb","digest":"sha256:bbb","total":500}"#,
+            r#"{"status":"pulling aaa","digest":"sha256:aaa","total":1000,"completed":1000}"#,
+            r#"{"status":"verifying sha256 digest"}"#,
+            r#"{"status":"success"}"#,
+        ];
+        for l in &lines[..4] {
+            p.read_line(l).unwrap();
+        }
+        assert_eq!((p.completed, p.total), (1000, 1500));
+        for l in &lines[4..] {
+            p.read_line(l).unwrap();
+        }
+        assert!(p.success());
+        assert_eq!(
+            p.read_line(r#"{"error":"pull model manifest: file does not exist"}"#),
+            Err("pull model manifest: file does not exist".into())
+        );
+    }
 
     #[test]
     fn only_loopback_hosts() {

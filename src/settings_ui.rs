@@ -28,6 +28,7 @@ pub struct SettingsCtx<'w> {
     ai: Res<'w, crate::ai::AiState>,
     tts: Res<'w, crate::ai::tts::TtsState>,
     stt: Res<'w, crate::ai::stt::SttState>,
+    setup: ResMut<'w, crate::ai::setup_ui::AiSetupUi>,
 }
 
 fn game_tab(ui: &mut egui::Ui, cx: &mut SettingsCtx) {
@@ -99,7 +100,12 @@ fn game_tab(ui: &mut egui::Ui, cx: &mut SettingsCtx) {
         a.dirty = true;
     }
     ui.label(format!("Microfono: {}", cx.stt.status.label()));
-    ui.label("Modelli e voci si cambiano dalla shell (tasto \\).");
+    if ui.button("Gestisci IA e modelli…").clicked() {
+        cx.setup.open_manager();
+    }
+    if let Some(line) = crate::ai::setup_ui::status_line() {
+        ui.label(line);
+    }
 }
 
 fn audio_tab(ui: &mut egui::Ui, a: &mut AudioSettings) {

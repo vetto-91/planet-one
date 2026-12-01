@@ -220,6 +220,17 @@ pub enum AiCmd {
     Switch(bool),
     Models,
     Model(String),
+    /// Installazione guidata (ADR 0072): modello (o quello consigliato) e voci.
+    Install {
+        model: Option<String>,
+        voices: bool,
+    },
+    Download(String),
+    Remove(String),
+    Cancel,
+    Hardware,
+    /// Apre la finestra dell'IA (proposta o modelli).
+    Window,
 }
 
 #[derive(Debug, PartialEq, Clone)]
@@ -507,10 +518,24 @@ pub fn parse(line: &str) -> Result<Cmd, String> {
             [] => Ok(Cmd::Ai(AiCmd::Status)),
             ["modelli"] => Ok(Cmd::Ai(AiCmd::Models)),
             ["modello", name] => Ok(Cmd::Ai(AiCmd::Model((*name).to_string()))),
+            ["installa", rest @ ..] => Ok(Cmd::Ai(AiCmd::Install {
+                model: rest
+                    .iter()
+                    .find(|w| **w != "voci")
+                    .map(|w| (*w).to_string()),
+                voices: rest.contains(&"voci"),
+            })),
+            ["scarica", name] => Ok(Cmd::Ai(AiCmd::Download((*name).to_string()))),
+            ["elimina" | "togli", name] => Ok(Cmd::Ai(AiCmd::Remove((*name).to_string()))),
+            ["annulla"] => Ok(Cmd::Ai(AiCmd::Cancel)),
+            ["hardware"] => Ok(Cmd::Ai(AiCmd::Hardware)),
+            ["finestra"] => Ok(Cmd::Ai(AiCmd::Window)),
             [_] => switch(args.first())?
                 .map(|on| Cmd::Ai(AiCmd::Switch(on)))
                 .ok_or_else(|| "uso: ia on|off".to_string()),
-            _ => Err("uso: ia [on|off] · ia modelli · ia modello <nome>".into()),
+            _ => Err("uso: ia [on|off] · ia modelli · ia modello <nome> · ia installa [modello] \
+                      [voci] · ia scarica|elimina <modello> · ia annulla · ia hardware · ia finestra"
+                .into()),
         },
         "tts" => match args {
             [] => Ok(Cmd::Tts(TtsCmd::Status)),
@@ -715,6 +740,7 @@ pub struct ShellCtx<'w, 's> {
     ai: ResMut<'w, crate::ai::AiState>,
     tts: Res<'w, crate::ai::tts::TtsState>,
     stt: Res<'w, crate::ai::stt::SttState>,
+    ai_setup: ResMut<'w, crate::ai::setup_ui::AiSetupUi>,
     place: ResMut<'w, crate::debug_place::DebugPlace>,
     gizmos: ResMut<'w, GizmoConfigStore>,
     homes: Res<'w, crate::world_props::Homes>,
@@ -1464,6 +1490,71 @@ fn run_ai(cmd: AiCmd, shell: &mut Shell, ctx: &mut ShellCtx) {
             ctx.audio.dirty = true;
             ctx.ai.refresh();
         }
+        AiCmd::Install { model, voices } => {
+            use crate::ai::{catalog, hardware, install};
+            let model = model.or_else(|| {
+                hardware::pick(&hardware::get(), catalog::models(), hardware::OLLAMA_GB)
+                    .map(|m| m.name.clone())
+            });
+            let Some(model) = model else {
+                shell.say("nessun modello nell'elenco");
+                return;
+            };
+            let job = install::Job::Setup {
+                model: model.clone(),
+                voices,
+            };
+            if install::start(job, ctx.audio.ai_host.clone()) {
+                shell.say(format!(
+                    "installo l'IA con {model}{}",
+                    if voices { " e le voci" } else { "" }
+                ));
+            } else {
+                shell.say("c'è già uno scaricamento in corso");
+            }
+        }
+        AiCmd::Download(name) => {
+            let job = crate::ai::install::Job::Model(name.clone());
+            if crate::ai::install::start(job, ctx.audio.ai_host.clone()) {
+                shell.say(format!("scarico {name}"));
+            } else {
+                shell.say("c'è già uno scaricamento in corso");
+            }
+        }
+        AiCmd::Remove(name) => {
+            let job = crate::ai::install::Job::Delete(name.clone());
+            if crate::ai::install::start(job, ctx.audio.ai_host.clone()) {
+                shell.say(format!("tolgo {name}"));
+            } else {
+                shell.say("c'è già uno scaricamento in corso");
+            }
+        }
+        AiCmd::Window => {
+            if ctx.ai_setup.open {
+                ctx.ai_setup.open = false;
+                shell.say("finestra dell'IA chiusa");
+                return;
+            }
+            if crate::ai::server::find_ollama().is_some() {
+                ctx.ai_setup.open_manager();
+            } else {
+                ctx.ai_setup.open_offer();
+            }
+            shell.say("finestra dell'IA aperta");
+        }
+        AiCmd::Cancel => {
+            crate::ai::install::cancel();
+            shell.say("annullo lo scaricamento");
+        }
+        AiCmd::Hardware => {
+            use crate::ai::{catalog, hardware};
+            let hw = hardware::get();
+            shell.say(hardware::summary(&hw));
+            for m in catalog::models() {
+                let a = hardware::advise(&hw, m, 0.0);
+                shell.say(format!("{}: {}", m.name, a.level.label()));
+            }
+        }
     }
 }
 
@@ -1761,6 +1852,20 @@ mod tests {
             Ok(Cmd::Ai(AiCmd::Model("Gemma:E4B".into())))
         );
         assert_eq!(parse("ia off"), Ok(Cmd::Ai(AiCmd::Switch(false))));
+        assert_eq!(
+            parse("ia installa gemma4:e2b voci"),
+            Ok(Cmd::Ai(AiCmd::Install {
+                model: Some("gemma4:e2b".into()),
+                voices: true
+            }))
+        );
+        assert_eq!(
+            parse("ia installa"),
+            Ok(Cmd::Ai(AiCmd::Install {
+                model: None,
+                voices: false
+            }))
+        );
         assert_eq!(
             parse("tts voce auto"),
             Ok(Cmd::Tts(TtsCmd::Voice(String::new())))
