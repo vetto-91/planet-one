@@ -2,7 +2,7 @@
 
 Formato versione: `vMAJOR.MINOR.FEATURE.BUGFIX` (vedi [docs/VERSIONING.md](docs/VERSIONING.md)).
 
-## In sviluppo — TAB nella shell
+## v0.0.89.0 — TAB nella shell (2026-12-01)
 
 - **La shell completa col TAB** (richiesta della beta 067): il comando e i suoi argomenti, `on`/`off`, le
   parti fisse (`meteo pio` → `meteo pioggia`, `ia scarica gemma4:e4` → `gemma4:e4b`) e i nomi del mondo,
