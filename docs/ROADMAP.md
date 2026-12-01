@@ -116,6 +116,7 @@ Strategia: **vertical slice prima**. Una demo giocabile (1 quest, 1 NPC, 1 nemic
 | 15.31 — L'IA si installa dal gioco | Al primo avvio la proposta con il consiglio sull'hardware; download di Ollama, modello e voci con il progresso; sette modelli da scaricare, usare o togliere dal menu (ADR 0072) | `v0.0.87.0` |
 | 15.32 — Schede AMD e microfono | Il supporto ROCm per le Radeon e il microfono (whisper già pronto e il modello base) si installano dal gioco, con il progresso | `v0.0.88.0` |
 | 15.33 — TAB nella shell | TAB completa comandi, argomenti fissi e nomi del mondo (abitanti, luoghi, oggetti, missioni, modelli) e con più scelte le elenca | `v0.0.89.0` |
+| 5 (prestazioni), primo giro | Le ombre delle luci puntiformi erano la voce più cara: una sola luce con ombra entro 12 m nel Medio, luci spente nascoste, misure a corse alternate (ADR 0073) | `v0.0.90.0` |
 
 ## Backlog (fasi future, non ancora pianificate nel dettaglio)
 
