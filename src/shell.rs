@@ -224,7 +224,13 @@ pub enum AiCmd {
     Install {
         model: Option<String>,
         voices: bool,
+        amd: bool,
+        microphone: bool,
     },
+    /// Il supporto per le schede AMD accanto a Ollama.
+    Amd,
+    /// Il microfono (whisper.cpp già pronto).
+    Microphone,
     Download(String),
     Remove(String),
     Cancel,
@@ -521,10 +527,14 @@ pub fn parse(line: &str) -> Result<Cmd, String> {
             ["installa", rest @ ..] => Ok(Cmd::Ai(AiCmd::Install {
                 model: rest
                     .iter()
-                    .find(|w| **w != "voci")
+                    .find(|w| !matches!(**w, "voci" | "amd" | "microfono"))
                     .map(|w| (*w).to_string()),
                 voices: rest.contains(&"voci"),
+                amd: rest.contains(&"amd"),
+                microphone: rest.contains(&"microfono"),
             })),
+            ["amd"] => Ok(Cmd::Ai(AiCmd::Amd)),
+            ["microfono"] => Ok(Cmd::Ai(AiCmd::Microphone)),
             ["scarica", name] => Ok(Cmd::Ai(AiCmd::Download((*name).to_string()))),
             ["elimina" | "togli", name] => Ok(Cmd::Ai(AiCmd::Remove((*name).to_string()))),
             ["annulla"] => Ok(Cmd::Ai(AiCmd::Cancel)),
@@ -534,7 +544,7 @@ pub fn parse(line: &str) -> Result<Cmd, String> {
                 .map(|on| Cmd::Ai(AiCmd::Switch(on)))
                 .ok_or_else(|| "uso: ia on|off".to_string()),
             _ => Err("uso: ia [on|off] · ia modelli · ia modello <nome> · ia installa [modello] \
-                      [voci] · ia scarica|elimina <modello> · ia annulla · ia hardware · ia finestra"
+                      [voci] [amd] [microfono] · ia amd · ia microfono · ia scarica|elimina <modello> · ia annulla · ia hardware · ia finestra"
                 .into()),
         },
         "tts" => match args {
@@ -1490,7 +1500,12 @@ fn run_ai(cmd: AiCmd, shell: &mut Shell, ctx: &mut ShellCtx) {
             ctx.audio.dirty = true;
             ctx.ai.refresh();
         }
-        AiCmd::Install { model, voices } => {
+        AiCmd::Install {
+            model,
+            voices,
+            amd,
+            microphone,
+        } => {
             use crate::ai::{catalog, hardware, install};
             let model = model.or_else(|| {
                 hardware::pick(&hardware::get(), catalog::models(), hardware::OLLAMA_GB)
@@ -1503,6 +1518,8 @@ fn run_ai(cmd: AiCmd, shell: &mut Shell, ctx: &mut ShellCtx) {
             let job = install::Job::Setup {
                 model: model.clone(),
                 voices,
+                amd,
+                microphone,
             };
             if install::start(job, ctx.audio.ai_host.clone()) {
                 shell.say(format!(
@@ -1541,6 +1558,18 @@ fn run_ai(cmd: AiCmd, shell: &mut Shell, ctx: &mut ShellCtx) {
                 ctx.ai_setup.open_offer();
             }
             shell.say("finestra dell'IA aperta");
+        }
+        AiCmd::Amd | AiCmd::Microphone => {
+            let (job, what) = if matches!(cmd, AiCmd::Amd) {
+                (crate::ai::install::Job::Amd, "il supporto AMD")
+            } else {
+                (crate::ai::install::Job::Microphone, "il microfono")
+            };
+            if crate::ai::install::start(job, ctx.audio.ai_host.clone()) {
+                shell.say(format!("installo {what}"));
+            } else {
+                shell.say("c'è già uno scaricamento in corso");
+            }
         }
         AiCmd::Cancel => {
             crate::ai::install::cancel();
@@ -1856,14 +1885,27 @@ mod tests {
             parse("ia installa gemma4:e2b voci"),
             Ok(Cmd::Ai(AiCmd::Install {
                 model: Some("gemma4:e2b".into()),
-                voices: true
+                voices: true,
+                amd: false,
+                microphone: false
             }))
         );
         assert_eq!(
             parse("ia installa"),
             Ok(Cmd::Ai(AiCmd::Install {
                 model: None,
-                voices: false
+                voices: false,
+                amd: false,
+                microphone: false
+            }))
+        );
+        assert_eq!(
+            parse("ia installa amd microfono"),
+            Ok(Cmd::Ai(AiCmd::Install {
+                model: None,
+                voices: false,
+                amd: true,
+                microphone: true
             }))
         );
         assert_eq!(

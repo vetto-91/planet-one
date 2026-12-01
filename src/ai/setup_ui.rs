@@ -27,6 +27,9 @@ pub struct AiSetupUi {
     /// Il modello scelto nella proposta.
     model: String,
     voices: bool,
+    /// Supporto per la scheda AMD (`None`: da decidere guardando la scheda).
+    amd: Option<bool>,
+    microphone: bool,
     /// Modelli installati in Ollama (`None`: da chiedere o in arrivo).
     installed: Arc<Mutex<Option<Vec<String>>>>,
     fetching: bool,
@@ -40,6 +43,8 @@ impl Default for AiSetupUi {
             view: View::Offer,
             model: String::new(),
             voices: true,
+            amd: None,
+            microphone: false,
             installed: Arc::new(Mutex::new(None)),
             fetching: false,
             confirm_delete: None,
@@ -130,12 +135,22 @@ pub fn apply_finished(
         return;
     }
     // Un modello scaricato dopo non cambia quello in uso: si sceglie con «Usa».
-    if let Some(Job::Setup { model, .. }) = &p.last_job {
+    if let Some(Job::Setup {
+        model, microphone, ..
+    }) = &p.last_job
+    {
         settings.ai_enabled = true;
         settings.ai_offered = true;
         settings.ai_model.clone_from(model);
+        // Il microfono installato su richiesta si accende (prima restava spento, ADR 0022).
+        settings.stt_enabled |= *microphone;
         settings.dirty = true;
         info!("[IA] installata: dialoghi accesi con {model}");
+    }
+    if let Some(Job::Microphone) = &p.last_job {
+        settings.stt_enabled = true;
+        settings.dirty = true;
+        info!("[IA] microfono installato e acceso");
     }
     ai.refresh();
 }
@@ -153,6 +168,7 @@ pub fn ai_setup_window(
     mut settings: ResMut<AudioSettings>,
     mut ai: ResMut<AiState>,
     tts_state: Res<tts::TtsState>,
+    stt_state: Res<super::stt::SttState>,
 ) {
     if !ui_state.open {
         return;
@@ -236,7 +252,14 @@ pub fn ai_setup_window(
                         .id_salt("ai_manager_body")
                         .max_height(body)
                         .show(ui, |ui| {
-                            manager_view(ui, &mut ui_state, &mut settings, &mut ai, &tts_state);
+                            manager_view(
+                                ui,
+                                &mut ui_state,
+                                &mut settings,
+                                &mut ai,
+                                &tts_state,
+                                &stt_state,
+                            );
                         });
                     if let Some(p) = &progress {
                         ui.separator();
@@ -336,26 +359,64 @@ fn offer_view(ui: &mut egui::Ui, st: &mut AiSetupUi, settings: &mut AudioSetting
             }
         });
     }
+    // La scheda AMD lavora con l'IA solo col supporto ROCm di Ollama: proposto, già spuntato.
+    let rocm = install::rocm_archive().filter(|_| hardware::amd_gpu(&hw));
+    let amd = st.amd.get_or_insert(rocm.is_some());
+    if let Some((_, size)) = rocm {
+        ui.checkbox(
+            amd,
+            format!(
+                "Supporto per la tua scheda AMD (ROCm, circa {} GB): senza, l'IA gira sul processore",
+                gb(size)
+            ),
+        );
+    }
+    let amd = *amd && rocm.is_some();
+    if install::whisper_archive().is_some() {
+        ui.checkbox(
+            &mut st.microphone,
+            "Anche il microfono: parli ai personaggi tenendo premuto F2 (whisper.cpp, circa 0,16 GB)",
+        );
+    } else {
+        ui.label(
+            egui::RichText::new(
+                "Il microfono, su questo sistema, si installa con lo script (setup_ai.sh --stt).",
+            )
+            .small(),
+        );
+    }
     ui.add_space(6.0);
-    let total = install::OLLAMA_DOWNLOAD_GB
-        + model.size_gb
-        + if st.voices {
-            install::VOICES_DOWNLOAD_GB
-        } else {
-            0.0
-        };
+    let mut parts = vec![
+        format!(
+            "Ollama {} (circa {} GB, dalla release ufficiale su GitHub)",
+            install::OLLAMA_TAG,
+            gb(install::OLLAMA_DOWNLOAD_GB)
+        ),
+        format!(
+            "{} (circa {} GB, dalla libreria di Ollama)",
+            model.label,
+            gb(model.size_gb)
+        ),
+    ];
+    let mut total = install::OLLAMA_DOWNLOAD_GB + model.size_gb;
+    if let Some((_, size)) = rocm.filter(|_| amd) {
+        parts.push(format!(
+            "il supporto AMD (circa {} GB, stessa release)",
+            gb(size)
+        ));
+        total += size;
+    }
+    if st.voices {
+        parts.push("le voci (da huggingface, rhasspy/piper-voices)".into());
+        total += install::VOICES_DOWNLOAD_GB;
+    }
+    if st.microphone && install::whisper_archive().is_some() {
+        parts.push("il microfono (whisper.cpp da GitHub, il modello da huggingface)".into());
+        total += install::MICROPHONE_DOWNLOAD_GB;
+    }
     ui.label(format!(
-        "Si scarica, una volta sola: Ollama {} (circa {} GB, dalla release ufficiale su GitHub), \
-         {} (circa {} GB, dalla libreria di Ollama){}. In tutto circa {} GB.",
-        install::OLLAMA_TAG,
-        gb(install::OLLAMA_DOWNLOAD_GB),
-        model.label,
-        gb(model.size_gb),
-        if st.voices {
-            " e le voci (da huggingface, rhasspy/piper-voices)"
-        } else {
-            ""
-        },
+        "Si scarica, una volta sola: {}. In tutto circa {} GB.",
+        parts.join(", "),
         gb(total)
     ));
 }
@@ -374,6 +435,10 @@ fn offer_buttons(ui: &mut egui::Ui, st: &mut AiSetupUi, settings: &mut AudioSett
                 Job::Setup {
                     model: st.model.clone(),
                     voices: st.voices,
+                    amd: st.amd == Some(true)
+                        && install::rocm_archive().is_some()
+                        && hardware::amd_gpu(&hardware::get()),
+                    microphone: st.microphone && install::whisper_archive().is_some(),
                 },
                 settings.ai_host.clone(),
             );
@@ -504,6 +569,10 @@ fn progress_view(
                 Some(Job::Model(_)) => "Modello scaricato.",
                 Some(Job::Delete(_)) => "Modello tolto.",
                 Some(Job::Voices) => "Voci installate.",
+                Some(Job::Amd) => "Supporto AMD installato: Ollama è ripartito con la scheda.",
+                Some(Job::Microphone) => {
+                    "Microfono installato e acceso: nella chat tieni premuto F2 per parlare."
+                }
                 None => "Fatto.",
             };
             ui.label(egui::RichText::new(text).color(level_color(Level::Good)));
@@ -524,6 +593,7 @@ fn manager_view(
     settings: &mut AudioSettings,
     ai: &mut AiState,
     tts_state: &tts::TtsState,
+    stt_state: &super::stt::SttState,
 ) {
     let has_ollama = server::find_ollama().is_some();
     let busy = install::busy();
@@ -619,6 +689,51 @@ fn manager_view(
             .clicked()
     {
         install::start(Job::Voices, settings.ai_host.clone());
+    }
+    // Il supporto per le schede AMD, per chi ha una Radeon (o l'ha già installato).
+    let hw = hardware::get();
+    if install::rocm_installed() {
+        ui.label("Scheda AMD: supporto ROCm installato.");
+    } else if let Some((_, size)) = install::rocm_archive().filter(|_| hardware::amd_gpu(&hw)) {
+        ui.label("Scheda AMD: senza il supporto ROCm l'IA gira sul processore.");
+        if ui
+            .add_enabled(
+                !busy && has_ollama,
+                egui::Button::new(format!("Aggiungi il supporto AMD (circa {} GB)", gb(size))),
+            )
+            .clicked()
+        {
+            install::start(Job::Amd, settings.ai_host.clone());
+        }
+    }
+    ui.label(format!("Microfono: {}", stt_state.status.label()));
+    if !install::microphone_installed() {
+        if install::whisper_archive().is_some() {
+            if ui
+                .add_enabled(
+                    !busy,
+                    egui::Button::new("Installa il microfono (circa 0,16 GB)"),
+                )
+                .clicked()
+            {
+                install::start(Job::Microphone, settings.ai_host.clone());
+            }
+        } else {
+            ui.label(
+                egui::RichText::new(
+                    "Su questo sistema si installa con lo script (setup_ai.sh --stt).",
+                )
+                .small(),
+            );
+        }
+    } else if ui
+        .checkbox(
+            &mut settings.stt_enabled,
+            "Microfono acceso (F2 nella chat)",
+        )
+        .changed()
+    {
+        settings.dirty = true;
     }
     if ui
         .checkbox(&mut settings.ai_enabled, "Dialoghi con l'IA accesi")

@@ -14,8 +14,25 @@ mkdir -p "$M/ollama" "$M/piper" "$W/pkg/bin" "$W/piperpkg/piper"
 
 cp prove/ia-installa/ollama_finto.py "$W/pkg/bin/ollama"
 chmod +x "$W/pkg/bin/ollama"
-tar -C "$W/pkg" -cf - bin | zstd -q -o "$M/ollama/ollama-linux-amd64.tar.zst"
-(cd "$M/ollama" && sha256sum ollama-linux-amd64.tar.zst | sed 's#  #  ./#' > sha256sum.txt)
+mkdir -p "$W/pkg/lib/ollama"
+echo cpu > "$W/pkg/lib/ollama/libggml-cpu.so"
+tar -C "$W/pkg" -cf - bin lib | zstd -q -o "$M/ollama/ollama-linux-amd64.tar.zst"
+# Il supporto AMD: aggiunge lib/ollama/rocm_v7_2/ senza togliere il resto di lib/.
+mkdir -p "$W/rocm/lib/ollama/rocm_v7_2"
+echo rocm > "$W/rocm/lib/ollama/rocm_v7_2/libamdhip64.so"
+tar -C "$W/rocm" -cf - lib | zstd -q -o "$M/ollama/ollama-linux-amd64-rocm.tar.zst"
+(cd "$M/ollama" && sha256sum ollama-linux-amd64.tar.zst ollama-linux-amd64-rocm.tar.zst \
+  | sed 's#  #  ./#' > sha256sum.txt)
+
+# Il microfono: un finto whisper-cli in una cartella in cima, come l'archivio vero, e il modello.
+mkdir -p "$M/whisper" "$M/whisper-model" "$W/whisper/whisper-bin-ubuntu-x64"
+printf '#!/bin/sh\nexit 0\n' > "$W/whisper/whisper-bin-ubuntu-x64/whisper-cli"
+chmod +x "$W/whisper/whisper-bin-ubuntu-x64/whisper-cli"
+echo lib > "$W/whisper/whisper-bin-ubuntu-x64/libwhisper.so.1"
+tar -C "$W/whisper" -czf "$M/whisper/whisper-bin-ubuntu-x64.tar.gz" whisper-bin-ubuntu-x64
+(cd "$M/whisper" && sha256sum whisper-bin-ubuntu-x64.tar.gz > sha256sum.txt)
+head -c 3000000 /dev/urandom > "$M/whisper-model/ggml-base.bin"
+(cd "$M/whisper-model" && sha256sum ggml-base.bin > sha256sum.txt)
 
 printf '#!/bin/sh\nexit 0\n' > "$W/piperpkg/piper/piper"
 chmod +x "$W/piperpkg/piper/piper"

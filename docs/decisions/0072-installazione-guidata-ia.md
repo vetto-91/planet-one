@@ -49,15 +49,37 @@ Il vincolo dell'ADR 0005 resta: il gioco non ha TLS e parla solo col loopback.
   `prove/ia-installa/copione.txt`, che sta fuori da `prove/*.txt` perché il giro completo non scarichi
   nulla da internet.
 
+## Aggiunta (v0.0.88.0): schede AMD e microfono
+
+- **Schede AMD.** Su una Radeon dedicata (nome della scheda con «AMD» o «Radeon», tipo dedicata) la
+  proposta offre, già spuntato, il supporto ROCm di Ollama: l'archivio `-rocm` della stessa release
+  (`ollama-linux-amd64-rocm.tar.zst`, circa 1,06 GB; `ollama-windows-amd64-rocm.zip`, circa 0,27 GB),
+  controllato con lo stesso `sha256sum.txt`. Si scompatta **unendolo** alla cartella di Ollama
+  (`lib/ollama/rocm_v7_2/` accanto alle altre librerie: `install::Unpack::Merge`); chi ha già Ollama
+  lo aggiunge dalla gestione dei modelli, e Ollama riparte per caricare le librerie della scheda.
+- **Microfono.** whisper.cpp già compilato dalle release `b…` del progetto (`b5454`, uscita con la
+  v1.9.5): `whisper-bin-ubuntu-x64.tar.gz`, `whisper-bin-ubuntu-arm64.tar.gz`, `whisper-bin-x64.zip`
+  (Windows), con gli SHA-256 pubblicati da GitHub fissati nel gioco. L'archivio ha una cartella in
+  cima, che si toglie (`Unpack::MergeContents`): `whisper-cli` finisce in `<dati>/ai/stt/` con le sue
+  librerie (cerca accanto a sé, `RUNPATH $ORIGIN`; su Linux chiede al più glibc 2.34). Poi il modello
+  `ggml-base.bin` da huggingface, con lo stesso hash dello script. Il microfono installato su
+  richiesta si accende (prima restava spento finché non lo si accendeva, ADR 0022). Su macOS non c'è
+  un whisper pronto: resta lo script (`setup_ai.sh --stt`), che compila.
+
 ## Conseguenze
 
-- Gli script restano, con gli stessi percorsi: servono per il microfono, per le schede AMD (archivio
-  ROCm, che l'installazione dal gioco non scarica) e per chi preferisce il terminale.
+- Gli script restano, con gli stessi percorsi: servono per il microfono su macOS e per chi preferisce
+  il terminale.
 - La release resta leggera: Ollama e i modelli si scaricano solo se il giocatore lo chiede.
-- Shell: `ia installa [modello] [voci]`, `ia scarica|elimina <modello>`, `ia annulla`,
-  `ia hardware`, `ia finestra`. Stato del pilota: `/ia/installazione`, `/ia/consiglio`, `/ia/finestra`.
+- Shell: `ia installa [modello] [voci] [amd] [microfono]`, `ia amd`, `ia microfono`,
+  `ia scarica|elimina <modello>`, `ia annulla`, `ia hardware`, `ia finestra`. Stato del pilota:
+  `/ia/installazione`, `/ia/consiglio`, `/ia/finestra`, `/ia/amd`, `/ia/microfono`,
+  `/ia/microfono_acceso`.
 
 ## Da provare
 
 - Windows e macOS non si provano dal container: `curl.exe`, `GlobalMemoryStatusEx`,
-  `GetDiskFreeSpaceExW`, lo zip di Ollama per Windows e il `.tgz` per macOS, `sysctl hw.memsize`.
+  `GetDiskFreeSpaceExW`, lo zip di Ollama per Windows e il `.tgz` per macOS, `sysctl hw.memsize`,
+  whisper per Windows (`Release/whisper-cli.exe` con le sue DLL).
+- Una scheda AMD vera: qui c'è una NVIDIA, quindi si prova solo che ROCm si scarica, si controlla e
+  si unisce alla cartella di Ollama senza rompere il resto.

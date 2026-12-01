@@ -46,9 +46,22 @@ foto modelli
 ia elimina llama3.2:3b
 attendi /ia/installazione/finito = true 30
 verifica /ia/installazione/errore = null
-# Una seconda installazione salta ciò che c'è già (Ollama, archivio, scompattamento).
-ia installa qwen3:4b
+# Il supporto AMD accanto a Ollama: si aggiunge in lib/ollama/ e Ollama riparte.
+verifica /ia/amd = false
+ia amd
 attendi /ia/installazione/finito = true 60
 verifica /ia/installazione/errore = null
-verifica /ia/installazione/saltati = 3
+verifica /ia/amd = true
+# Il microfono: whisper.cpp e il modello base, poi acceso.
+verifica /ia/microfono = false
+ia microfono
+attendi /ia/installazione/finito = true 60
+verifica /ia/installazione/errore = null
+verifica /ia/microfono = true
+verifica /ia/microfono_acceso = true
+# Una seconda installazione salta ciò che c'è già (Ollama, archivio, scompattamento).
+ia installa qwen3:4b amd microfono
+attendi /ia/installazione/finito = true 60
+verifica /ia/installazione/errore = null
+verifica /ia/installazione/saltati = 5
 esci

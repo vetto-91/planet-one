@@ -168,6 +168,12 @@ pub fn pick<'a>(hw: &Hardware, models: &'a [ModelInfo], extra_gb: f32) -> Option
         .or(models.first())
 }
 
+/// Una scheda AMD dedicata (Radeon): l'IA la usa solo col supporto ROCm di Ollama.
+pub fn amd_gpu(hw: &Hardware) -> bool {
+    let name = hw.gpu_name.to_lowercase();
+    hw.gpu_kind == GpuKind::Discrete && (name.contains("radeon") || name.contains("amd"))
+}
+
 /// Una riga per il menu: «NVIDIA GeForce RTX 3080 Ti · 12 GB · RAM 32 GB · 24 core · 400 GB liberi».
 pub fn summary(hw: &Hardware) -> String {
     let mut parts = Vec::new();
@@ -429,6 +435,18 @@ mod tests {
         // Su un portatile con la scheda integrata, il più piccolo possibile.
         let laptop = pc(16.0, GpuKind::Integrated, None, 500.0);
         assert_eq!(pick(&laptop, &models, OLLAMA_GB).unwrap().size_gb, 3.0);
+    }
+
+    #[test]
+    fn only_discrete_radeon_cards_count_as_amd() {
+        let mut hw = pc(32.0, GpuKind::Discrete, Some(16.0), 500.0);
+        hw.gpu_name = "AMD Radeon RX 7800 XT".into();
+        assert!(amd_gpu(&hw));
+        hw.gpu_kind = GpuKind::Integrated;
+        assert!(!amd_gpu(&hw), "le grafiche integrate AMD non usano ROCm");
+        hw.gpu_kind = GpuKind::Discrete;
+        hw.gpu_name = "NVIDIA GeForce RTX 3080 Ti".into();
+        assert!(!amd_gpu(&hw));
     }
 
     #[test]

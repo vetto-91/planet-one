@@ -2,6 +2,16 @@
 
 Formato versione: `vMAJOR.MINOR.FEATURE.BUGFIX` (vedi [docs/VERSIONING.md](docs/VERSIONING.md)).
 
+## In sviluppo — Schede AMD e microfono dal gioco
+
+- **Schede AMD** (ADR 0072): con una Radeon dedicata l'installazione propone, già spuntato, il supporto
+  ROCm di Ollama (circa 1 GB su Linux, 0,3 GB su Windows), controllato con l'hash ufficiale. Chi ha già
+  Ollama lo aggiunge da «IA per i dialoghi»; Ollama riparte e usa la scheda.
+- **Il microfono si installa dal gioco**: whisper.cpp già pronto (Linux e Windows, con gli hash
+  pubblicati da GitHub) e il modello base, con il progresso. Installato, si accende: nella chat si
+  parla tenendo premuto F2. Su macOS resta lo script.
+- Shell: `ia installa … [amd] [microfono]`, `ia amd`, `ia microfono`. Pilota: tasto `f2`.
+
 ## v0.0.87.0 — L'IA si installa dal gioco (2026-12-01)
 
 - **Al primo avvio il gioco propone l'IA dei dialoghi** (ADR 0072): mostra il PC (scheda video e sua

@@ -341,6 +341,7 @@ pub fn parse_key(name: &str) -> Option<PilotKey> {
         "giu" | "giù" | "down" => K::ArrowDown,
         "sinistra" | "left" => K::ArrowLeft,
         "destra" | "right" => K::ArrowRight,
+        "f2" => K::F2,
         "f3" => K::F3,
         "f4" => K::F4,
         "q" => K::KeyQ,
@@ -1516,6 +1517,9 @@ pub fn snapshot(world: &mut World) -> Value {
             "livello": crate::ai::hardware::advise(&hw, m, crate::ai::hardware::OLLAMA_GB).level.label(),
         })),
         "finestra": world.resource::<crate::ai::setup_ui::AiSetupUi>().open,
+        "amd": crate::ai::install::rocm_installed(),
+        "microfono": crate::ai::install::microphone_installed(),
+        "microfono_acceso": world.resource::<crate::audio::AudioSettings>().stt_enabled,
     });
     // Dove sta la camera 3D (per capire che cosa la copre in una foto).
     let eye = world

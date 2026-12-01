@@ -39,18 +39,38 @@ pub fn voice_card(name: &str, quality: &str) -> String {
 /// GB circa di Ollama e delle voci, per il consiglio sullo spazio.
 pub const OLLAMA_DOWNLOAD_GB: f32 = 1.7;
 pub const VOICES_DOWNLOAD_GB: f32 = 0.2;
+/// Il microfono: whisper.cpp già pronto (circa 10 MB) e il modello base (148 MB).
+pub const MICROPHONE_DOWNLOAD_GB: f32 = 0.16;
+
+/// whisper.cpp già compilato: le release `b…` del progetto (la `b5454` è uscita con la v1.9.5).
+/// Gli hash sono quelli pubblicati da GitHub per ogni archivio.
+const WHISPER_URL: &str = "https://github.com/ggml-org/whisper.cpp/releases/download/b5454";
+const WHISPER_MODEL_URL: &str =
+    "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin";
+/// Lo stesso hash di `scripts/setup_ai.sh` (ADR 0022).
+const WHISPER_MODEL_SHA256: &str =
+    "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe";
 
 /// Che cosa fare.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Job {
-    /// Ollama (se manca), il modello e, se chiesto, le voci.
-    Setup { model: String, voices: bool },
+    /// Ollama (se manca), il modello e, se chiesti, il supporto AMD, le voci e il microfono.
+    Setup {
+        model: String,
+        voices: bool,
+        amd: bool,
+        microphone: bool,
+    },
     /// Solo un modello (Ollama già installato).
     Model(String),
     /// Toglie un modello.
     Delete(String),
     /// Solo Piper e le voci.
     Voices,
+    /// Il supporto per le schede AMD (ROCm) accanto a un Ollama già installato.
+    Amd,
+    /// Il microfono: whisper.cpp già pronto e il modello base.
+    Microphone,
 }
 
 /// I passi di un lavoro.
@@ -63,6 +83,8 @@ pub enum Step {
     Model,
     Voices,
     Delete,
+    Amd,
+    Microphone,
 }
 
 impl Step {
@@ -75,6 +97,8 @@ impl Step {
             Step::Model => "Scarico il modello",
             Step::Voices => "Scarico le voci",
             Step::Delete => "Tolgo il modello",
+            Step::Amd => "Scarico il supporto AMD (ROCm)",
+            Step::Microphone => "Scarico il microfono",
         }
     }
 }
@@ -176,28 +200,38 @@ pub fn start(job: Job, host: String) -> bool {
         return false;
     }
     let steps: Vec<Step> = match &job {
-        Job::Setup { voices, .. } => {
-            let mut s = vec![
-                Step::Ollama,
-                Step::Check,
-                Step::Unpack,
-                Step::Start,
-                Step::Model,
-            ];
+        Job::Setup {
+            voices,
+            amd,
+            microphone,
+            ..
+        } => {
+            let mut s = vec![Step::Ollama, Step::Check, Step::Unpack];
+            if *amd {
+                s.push(Step::Amd);
+            }
+            s.extend([Step::Start, Step::Model]);
             if *voices {
                 s.push(Step::Voices);
+            }
+            if *microphone {
+                s.push(Step::Microphone);
             }
             s
         }
         Job::Model(_) => vec![Step::Start, Step::Model],
         Job::Delete(_) => vec![Step::Start, Step::Delete],
         Job::Voices => vec![Step::Voices],
+        Job::Amd => vec![Step::Amd, Step::Start],
+        Job::Microphone => vec![Step::Microphone],
     };
     let title = match &job {
         Job::Setup { .. } => "Installazione dell'IA".to_string(),
         Job::Model(m) => model_label(m),
         Job::Delete(m) => format!("Tolgo {}", model_label(m)),
         Job::Voices => "Le voci dei personaggi".to_string(),
+        Job::Amd => "Il supporto per le schede AMD".to_string(),
+        Job::Microphone => "Il microfono".to_string(),
     };
     *p = Some(Progress {
         running: true,
@@ -305,12 +339,23 @@ fn cancelled() -> Result<(), String> {
 
 fn run(job: &Job, host: &str) -> Result<(), String> {
     match job {
-        Job::Setup { model, voices } => {
+        Job::Setup {
+            model,
+            voices,
+            amd,
+            microphone,
+        } => {
             install_ollama()?;
+            if *amd {
+                install_rocm()?;
+            }
             let base = start_server(host)?;
             pull_model(&base, model)?;
             if *voices {
                 install_voices()?;
+            }
+            if *microphone {
+                install_microphone()?;
             }
             Ok(())
         }
@@ -326,6 +371,15 @@ fn run(job: &Job, host: &str) -> Result<(), String> {
             Ok(())
         }
         Job::Voices => install_voices(),
+        Job::Amd => {
+            install_rocm()?;
+            // Le librerie della scheda si caricano all'avvio: Ollama riparte.
+            if matches!(server::state(), server::ServerState::Ready(_)) {
+                server::stop();
+            }
+            start_server(host).map(|_| ())
+        }
+        Job::Microphone => install_microphone(),
     }
 }
 
@@ -361,6 +415,7 @@ fn source(kind: &str) -> String {
     match kind {
         "ollama" => format!("{OLLAMA_URL}/{OLLAMA_TAG}"),
         "piper" => format!("{PIPER_URL}/{PIPER_TAG}"),
+        "whisper" => WHISPER_URL.to_string(),
         _ => VOICES_URL.to_string(),
     }
 }
@@ -397,7 +452,7 @@ fn install_ollama() -> Result<(), String> {
     set_step(Step::Check, StepState::Done);
 
     set_step(Step::Unpack, StepState::Running);
-    unpack_into(&file, &dir)?;
+    unpack_into(&file, &dir, Unpack::Replace)?;
     let _ = std::fs::remove_dir_all(&tmp);
     set_step(Step::Unpack, StepState::Done);
     if server::find_ollama().is_none() {
@@ -459,7 +514,7 @@ fn install_voices() -> Result<(), String> {
         let file = ai.join("piper").join(".scarico").join(archive);
         update(|p| p.detail = "Piper".into());
         download(&format!("{}/{archive}", source("piper")), &file, true)?;
-        unpack_into(&file, &ai.join("piper"))?;
+        unpack_into(&file, &ai.join("piper"), Unpack::Replace)?;
         let _ = std::fs::remove_dir_all(ai.join("piper").join(".scarico"));
     }
     let dir = ai.join("voices");
@@ -481,6 +536,145 @@ fn install_voices() -> Result<(), String> {
         }
     }
     set_step(Step::Voices, StepState::Done);
+    Ok(())
+}
+
+// --- Schede AMD -----------------------------------------------------------------------------------
+
+/// L'archivio ROCm di Ollama per questo sistema (come `setup_ai.sh --amd`), e quanto pesa (GB).
+pub fn rocm_archive() -> Option<(&'static str, f32)> {
+    match (std::env::consts::OS, std::env::consts::ARCH) {
+        ("linux", "x86_64") => Some(("ollama-linux-amd64-rocm.tar.zst", 1.06)),
+        ("windows", "x86_64") => Some(("ollama-windows-amd64-rocm.zip", 0.27)),
+        _ => None,
+    }
+}
+
+/// Il supporto AMD è già accanto a Ollama? (`lib/ollama/rocm…`)
+pub fn rocm_installed() -> bool {
+    let lib = server::ollama_dir().join("lib").join("ollama");
+    std::fs::read_dir(lib)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .any(|e| e.file_name().to_string_lossy().starts_with("rocm"))
+}
+
+fn install_rocm() -> Result<(), String> {
+    if rocm_installed() {
+        set_step(Step::Amd, StepState::Skipped);
+        return Ok(());
+    }
+    set_step(Step::Amd, StepState::Running);
+    let (archive, _) = rocm_archive().ok_or("Ollama non ha il supporto AMD per questo sistema")?;
+    let dir = server::ollama_dir();
+    let tmp = dir.join(".scarico");
+    let url = source("ollama");
+    let sums = tmp.join("sha256sum.txt");
+    download(&format!("{url}/sha256sum.txt"), &sums, false)?;
+    let file = tmp.join(archive);
+    update(|p| p.detail = "scarico".into());
+    download(&format!("{url}/{archive}"), &file, true)?;
+    update(|p| p.detail = "controllo l'hash".into());
+    let text = std::fs::read_to_string(&sums).map_err(|e| e.to_string())?;
+    let want = expected_hash(&text, archive).ok_or("hash del supporto AMD non pubblicato")?;
+    if !sha256_file(&file)?.eq_ignore_ascii_case(&want) {
+        let _ = std::fs::remove_file(&file);
+        return Err("l'archivio AMD non corrisponde all'hash ufficiale: cancellato".into());
+    }
+    update(|p| p.detail = "scompatto".into());
+    unpack_into(&file, &dir, Unpack::Merge)?;
+    let _ = std::fs::remove_dir_all(&tmp);
+    set_step(Step::Amd, StepState::Done);
+    Ok(())
+}
+
+// --- Microfono -----------------------------------------------------------------------------------
+
+/// whisper.cpp già pronto per questo sistema, con il suo SHA-256. Su macOS non c'è: si compila con
+/// lo script (`setup_ai.sh --stt`).
+pub fn whisper_archive() -> Option<(&'static str, &'static str)> {
+    match (std::env::consts::OS, std::env::consts::ARCH) {
+        ("linux", "x86_64") => Some((
+            "whisper-bin-ubuntu-x64.tar.gz",
+            "a72becf15d7917f990f6313867a52638b82b7f9ef237fb0c980dac56a135781c",
+        )),
+        ("linux", "aarch64") => Some((
+            "whisper-bin-ubuntu-arm64.tar.gz",
+            "6b95ebfc60447df48e70ef00a73bdc3f41679ed2d01ef465827206a2ff325149",
+        )),
+        ("windows", "x86_64") => Some((
+            "whisper-bin-x64.zip",
+            "6ba69e3482d7826214f90a6a9c84ca07782aec1e1d0c6a7c30c994fd5d816ccb",
+        )),
+        _ => None,
+    }
+}
+
+/// Il microfono è installato? (programma e almeno un modello)
+pub fn microphone_installed() -> bool {
+    let dir = tts::data_dir().join("ai").join("stt");
+    let exe = if cfg!(windows) {
+        "whisper-cli.exe"
+    } else {
+        "whisper-cli"
+    };
+    dir.join(exe).is_file() && dir.join("models").join("ggml-base.bin").is_file()
+}
+
+/// L'hash atteso: quello fissato, o (con le fonti di prova) quello del `sha256sum.txt` locale.
+fn pinned_hash(kind: &str, file: &str, pinned: &str) -> Result<String, String> {
+    if std::env::var_os("PLANET_ONE_AI_MIRROR").is_none() {
+        return Ok(pinned.to_string());
+    }
+    let sums = tts::data_dir().join("ai").join(".sha-prova.txt");
+    download(&format!("{}/sha256sum.txt", source(kind)), &sums, false)?;
+    let text = std::fs::read_to_string(&sums).map_err(|e| e.to_string())?;
+    let _ = std::fs::remove_file(&sums);
+    expected_hash(&text, file).ok_or_else(|| format!("hash di {file} non pubblicato"))
+}
+
+fn install_microphone() -> Result<(), String> {
+    if microphone_installed() {
+        set_step(Step::Microphone, StepState::Skipped);
+        return Ok(());
+    }
+    set_step(Step::Microphone, StepState::Running);
+    let (archive, pinned) = whisper_archive().ok_or(
+        "per questo sistema non c'è un whisper già pronto: usa lo script setup_ai (--stt)",
+    )?;
+    let dir = tts::data_dir().join("ai").join("stt");
+    let tmp = dir.join(".scarico");
+    let file = tmp.join(archive);
+    update(|p| p.detail = "whisper.cpp".into());
+    download(&format!("{}/{archive}", source("whisper")), &file, true)?;
+    let want = pinned_hash("whisper", archive, pinned)?;
+    if !sha256_file(&file)?.eq_ignore_ascii_case(&want) {
+        let _ = std::fs::remove_file(&file);
+        return Err("l'archivio di whisper non corrisponde all'hash: cancellato".into());
+    }
+    unpack_into(&file, &dir, Unpack::MergeContents)?;
+    let _ = std::fs::remove_dir_all(&tmp);
+    let model = dir.join("models").join("ggml-base.bin");
+    if !model.is_file() {
+        update(|p| p.detail = "modello base (148 MB)".into());
+        let part = dir.join("models").join("ggml-base.bin.part");
+        let url = match std::env::var("PLANET_ONE_AI_MIRROR") {
+            Ok(m) => format!("{}/whisper-model/ggml-base.bin", m.trim_end_matches('/')),
+            Err(_) => WHISPER_MODEL_URL.to_string(),
+        };
+        download(&url, &part, true)?;
+        let want = pinned_hash("whisper-model", "ggml-base.bin", WHISPER_MODEL_SHA256)?;
+        if !sha256_file(&part)?.eq_ignore_ascii_case(&want) {
+            let _ = std::fs::remove_file(&part);
+            return Err("il modello di whisper non corrisponde all'hash: cancellato".into());
+        }
+        std::fs::rename(&part, &model).map_err(|e| e.to_string())?;
+    }
+    if !microphone_installed() {
+        return Err("whisper scompattato, ma l'eseguibile non c'è".into());
+    }
+    set_step(Step::Microphone, StepState::Done);
     Ok(())
 }
 
@@ -689,9 +883,20 @@ impl<R: Read> Read for ZstdFrames<R> {
     }
 }
 
+/// Come si mette il contenuto di un archivio nella sua cartella.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unpack {
+    /// Le cartelle in cima sostituiscono quelle che c'erano (un programma nuovo).
+    Replace,
+    /// Le cartelle si uniscono (un pacchetto aggiuntivo).
+    Merge,
+    /// Come `Merge`, ma se l'archivio ha una sola cartella in cima si prende il suo contenuto.
+    MergeContents,
+}
+
 /// Scompatta `archive` (`.tar.zst`, `.tgz`/`.tar.gz`, `.zip`) in una cartella accanto a `dest`,
 /// poi sposta il contenuto in `dest`: un'installazione a metà non lascia un programma rotto.
-pub fn unpack_into(archive: &Path, dest: &Path) -> Result<(), String> {
+pub fn unpack_into(archive: &Path, dest: &Path, mode: Unpack) -> Result<(), String> {
     let name = archive
         .file_name()
         .and_then(|n| n.to_str())
@@ -724,17 +929,43 @@ pub fn unpack_into(archive: &Path, dest: &Path) -> Result<(), String> {
         let _ = std::fs::remove_dir_all(&staging);
         return Err(e);
     }
-    for entry in std::fs::read_dir(&staging).map_err(|e| e.to_string())? {
-        let entry = entry.map_err(|e| e.to_string())?;
-        let to = dest.join(entry.file_name());
-        if to.is_dir() {
-            std::fs::remove_dir_all(&to).map_err(|e| e.to_string())?;
-        } else if to.exists() {
-            std::fs::remove_file(&to).map_err(|e| e.to_string())?;
+    // Un archivio con una sola cartella in cima (whisper) si scompatta col suo contenuto.
+    let mut root = staging.clone();
+    if mode == Unpack::MergeContents {
+        let entries: Vec<_> = std::fs::read_dir(&staging)
+            .map_err(|e| e.to_string())?
+            .flatten()
+            .collect();
+        if let [only] = &entries[..]
+            && only.path().is_dir()
+        {
+            root = only.path();
         }
-        std::fs::rename(entry.path(), &to).map_err(|e| e.to_string())?;
     }
+    let moved = move_into(&root, dest, mode != Unpack::Replace);
     let _ = std::fs::remove_dir_all(&staging);
+    moved
+}
+
+/// Sposta il contenuto di `from` in `to`. `merge`: le cartelle si uniscono (un pacchetto aggiuntivo,
+/// come ROCm, aggiunge file in `lib/` senza togliere quelli di Ollama); altrimenti si sostituiscono.
+fn move_into(from: &Path, to: &Path, merge: bool) -> Result<(), String> {
+    std::fs::create_dir_all(to).map_err(|e| e.to_string())?;
+    for entry in std::fs::read_dir(from).map_err(|e| e.to_string())? {
+        let entry = entry.map_err(|e| e.to_string())?;
+        let target = to.join(entry.file_name());
+        let is_dir = entry.file_type().map_err(|e| e.to_string())?.is_dir();
+        if merge && is_dir && target.is_dir() {
+            move_into(&entry.path(), &target, true)?;
+            continue;
+        }
+        if target.is_dir() && !target.is_symlink() {
+            std::fs::remove_dir_all(&target).map_err(|e| e.to_string())?;
+        } else if target.exists() || target.is_symlink() {
+            std::fs::remove_file(&target).map_err(|e| e.to_string())?;
+        }
+        std::fs::rename(entry.path(), &target).map_err(|e| e.to_string())?;
+    }
     Ok(())
 }
 
@@ -830,7 +1061,7 @@ mod tests {
         let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
         gz.write_all(&tar_bytes()).unwrap();
         std::fs::write(&arc, gz.finish().unwrap()).unwrap();
-        unpack_into(&arc, &dir).unwrap();
+        unpack_into(&arc, &dir, Unpack::Replace).unwrap();
         assert_eq!(
             std::fs::read_to_string(dir.join("bin/ollama")).unwrap(),
             "ciao"
@@ -850,7 +1081,7 @@ mod tests {
             z.write_all(b"ciao").unwrap();
             z.finish().unwrap();
         }
-        unpack_into(&zarc, &zdir).unwrap();
+        unpack_into(&zarc, &zdir, Unpack::Replace).unwrap();
         // .tar.zst
         let sdir = path("planet-one-test-unpack-zst");
         let _ = std::fs::remove_dir_all(&sdir);
@@ -861,7 +1092,7 @@ mod tests {
             ruzstd::encoding::CompressionLevel::Fastest,
         );
         std::fs::write(&sarc, packed).unwrap();
-        unpack_into(&sarc, &sdir).unwrap();
+        unpack_into(&sarc, &sdir, Unpack::Replace).unwrap();
         assert_eq!(
             std::fs::read_to_string(sdir.join("bin/ollama")).unwrap(),
             "ciao"
@@ -882,6 +1113,45 @@ mod tests {
         );
         let _ = std::fs::remove_dir_all(&dir);
         let _ = std::fs::remove_dir_all(&zdir);
+    }
+
+    #[test]
+    fn add_ons_merge_into_the_folder_and_a_single_top_folder_is_stripped() {
+        let dir = path("planet-one-test-unpack-merge");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("lib/ollama")).unwrap();
+        std::fs::write(dir.join("lib/ollama/libggml.so"), "x").unwrap();
+        // Un archivio con `lib/ollama/rocm/libamd.so`: si aggiunge, `libggml.so` resta.
+        let mut b = tar::Builder::new(Vec::new());
+        let mut h = tar::Header::new_gnu();
+        h.set_size(1);
+        h.set_cksum();
+        b.append_data(&mut h, "lib/ollama/rocm/libamd.so", &b"a"[..])
+            .unwrap();
+        let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        gz.write_all(&b.into_inner().unwrap()).unwrap();
+        let arc = dir.join("rocm.tgz");
+        std::fs::write(&arc, gz.finish().unwrap()).unwrap();
+        unpack_into(&arc, &dir, Unpack::Merge).unwrap();
+        assert!(dir.join("lib/ollama/libggml.so").is_file());
+        assert!(dir.join("lib/ollama/rocm/libamd.so").is_file());
+        // whisper: `whisper-bin-ubuntu-x64/whisper-cli` finisce in cima alla cartella.
+        let stt = dir.join("stt");
+        let mut b = tar::Builder::new(Vec::new());
+        let mut h = tar::Header::new_gnu();
+        h.set_size(1);
+        h.set_cksum();
+        b.append_data(&mut h, "whisper-bin-ubuntu-x64/whisper-cli", &b"w"[..])
+            .unwrap();
+        let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        gz.write_all(&b.into_inner().unwrap()).unwrap();
+        let warc = dir.join("w.tgz");
+        std::fs::write(&warc, gz.finish().unwrap()).unwrap();
+        std::fs::create_dir_all(stt.join("models")).unwrap();
+        unpack_into(&warc, &stt, Unpack::MergeContents).unwrap();
+        assert!(stt.join("whisper-cli").is_file());
+        assert!(stt.join("models").is_dir(), "i modelli restano");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
