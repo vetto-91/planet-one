@@ -87,6 +87,9 @@ pub struct SttState {
     rx: Mutex<mpsc::Receiver<Event>>,
     scan_timer: f32,
     listening: bool,
+    /// Il microfono non si è aperto: non si riprova finché F2 non viene lasciato (prima si riprovava a
+    /// ogni fotogramma, con un avviso nel log per fotogramma).
+    failed_hold: bool,
     latest: u64,
 }
 
@@ -104,6 +107,7 @@ impl Default for SttState {
             rx: Mutex::new(rx),
             scan_timer: 0.0,
             listening: false,
+            failed_hold: false,
             latest: 0,
         }
     }
@@ -379,7 +383,10 @@ pub fn stt_push_to_talk(
 ) {
     let in_chat = *state.get() == AppState::Chat;
     let held = in_chat && (keys.pressed(KeyCode::F2) || chat.mic_held);
-    if held && !stt.listening && stt.status.can_listen() && !chat.thinking {
+    if !held {
+        stt.failed_hold = false;
+    }
+    if held && !stt.listening && !stt.failed_hold && stt.status.can_listen() && !chat.thinking {
         stt.listening = true;
         stt.status = SttStatus::Recording;
         let _ = stt.tx.send(Request::Start);
@@ -441,6 +448,7 @@ pub fn stt_pump(mut stt: ResMut<SttState>, mut chat: ResMut<AiChat>) {
             Event::Failed(e) => {
                 warn!("[STT] {e}");
                 stt.listening = false;
+                stt.failed_hold = true;
                 stt.status = SttStatus::Error(e);
             }
         }
