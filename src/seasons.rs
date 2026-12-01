@@ -318,6 +318,7 @@ pub fn apply_season(
             Added<SeasonSnowGround>,
         )>,
     >,
+    mut applied: Local<Option<Look>>,
 ) {
     if !season.is_changed() && !cover.is_changed() && fresh.is_empty() {
         return;
@@ -326,7 +327,19 @@ pub fn apply_season(
     let mut l = season.0;
     l.snow = l.snow.max(cover.0);
     l.cap = l.cap.max(cover.0 * 0.9);
-    for (g, m) in &ground {
+    // Fase 5: si aggiorna solo ciò che è cambiato. Prima ogni passo della neve che si scioglie (uno
+    // ogni secondo o due dopo una nevicata) riscriveva tutti i materiali dell'erba e delle chiome,
+    // che si ricaricano sulla scheda video, e le trasformazioni di tutti i fiori.
+    let all = !fresh.is_empty()
+        || applied.is_none()
+        || crate::graphics::optimization_off("stagioni-mirate");
+    let before = applied.unwrap_or(l);
+    let ground_changed = all || before.grass != l.grass;
+    let leaves_changed = all || before.autumn != l.autumn || before.cap != l.cap;
+    let flowers_changed = all || before.flowers != l.flowers;
+    let snow_changed = all || before.snow != l.snow;
+    *applied = Some(l);
+    for (g, m) in ground.iter().filter(|_| ground_changed) {
         if let Some(mut mat) = materials.get_mut(&m.0) {
             let mix = if g.sand { 0.35 } else { 1.0 };
             let mut c = lerp3([1.0; 3], l.grass, mix);
@@ -337,24 +350,24 @@ pub fn apply_season(
             mat.base_color = Color::srgb(c[0], c[1], c[2]);
         }
     }
-    for (leaf, m) in &leaves {
+    for (leaf, m) in leaves.iter().filter(|_| leaves_changed) {
         if let Some(mut mat) = materials.get_mut(&m.0) {
             let c = leaf_color(&l, leaf.0);
             mat.base_color = Color::srgb(c[0], c[1], c[2]);
         }
     }
-    for (f, mut tf) in &mut flowers {
+    for (f, mut tf) in flowers.iter_mut().filter(|_| flowers_changed) {
         let s = ((l.flowers - f.threshold) * 4.0).clamp(0.0, 1.0);
         tf.scale = Vec3::splat(s.max(0.0001));
     }
-    for mut v in &mut roofs {
+    for mut v in roofs.iter_mut().filter(|_| snow_changed) {
         *v = if l.snow > 0.3 {
             Visibility::Inherited
         } else {
             Visibility::Hidden
         };
     }
-    for (mut v, m) in &mut snow_ground {
+    for (mut v, m) in snow_ground.iter_mut().filter(|_| snow_changed) {
         *v = if l.snow > 0.02 {
             Visibility::Inherited
         } else {
