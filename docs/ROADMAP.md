@@ -114,6 +114,7 @@ Strategia: **vertical slice prima**. Una demo giocabile (1 quest, 1 NPC, 1 nemic
 | 15.29 — La piazza da sud | Il tettino del pozzo ferma la camera: dietro il pozzo il timpano non copre più il giocatore | `v0.0.85.0` |
 | 15.30 — La refurtiva dei bauli | Ciò che si prende dai bauli con un padrone (case altrui, sacrestia) è rubato e le guardie lo confiscano all'arresto; gli oggetti di trama restano; note per la Fase 5 | `v0.0.86.0` |
 | 15.31 — L'IA si installa dal gioco | Al primo avvio la proposta con il consiglio sull'hardware; download di Ollama, modello e voci con il progresso; sette modelli da scaricare, usare o togliere dal menu (ADR 0072) | `v0.0.87.0` |
+| 15.32 — Schede AMD e microfono | Il supporto ROCm per le Radeon e il microfono (whisper già pronto e il modello base) si installano dal gioco, con il progresso | `v0.0.88.0` |
 
 ## Backlog (fasi future, non ancora pianificate nel dettaglio)
 

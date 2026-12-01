@@ -2,7 +2,7 @@
 
 Formato versione: `vMAJOR.MINOR.FEATURE.BUGFIX` (vedi [docs/VERSIONING.md](docs/VERSIONING.md)).
 
-## In sviluppo — Schede AMD e microfono dal gioco
+## v0.0.88.0 — Schede AMD e microfono dal gioco (2026-12-01)
 
 - **Schede AMD** (ADR 0072): con una Radeon dedicata l'installazione propone, già spuntato, il supporto
   ROCm di Ollama (circa 1 GB su Linux, 0,3 GB su Windows), controllato con l'hash ufficiale. Chi ha già
