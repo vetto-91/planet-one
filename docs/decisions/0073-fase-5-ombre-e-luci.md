@@ -85,6 +85,42 @@ Misure con la stessa procedura, più una traccia di Bevy (feature `profiling`, r
   scala al 50% non aiuta: il limite è la geometria da disegnare. Il primo indiziato sono gli interni
   degli edifici, fusi nella stessa mesh dell'esterno e quindi disegnati anche da fuori.
 
+## Terzo giro: la Intel integrata (2026-12-02)
+
+L'ipotesi del secondo giro (geometria, a partire dagli interni) era sbagliata. Le prove:
+
+- **Interni**: mobili e scale sono circa 500 triangoli per casa contro i 1.000 dell'esterno. Ora stanno
+  in mesh a parte (`Building::inner`, `graphics::InnerMesh`), nascoste oltre 30 m dal centro
+  dell'edificio (`hide_far_interiors`, `PLANET_ONE_RAGGIO_INTERNI`, interruttore `interni-lontani`):
+  non costa niente e non si vede, ma il guadagno da solo non si misura.
+- **Personaggi**: in piazza sono 674.000 dei triangoli contati (`PLANET_ONE_CONTA_MESH=1`; le mesh
+  solo GPU non si contano). Ma nasconderli tutti, o togliere loro l'ombra
+  (`PLANET_ONE_PERSONAGGI=nascosti|senza-ombra`, solo per le misure), sulla Intel non cambia gli FPS
+  oltre il rumore.
+- **La traccia** sulla Intel ha dato la risposta: il thread del render passa metà del tempo ad
+  aspettare che la scheda accetti i fotogrammi (`submit_pending_command_buffers`), e ogni fotogramma
+  ripassava `light_probe::generate`. Con `GeneratedEnvironmentMapLight` Bevy **rifiltra la cubemap del
+  cielo (512 px per faccia) a ogni fotogramma**, con riduzioni e passate di calcolo: un costo fisso,
+  uguale a ogni risoluzione, proprio quello che si vedeva.
+
+**Decisione.** Il nostro cielo non cambia mai, cambia solo la luminosità (`EnvironmentMapLight::intensity`,
+`daynight::update_sky`). `sky::freeze_sky_light` toglie la versione «generata» 4 secondi dopo che le
+mappe filtrate esistono (il tempo di compilare le pipeline di calcolo): le mappe restano sulla camera e
+non si rifanno più. Interruttore `cielo-fermo`. Le foto della piazza di giorno e al tramonto, con e
+senza, sono uguali.
+
+| vista | Intel prima | Intel dopo | | RTX prima | RTX dopo | |
+|---|---|---|---|---|---|---|
+| campagna, giorno | 53,5 | 67 | +25% | 154 | 165 | +7% |
+| forno, dentro | 49,5 | 60 | +21% | 128 | 141 | +10% |
+| paese, giorno | 53,5 | 70,5 | +32% | 152,5 | 151,5 | −1% |
+| paese, sera | 50,5 | 83,5 | +65% | 142 | 168 | +18% |
+| porto, sera | 59 | 93 | +58% | 134,5 | 148 | +10% |
+
+Intel: preset Integrata, 1280×720, quattro corse per parte; RTX: preset Medio, 1920×1080, due corse.
+Se un giorno il cielo cambiasse (nuvole vere, un cielo per regione), bisognerà rimettere la versione
+generata per qualche fotogramma dopo ogni cambio.
+
 ## Da provare
 
 - Il PC Windows dell'autore e le schede integrate: le percentuali cambiano con la macchina.

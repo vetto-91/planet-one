@@ -190,6 +190,135 @@ pub fn take_sample(world: &mut World, marks: &mut PerfMarks) -> Sample {
     sample
 }
 
+/// I componenti di un oggetto, senza quelli comuni a tutti (per raggruppare nelle misure).
+fn kinds_of(world: &World, e: Entity) -> String {
+    let Ok(ent) = world.get_entity(e) else {
+        return String::new();
+    };
+    let mut kinds: Vec<String> = ent
+        .archetype()
+        .components()
+        .iter()
+        .filter_map(|id| world.components().get_info(*id))
+        .map(|i| i.name().to_string())
+        .map(|n| {
+            n.rsplit("::")
+                .next()
+                .unwrap_or(&n)
+                .trim_end_matches('>')
+                .to_string()
+        })
+        .filter(|n| {
+            !matches!(
+                n.as_str(),
+                "Transform"
+                    | "GlobalTransform"
+                    | "TransformTreeChanged"
+                    | "InheritedVisibility"
+                    | "ViewVisibility"
+                    | "Visibility"
+                    | "ChildOf"
+                    | "Children"
+                    | "VisibilityClass"
+            )
+        })
+        .collect();
+    kinds.sort();
+    kinds.truncate(6);
+    kinds.join(",")
+}
+
+/// Fase 5, solo per le misure (`PLANET_ONE_CONTA_MESH=1`): ogni 5 secondi scrive nel log quante
+/// mesh sono visibili dalla camera e quanti triangoli hanno, raggruppate per tipo (i componenti
+/// dell'oggetto, o del genitore per le parti senza nome). Serve a vedere cosa disegna la scheda.
+/// I triangoli delle mesh già passate al render (solo GPU) non si contano.
+#[allow(clippy::type_complexity)]
+fn count_meshes(
+    world: &mut World,
+    state: &mut bevy::ecs::system::SystemState<
+        Query<(
+            Entity,
+            &Mesh3d,
+            &ViewVisibility,
+            Option<&ChildOf>,
+            Has<bevy::mesh::skinning::SkinnedMesh>,
+        )>,
+    >,
+    mut acc: Local<f32>,
+) {
+    *acc += world.resource::<Time<Real>>().delta_secs();
+    if *acc < 5.0 {
+        return;
+    }
+    *acc = 0.0;
+    let seen: Vec<(Entity, Option<Entity>, bool, usize)> = {
+        let Ok(q) = state.get(world) else {
+            return;
+        };
+        let meshes = world.resource::<Assets<Mesh>>();
+        q.iter()
+            .filter(|(_, _, v, _, _)| v.get())
+            .map(|(e, m, _, parent, skinned)| {
+                // Le mesh solo GPU (`pbr::gpu_only`) non si leggono più qui: contano zero.
+                let tris = meshes
+                    .get(&m.0)
+                    .map_or(0, |m| match m.try_indices_option() {
+                        Ok(Some(i)) => i.len() / 3,
+                        _ => 0,
+                    });
+                (e, parent.map(|p| p.parent()), skinned, tris)
+            })
+            .collect()
+    };
+    let mut groups: std::collections::HashMap<String, (u32, usize)> = Default::default();
+    let (mut n, mut total) = (0u32, 0usize);
+    for (e, parent, skinned, tris) in seen {
+        let own = kinds_of(world, e);
+        let mut key = match parent {
+            Some(p) if own.starts_with("Mesh3d,MeshMaterial3d") || own.is_empty() => {
+                format!("figlio di [{}]", kinds_of(world, p))
+            }
+            _ => own,
+        };
+        if skinned {
+            key = format!("animata {key}");
+        }
+        let g = groups.entry(key).or_default();
+        g.0 += 1;
+        g.1 += tris;
+        n += 1;
+        total += tris;
+    }
+    let mut rows: Vec<_> = groups.into_iter().collect();
+    rows.sort_by_key(|r| std::cmp::Reverse(r.1.1));
+    info!("[MESH] {n} mesh visibili, {total} triangoli");
+    for (k, (n, t)) in rows.into_iter().take(15) {
+        info!("[MESH]   {t:8} triangoli in {n:4} mesh  {k}");
+    }
+}
+
+/// Fase 5, solo per le misure: `PLANET_ONE_PERSONAGGI=senza-ombra` toglie l'ombra a tutte le mesh
+/// animate, `nascosti` le nasconde. Per sapere quanto costano i personaggi alla scheda.
+#[allow(clippy::type_complexity)]
+fn probe_characters(
+    mut commands: Commands,
+    mut skinned: Query<
+        (Entity, &mut Visibility),
+        (
+            With<bevy::mesh::skinning::SkinnedMesh>,
+            Without<bevy::light::NotShadowCaster>,
+        ),
+    >,
+) {
+    let mode = std::env::var("PLANET_ONE_PERSONAGGI").unwrap_or_default();
+    for (e, mut vis) in &mut skinned {
+        commands.entity(e).insert(bevy::light::NotShadowCaster);
+        if mode == "nascosti" {
+            *vis = Visibility::Hidden;
+        }
+    }
+}
+
 /// Fase 5, solo per le misure (`PLANET_ONE_CONTA_MOSSI=1`): ogni 5 secondi scrive nel log quanti
 /// oggetti hanno la trasformazione cambiata a ogni fotogramma, raggruppati per tipo (i componenti
 /// dell'oggetto, senza quelli comuni a tutti). Serve a trovare chi fa lavorare la propagazione.
@@ -213,37 +342,7 @@ fn count_moved(
         let Ok(ent) = world.get_entity(e) else {
             continue;
         };
-        let mut kinds: Vec<String> = ent
-            .archetype()
-            .components()
-            .iter()
-            .filter_map(|id| world.components().get_info(*id))
-            .map(|i| i.name().to_string())
-            .map(|n| {
-                n.rsplit("::")
-                    .next()
-                    .unwrap_or(&n)
-                    .trim_end_matches('>')
-                    .to_string()
-            })
-            .filter(|n| {
-                !matches!(
-                    n.as_str(),
-                    "Transform"
-                        | "GlobalTransform"
-                        | "TransformTreeChanged"
-                        | "InheritedVisibility"
-                        | "ViewVisibility"
-                        | "Visibility"
-                        | "ChildOf"
-                        | "Children"
-                        | "VisibilityClass"
-                )
-            })
-            .collect();
-        kinds.sort();
-        kinds.truncate(6);
-        *acc.2.entry(kinds.join(",")).or_default() += 1;
+        *acc.2.entry(kinds_of(world, ent.id())).or_default() += 1;
     }
     acc.0 += dt;
     if acc.0 >= 5.0 {
@@ -267,6 +366,12 @@ pub fn plugin(app: &mut App) {
     app.insert_resource(probe.clone())
         .init_resource::<FrameWindow>()
         .add_systems(Last, count_frames);
+    if std::env::var_os("PLANET_ONE_PERSONAGGI").is_some() {
+        app.add_systems(Update, probe_characters);
+    }
+    if std::env::var_os("PLANET_ONE_CONTA_MESH").is_some() {
+        app.add_systems(Last, count_meshes);
+    }
     if std::env::var_os("PLANET_ONE_CONTA_MOSSI").is_some() {
         app.add_systems(
             PostUpdate,

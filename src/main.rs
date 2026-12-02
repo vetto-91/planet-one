@@ -378,7 +378,7 @@ fn main() -> AppExit {
             Update,
             (
                 terrain::update_terrain,
-                sky::apply_sky_texture,
+                (sky::apply_sky_texture, sky::freeze_sky_light),
                 daynight::update_sky,
                 devtools::apply_debug_env,
                 hut::handle_prop_toggle,

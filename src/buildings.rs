@@ -86,6 +86,8 @@ pub fn is_building(kind: &str) -> bool {
 pub struct Building {
     /// Una mesh per materiale.
     pub parts: Vec<(Mat, Mesh)>,
+    /// Arredamento interno, una mesh per materiale: nascosto quando la camera è lontana.
+    pub inner: Vec<(Mat, Mesh)>,
     /// Manto di neve sui tetti (mostrato solo d'inverno); vuoto se non ci sono tetti.
     pub snow: Mesh,
     pub colliders: Vec<(Vec3, Vec3)>,
@@ -269,6 +271,9 @@ fn roof_slab(eave: Vec3, ridge: Vec3, along: Vec3, width: f32) -> (Vec3, Quat, V
     (center, rot, Vec3::new(width, SLAB_THICK, slope.length()))
 }
 
+/// Mesh di un edificio, una per materiale.
+pub(crate) type Parts = Vec<(Mat, Mesh)>;
+
 /// Costruttore di mesh con colori di vertice.
 #[derive(Default)]
 pub(crate) struct B {
@@ -279,6 +284,10 @@ pub(crate) struct B {
     idx: Vec<u32>,
     /// Materiale di ogni triangolo.
     tri_mat: Vec<Mat>,
+    /// Triangoli dell'arredamento interno (`inner` acceso quando sono stati aggiunti).
+    tri_inner: Vec<bool>,
+    /// Le prossime facce sono arredamento interno: vanno in mesh a parte, nascoste da lontano.
+    pub(crate) inner: bool,
     /// Materiale imposto alle prossime facce (`None` = dedotto dal colore).
     pub(crate) force: Option<Mat>,
     /// Triangoli del manto di neve (sopra le falde dei tetti).
@@ -355,6 +364,7 @@ impl B {
         self.idx
             .extend([base, base + 1, base + 2, base, base + 2, base + 3]);
         self.tri_mat.extend([mat, mat]);
+        self.tri_inner.extend([self.inner, self.inner]);
     }
 
     pub(crate) fn tri(&mut self, a: Vec3, b: Vec3, c: Vec3, hint: Vec3, col: Col) {
@@ -368,6 +378,7 @@ impl B {
         let (base, mat) = self.face(&pts, n, col);
         self.idx.extend([base, base + 1, base + 2]);
         self.tri_mat.push(mat);
+        self.tri_inner.push(self.inner);
     }
 
     /// Parallelepipedo (sei facce).
@@ -607,13 +618,22 @@ impl B {
 
     /// Una mesh per materiale, con le tangenti per le normal map.
     pub(crate) fn finish_parts(self) -> Vec<(Mat, Mesh)> {
+        self.parts_where(|_| true)
+    }
+
+    /// Le mesh per materiale dell'esterno e, a parte, dell'arredamento interno (`inner`).
+    pub(crate) fn finish_split(self) -> (Parts, Parts) {
+        (self.parts_where(|i| !i), self.parts_where(|i| i))
+    }
+
+    fn parts_where(&self, keep: impl Fn(bool) -> bool) -> Vec<(Mat, Mesh)> {
         let mut out = Vec::new();
         for mat in MATS {
             let mut remap = std::collections::HashMap::new();
             let (mut pos, mut nor, mut uv, mut col, mut idx) =
                 (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
             for (t, tri) in self.idx.as_chunks::<3>().0.iter().enumerate() {
-                if self.tri_mat[t] != mat {
+                if self.tri_mat[t] != mat || !keep(self.tri_inner[t]) {
                     continue;
                 }
                 for &i in tri {
@@ -1100,7 +1120,9 @@ fn house(
             back_z: z0,
             back_x: layout.back_x,
         };
+        b.inner = true;
         rooms::furnish(b, int, kind, &room, f, seed);
+        b.inner = false;
         int.lights.push(Vec3::new(0.0, y + 2.1, (z0 + z1) / 2.0));
     }
     // Sottotetto: soffitto e ripostiglio. Niente più pareti basse né fascia sotto la gronda: il
@@ -1130,7 +1152,9 @@ fn house(
         back_x: x0,
     };
     if attic_room.x1 - attic_room.x0 > 0.9 {
+        b.inner = true;
         rooms::furnish_attic(b, int, &attic_room, kind);
+        b.inner = false;
     }
     int.lights.push(Vec3::new(0.0, attic_y + 1.6, 0.0));
     // Camini: se la casa ha un focolare il camino sale da lì fino sopra il tetto; altrimenti
@@ -1477,7 +1501,9 @@ fn church(b: &mut B, r: &mut Rng, int: &mut Interior) {
         back_z: z_back + t,
         back_x: -hw + t,
     };
+    b.inner = true;
     rooms::furnish_church(b, int, &nave);
+    b.inner = false;
     // Tetto pieno per la camera; l'abside è un volume unico.
     int.walls.push((
         Vec3::new(0.0, wh + 0.9, (z_back + z_front) / 2.0),
@@ -3179,9 +3205,12 @@ pub fn model(kind: &str, seed: u32) -> Building {
         }
     };
     int.roofs = std::mem::take(&mut b.slabs);
+    let snow = b.snow_mesh();
+    let (parts, inner) = b.finish_split();
     Building {
-        snow: b.snow_mesh(),
-        parts: b.finish_parts(),
+        snow,
+        parts,
+        inner,
         colliders,
         half: Vec2::new(w / 2.0, d / 2.0),
         interior: int,
@@ -3398,6 +3427,23 @@ mod tests {
     }
 
     #[test]
+    fn furniture_goes_in_the_inner_meshes() {
+        let tris = |parts: &[(Mat, Mesh)]| -> usize {
+            parts
+                .iter()
+                .map(|(_, m)| m.indices().map_or(0, |i| i.len() / 3))
+                .sum()
+        };
+        for k in ["casa", "casa-media", "locanda", "chiesa"] {
+            let m = model(k, 7);
+            let (outer, inner) = (tris(&m.parts), tris(&m.inner));
+            println!("{k}: {outer} triangoli fuori, {inner} dentro");
+            assert!(inner > 0, "{k} senza arredamento a parte");
+        }
+        assert!(model("pozzo", 7).inner.is_empty());
+    }
+
+    #[test]
     fn palette_colors_get_a_real_material() {
         assert_eq!(classify(STONE).0, Mat::Stone);
         assert_eq!(classify(ROOFS[0]).0, Mat::Tiles);
@@ -3414,7 +3460,7 @@ mod tests {
     fn triangles(b: &Building) -> Vec<[Vec3; 3]> {
         use bevy::mesh::VertexAttributeValues;
         let mut out = Vec::new();
-        for (_, mesh) in &b.parts {
+        for (_, mesh) in b.parts.iter().chain(&b.inner) {
             let Some(VertexAttributeValues::Float32x3(pos)) =
                 mesh.attribute(Mesh::ATTRIBUTE_POSITION)
             else {

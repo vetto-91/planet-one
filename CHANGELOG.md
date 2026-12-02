@@ -2,6 +2,13 @@
 
 Formato versione: `vMAJOR.MINOR.FEATURE.BUGFIX` (vedi [docs/VERSIONING.md](docs/VERSIONING.md)).
 
+## In sviluppo — Fase 5, terzo giro: la Intel integrata
+
+- La luce del cielo (riflessi e luce diffusa) si calcola una volta sola invece che a ogni fotogramma:
+  sulla Intel integrata +21–65% di FPS, sulla RTX fino a +18%, con le stesse immagini (ADR 0073).
+- I mobili dentro le case non si disegnano quando la camera è a più di 30 m dall'edificio.
+- Misure: `PLANET_ONE_CONTA_MESH=1` (mesh e triangoli visibili per tipo), `PLANET_ONE_PERSONAGGI`.
+
 ## v0.0.91.0 — Fase 5, secondo giro: dove va il tempo (2026-12-02)
 
 - Misure: sulla RTX il limite è il processore e non c'è più una voce dominante; sulla Intel integrata

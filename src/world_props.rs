@@ -546,6 +546,13 @@ pub fn sync_world_props(
                     for (m, mesh) in model.parts {
                         c.spawn((Mesh3d(meshes.add(mesh)), MeshMaterial3d(pbr.get(m))));
                     }
+                    for (m, mesh) in model.inner {
+                        c.spawn((
+                            crate::graphics::InnerMesh,
+                            Mesh3d(meshes.add(mesh)),
+                            MeshMaterial3d(pbr.get(m)),
+                        ));
+                    }
                     for (i, (center, size)) in model.colliders.into_iter().enumerate() {
                         let mut col = c.spawn((
                             Collider::cuboid(size.x, size.y, size.z),

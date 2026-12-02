@@ -704,6 +704,44 @@ pub fn optimization_off(name: &str) -> bool {
     .any(|o| o == name)
 }
 
+/// Mesh dell'arredamento interno di un edificio (`buildings::Building::inner`), nascosta da
+/// [`hide_far_interiors`] quando la camera è lontana.
+#[derive(Component)]
+pub struct InnerMesh;
+
+/// Distanza dal centro dell'edificio oltre la quale l'arredamento interno non si disegna.
+pub fn interior_range() -> f32 {
+    static R: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+    *R.get_or_init(|| {
+        std::env::var("PLANET_ONE_RAGGIO_INTERNI")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(30.0)
+    })
+}
+
+/// Fase 5: mobili, scale e oggetti dentro le case erano nella stessa mesh dei muri, e si
+/// disegnavano (anche nelle mappe d'ombra) per ogni casa del paese, pure da lontano e da fuori.
+/// Ora stanno in mesh a parte, nascoste quando la camera è oltre [`interior_range`] dal centro
+/// dell'edificio: da lì, attraverso una finestra o una porta, non si distinguono.
+fn hide_far_interiors(
+    cameras: Query<&GlobalTransform, With<Camera3d>>,
+    mut inner: Query<(&GlobalTransform, &mut Visibility), With<InnerMesh>>,
+) {
+    let Some(cam) = cameras.iter().next().map(|t| t.translation()) else {
+        return;
+    };
+    let range = interior_range();
+    for (t, mut vis) in &mut inner {
+        let want = if t.translation().distance(cam) > range {
+            Visibility::Hidden
+        } else {
+            Visibility::Inherited
+        };
+        vis.set_if_neq(want);
+    }
+}
+
 /// Una luce puntiforme nascosta da [`hide_dark_lights`] perché spenta.
 #[derive(Component)]
 pub struct DarkHidden;
@@ -796,6 +834,7 @@ pub fn plugin(app: &mut App) {
                 hide_dark_lights
                     .after(budget_point_shadows)
                     .run_if(|| !optimization_off("luci-spente")),
+                hide_far_interiors.run_if(|| !optimization_off("interni-lontani")),
             ),
         )
         .add_systems(Last, limit_frame_rate);

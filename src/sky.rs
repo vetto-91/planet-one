@@ -266,3 +266,42 @@ pub fn apply_sky_texture(
     }
     info!("[SKY] cubemap generata dalla panoramica");
 }
+
+/// Secondi dopo i quali il cielo filtrato da Bevy si tiene com'è (vedi [`freeze_sky_light`]).
+const SKY_FILTER_SECS: f32 = 4.0;
+
+/// Fase 5: con `GeneratedEnvironmentMapLight` Bevy rifiltra la cubemap del cielo a ogni fotogramma
+/// (riduzioni e passate di calcolo sulla scheda), anche se il nostro cielo non cambia mai: cambia
+/// solo la luminosità, che sta in `EnvironmentMapLight::intensity` (`daynight::update_sky`). Sulla
+/// Intel integrata era un costo fisso, uguale a ogni risoluzione. Qui, qualche secondo dopo che le
+/// mappe filtrate esistono (le pipeline di calcolo si compilano in modo asincrono), si toglie la
+/// versione «generata»: le mappe diffusa e speculare già filtrate restano sulla camera e non si
+/// rifanno più. Si spegne con `PLANET_ONE_SENZA=cielo-fermo`.
+pub fn freeze_sky_light(
+    mut commands: Commands,
+    time: Res<Time<Real>>,
+    cameras: Query<
+        Entity,
+        (
+            With<bevy::light::GeneratedEnvironmentMapLight>,
+            With<bevy::light::EnvironmentMapLight>,
+        ),
+    >,
+    mut waited: Local<f32>,
+) {
+    if cameras.is_empty() || crate::graphics::optimization_off("cielo-fermo") {
+        *waited = 0.0;
+        return;
+    }
+    *waited += time.delta_secs();
+    if *waited < SKY_FILTER_SECS {
+        return;
+    }
+    *waited = 0.0;
+    for e in &cameras {
+        commands
+            .entity(e)
+            .remove::<bevy::light::GeneratedEnvironmentMapLight>();
+        info!("[SKY] luce del cielo filtrata una volta e tenuta");
+    }
+}
