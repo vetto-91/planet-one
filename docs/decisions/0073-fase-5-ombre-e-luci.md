@@ -121,6 +121,27 @@ Intel: preset Integrata, 1280×720, quattro corse per parte; RTX: preset Medio, 
 Se un giorno il cielo cambiasse (nuvole vere, un cielo per regione), bisognerà rimettere la versione
 generata per qualche fotogramma dopo ogni cambio.
 
+## Quarto giro: le ombre del sole nell'Integrata (2026-12-02)
+
+La RTX del container ha smesso di nuovo di rispondere («Failed to initialize NVML»): le misure di
+questo giro sono tutte sulla Intel, col preset Integrata a 1280×720 e corse alternate.
+
+| vista | senza ombre del sole, rispetto alle ombre minime |
+|---|---|
+| campagna, giorno | +71% |
+| forno, dentro | +40% |
+| paese, giorno | +27% |
+| paese, sera | +12% |
+| porto, sera | +26% |
+
+Ombre più leggere delle minime (mappa 512 a 40 m, 1024 a 25 m, 512 a 25 m, quattro corse per parte)
+non danno un guadagno sicuro: da una corsa all'altra la stessa vista cambia fino al 25%, e solo in
+campagna la mappa piccola guadagna ogni volta (+20–33%).
+
+**Decisione (dell'autore).** Il preset Integrata non ha più le ombre del sole (`Shadows::Off`). Chi
+vuole le ombre le rimette dal menu Esc → Grafica; chi ha già salvato le sue impostazioni le tiene. Le
+ombre del sole nel Medio sulla RTX restano da misurare quando la scheda torna.
+
 ## Da provare
 
 - Il PC Windows dell'autore e le schede integrate: le percentuali cambiano con la macchina.

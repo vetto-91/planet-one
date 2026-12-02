@@ -2,6 +2,12 @@
 
 Formato versione: `vMAJOR.MINOR.FEATURE.BUGFIX` (vedi [docs/VERSIONING.md](docs/VERSIONING.md)).
 
+## In sviluppo — Fase 5, quarto giro: le ombre del sole
+
+- Il preset Integrata non disegna più le ombre del sole: sulla Intel integrata +12–71% di FPS
+  (ADR 0073). Si rimettono dal menu Esc → Grafica; le impostazioni già salvate non cambiano.
+- Verifica della trama nuova rispetto al gioco: [docs/VERIFICA-TRAMA.md](docs/VERIFICA-TRAMA.md).
+
 ## v0.0.92.0 — Fase 5, terzo giro: la Intel integrata (2026-12-02)
 
 - La luce del cielo (riflessi e luce diffusa) si calcola una volta sola invece che a ogni fotogramma:

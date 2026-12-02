@@ -146,7 +146,8 @@ impl GfxOptions {
 
     /// Schede integrate e senza GPU (ADR 0057): grafica leggera, stesso gioco.
     pub const INTEGRATED: Self = Self {
-        shadows: Shadows::Minimal,
+        // Fase 5 (ADR 0073): sulla Intel integrata anche le ombre minime costano il 12–71%.
+        shadows: Shadows::Off,
         lamp_shadows: false,
         interior_lights: false,
         ssao: false,
@@ -911,6 +912,7 @@ mod tests {
     fn integrated_preset_is_the_lightest() {
         let g = GfxOptions::INTEGRATED;
         let low = GfxOptions::LOW;
+        assert_eq!(g.shadows, Shadows::Off);
         assert!(g.shadows.params().0 < low.shadows.params().0);
         assert!(g.shadows.params().2 < low.shadows.params().2);
         assert!(!g.ssao && !g.bloom && !g.antialias && !g.small_shadows);
