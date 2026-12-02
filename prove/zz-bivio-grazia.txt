@@ -43,11 +43,11 @@ vai 33 -37
 vai 35 -37
 attendi quest = Returning 20
 verifica monete_quest = 12
-tp viandante
-aspetta 1
+tp 2.5 2 -0.2
 attendi npc:viandante:modo = Ready 120
-tp viandante
-aspetta 1
+# A piedi come in quest-completa: il teletrasporto può lasciarti dietro il vetro della casetta.
+vai viandante
+attendi npc:viandante:dist < 2.6 120
 guarda viandante
 aspetta 1
 premi e

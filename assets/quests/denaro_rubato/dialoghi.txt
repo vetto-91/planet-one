@@ -16,7 +16,7 @@
 [idle]
 Salve, {nome}! Un ladro mi ha rubato tutte le monete d'oro.
 Era un uomo alto e rosso, si nasconde lontano, oltre le colline.
-Uccidilo e riporta qui il mio denaro. Ti aspetto!
+Fermalo e riporta qui il mio denaro. Ti aspetto!
 ? Sì, ti aiuto
 ? Ora non ho tempo
 
@@ -25,7 +25,7 @@ Il ladro si trova a {hint}.
 Non lasciarlo scappare, {nome}!
 
 [seek_thief_nohint]
-Il ladro è là fuori... uccidilo e raccogli le mie {total} monete.
+Il ladro è là fuori... fermalo e riprendi le mie {total} monete.
 Poi torna qui con il bottino!
 
 [collecting]
@@ -36,8 +36,18 @@ Raccogli le mie {total} monete e torna qui.
 Le mie monete! Grazie, {nome}!
 Ecco {reward} monete per il tuo aiuto.
 
+# Dopo la consegna, secondo com'è finita col ladro (sconfitto, risparmiato, patto, monete tenute).
 [completed]
-Grazie ancora, {nome}. Il ladro non darà più fastidio a nessuno.
+Grazie ancora, {nome}. Le monete sono tornate a casa. Peccato per quel povero diavolo: anche lui cercava solo una strada.
+
+[completed_grazia]
+Grazie ancora, {nome}. Penso spesso all'uomo dal mantello rosso. Spero che il mare gli sia gentile.
+
+[completed_patto]
+Ah, {nome}. Le monete che mancano non le cerco più. Il mare restituisce quello che vuole.
+
+[completed_ombra]
+Ah, {nome}. Le quattro monete che mancano pesano dove sono. Io non le cerco.
 
 # --- Battute singole (fumetti sopra la testa) ---
 

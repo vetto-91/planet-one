@@ -14,18 +14,18 @@ caro: l'onestà con le monete altrui, la pietà per chi sbaglia, le storie degli
 dono: mela
 ama: onesta, pieta
 sblocca: sblocca segreto-viandante
-segreto: Non approdò sull'isola da solo: con lui c'erano Renzo, il ladro dal mantello rosso, e una donna di nome Cassia, ora sul continente. È rimasto sulla collina per custodire l'interruttore e i fili della Luce Viva.
+segreto: Non approdò sull'isola da solo: con lui c'erano Renzo, il ladro dal mantello rosso, e una donna di nome Cassia, partita per mare verso sud. È rimasto sulla collina per custodire l'interruttore e i fili della Luce Viva.
 > Siediti, {nome}. C'è una cosa che in paese non sa nessuno.
 > Quando il mare mi ha portato qui non ero solo. Eravamo in tre: io, Renzo e una donna di nome Cassia.
-> Renzo è l'uomo dal mantello rosso. Cassia ha passato lo Stretto anni fa. Io sono rimasto a badare alla luce: qualcuno doveva.
+> Renzo è l'uomo dal mantello rosso. Cassia è partita per mare anni fa, verso sud. Io sono rimasto a badare alla luce: qualcuno doveva.
 
 [Ettore]
 caro: chi sale a trovarlo di notte e non disturba la quiete del faro
 dono: pesce
 ama: quiete, studio
 sblocca: sblocca codice-segnali
-segreto: Da tre anni risponde, lampo su lampo, a una luce che viene dal nord. Dall'altra parte c'è Hanna, guardiana di un faro sul continente: non l'ha mai vista in volto.
-> Tu sai tenere un segreto, {nome}? Allora guarda a nord, stanotte.
+segreto: Da tre anni risponde, lampo su lampo, a una luce che viene dal mare a sud. Dall'altra parte c'è Hanna, guardiana di un faro oltre il mare: non l'ha mai vista in volto.
+> Tu sai tenere un segreto, {nome}? Allora guarda verso il mare, a sud, stanotte.
 > C'è una luce che mi risponde. Tre lampi lunghi, uno corto. Da tre anni.
 > Si chiama Hanna, tiene un faro dall'altra parte. Non so che faccia abbia. So come scrive con la luce, e mi basta.
 
@@ -74,10 +74,10 @@ caro: le erbe colte senza strappare le radici, la cura dei feriti, le domande fa
 dono: pozione di cura
 ama: studio, pieta
 sblocca: sblocca via-del-cenote
-segreto: Non è nata sull'isola. Da ragazza viveva in una città di fiori e di canti sugli altopiani del continente, ed è scesa a Fontevivo dal cunicolo della grotta prima che l'acqua lo chiudesse.
+segreto: Non è nata sull'isola. Da ragazza viveva in una città di fiori e di canti sugli altopiani di un continente lontano, a ovest, ed è arrivata a Fontevivo dalla via sotto il mare, per un ramo che poi l'acqua ha chiuso.
 > Tu fai le domande giuste, {nome}. Allora ti do una risposta vera.
-> Io non sono di qui. Sono nata in alto, in una città piena di fiori, dove si cantava per far crescere il mais.
-> Sono scesa dalla grotta, quando il cunicolo era asciutto. Poi l'acqua è salita. La strada c'è ancora: è solo sotto.
+> Io non sono di qui. Sono nata lontano, a ovest, in alto, in una città piena di fiori, dove si cantava per far crescere il mais.
+> Sotto il mare la strada ha più rami. Il mio veniva da ovest, ed era asciutto. Poi l'acqua è salita e l'ha preso: resta aperto solo quello del nord.
 
 [Ferruccio]
 caro: il lavoro fatto bene, chi combatte con onore, i metalli antichi

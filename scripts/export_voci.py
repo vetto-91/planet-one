@@ -69,7 +69,10 @@ rows.append(("Quest accettata, ladro vivo, riga 2/2", fill(seek[1]), "seek_thief
 add("Quest accettata, direzione del ladro non disponibile", "seek_thief_nohint")
 add("Ladro sconfitto, da raccogliere le monete", "collecting")
 add("Monete riportate: ricompensa", "returning")
-add("Quest completata, ogni dialogo successivo", "completed")
+add("Quest completata, ladro sconfitto: ogni dialogo successivo", "completed")
+add("Quest completata, ladro risparmiato: ogni dialogo successivo", "completed_grazia")
+add("Quest completata dopo il patto col ladro: ogni dialogo successivo", "completed_patto")
+add("Quest completata, quattro monete tenute: ogni dialogo successivo", "completed_ombra")
 rows.append(("Il giocatore si allontana durante il dialogo (fumetto)", fill(sections["saluto"]["lines"][0]), "saluto.1"))
 fallback_rows = [(f"Riserva, riga {i}/{len(FALLBACK)} (solo se mancano sezioni)", t) for i, t in enumerate(FALLBACK, 1)]
 

@@ -7,6 +7,11 @@ Formato versione: `vMAJOR.MINOR.FEATURE.BUGFIX` (vedi [docs/VERSIONING.md](docs/
 - Il preset Integrata non disegna più le ombre del sole: sulla Intel integrata +12–71% di FPS
   (ADR 0073). Si rimettono dal menu Esc → Grafica; le impostazioni già salvate non cambiano.
 - Verifica della trama nuova rispetto al gioco: [docs/VERIFICA-TRAMA.md](docs/VERIFICA-TRAMA.md).
+- Trama: la luce di Hanna risponde a Ettore dal mare a sud, Tiro-Scheria è «un porto oltre il mare, a
+  sud», Cassia è partita per mare verso sud; Agnese viene da un continente a ovest, per un ramo della
+  via sotto il mare che l'acqua ha chiuso. Voci rifatte con Piper locale.
+- «Denaro Rubato»: il Viandante chiede di fermare il ladro, non di ucciderlo, e dopo la consegna
+  parla secondo com'è finita (ladro sconfitto, risparmiato, patto, monete tenute).
 
 ## v0.0.92.0 — Fase 5, terzo giro: la Intel integrata (2026-12-02)
 

@@ -61,14 +61,14 @@ monete: 12
 
 [missione qs02]
 titolo: La Luce che Risponde nella Nebbia
-sommario: Di notte Ettore vede, a nord, una luce color ambra che risponde ai giri del faro. Ma il bulbo di segnalazione è bruciato.
+sommario: Di notte Ettore vede, sul mare a sud, una luce color ambra che risponde ai giri del faro. Ma il bulbo di segnalazione è bruciato.
 tipo: secondaria
 
 [tappa]
 obiettivo: Parla con Ettore, il guardiano del faro, di notte
 quando: parla Ettore
 quando: ora 17 7
-> Tu vedi lontano? Guarda a nord, oltre la nebbia. Certe notti c'è un punto color ambra che risponde ai giri del mio faro.
+> Tu vedi lontano? Guarda a sud, oltre il mare. Certe notti c'è un punto color ambra che risponde ai giri del mio faro.
 > Vorrei rispondergli, ma il bulbo piccolo, quello dei segnali, si è bruciato. In caserma ne tenevano uno di scorta: chiedi alla Guardia Carlo.
 
 [tappa]
@@ -344,7 +344,7 @@ pensiero: Nell'acqua bassa, una cassa mercantile incrostata. Dentro, rotoli di s
 [tappa]
 obiettivo: Porta il registro a Tonio, il fruttivendolo
 quando: parla Tonio
-> Fammi vedere… Io i registri li so leggere, prima delle mele facevo altro. Questo è un porto del nord. Tiro-Scheria.
+> Fammi vedere… Io i registri li so leggere, prima delle mele facevo altro. Questo è un porto oltre il mare, a sud. Tiro-Scheria.
 > Qualcuno, dall'isola, mandava e riceveva. E non erano mele. Tieni, per la fatica: e la bocca cucita.
 dai: mantello del navigatore 1
 monete: 18

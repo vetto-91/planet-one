@@ -500,6 +500,9 @@ pub fn npc_dialog(
         QuestStage::Returning if quest.fate == Fate::Pact => "returning_patto",
         QuestStage::Returning if quest.fate == Fate::Spared => "returning_grazia",
         QuestStage::Returning => "returning",
+        QuestStage::Completed if quest.fate == Fate::Pact => "completed_patto",
+        QuestStage::Completed if quest.kept > 0 => "completed_ombra",
+        QuestStage::Completed if quest.fate == Fate::Spared => "completed_grazia",
         QuestStage::Completed => "completed",
     };
     let choices = if quest.stage == QuestStage::Idle && !quest.accepted {
