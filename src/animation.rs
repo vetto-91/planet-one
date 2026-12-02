@@ -176,6 +176,17 @@ impl Animator {
 
 /// Oltre questa distanza dalla camera (m) le animazioni si possono fermare.
 const FAR_ANIM: f32 = 60.0;
+
+/// [`FAR_ANIM`], o `PLANET_ONE_ANIM_LONTANE` per le misure della Fase 5.
+fn far_anim() -> f32 {
+    static D: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+    *D.get_or_init(|| {
+        std::env::var("PLANET_ONE_ANIM_LONTANE")
+            .ok()
+            .and_then(|v| v.trim().parse().ok())
+            .unwrap_or(FAR_ANIM)
+    })
+}
 /// Distanza (m) entro cui un nemico colpisce il giocatore.
 const ENEMY_REACH: f32 = 1.8;
 
@@ -188,7 +199,12 @@ pub fn drive_animations(
     swing: Res<SwingTimer>,
     equipment: Res<Equipment>,
     dialog: Res<DialogState>,
-    mut bodies: Query<(Entity, &mut Animator, &GlobalTransform)>,
+    mut bodies: Query<(
+        Entity,
+        &mut Animator,
+        &GlobalTransform,
+        Option<&InheritedVisibility>,
+    )>,
     visuals: Query<(), With<PlayerVisual>>,
     players: Query<
         (
@@ -213,7 +229,8 @@ pub fn drive_animations(
         .map(|c| c.translation())
         .unwrap_or_default();
     let player_state = players.single().ok();
-    for (entity, mut a, global) in &mut bodies {
+    let hidden_too = !crate::graphics::optimization_off("animazioni-nascoste");
+    for (entity, mut a, global, shown) in &mut bodies {
         let pos = global.translation();
         // Velocità orizzontale misurata e filtrata; i teletrasporti (comparse, reset) non contano.
         let delta = a.prev.map_or(Vec3::ZERO, |p| pos - p);
@@ -229,8 +246,11 @@ pub fn drive_animations(
             continue;
         };
 
-        // Personaggi lontani: animazione ferma (solo aspetto visivo).
-        let far = settings.gfx.far_anim_cull && pos.distance(cam) > FAR_ANIM;
+        // Personaggi lontani: animazione ferma (solo aspetto visivo). Fase 5: anche i personaggi
+        // nascosti (gli abitanti in casa la sera), che prima muovevano le loro sessanta ossa a ogni
+        // fotogramma senza che nessuno li vedesse; riprendono appena tornano visibili.
+        let hidden = hidden_too && shown.is_some_and(|v| !v.get());
+        let far = hidden || (settings.gfx.far_anim_cull && pos.distance(cam) > far_anim());
         if far != a.paused {
             a.paused = far;
             if far {

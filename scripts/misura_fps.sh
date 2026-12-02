@@ -7,7 +7,10 @@
 # (PLANET_ONE_SENZA) e stampa le due mediane e la differenza: il rumore della macchina pesa uguale.
 # Con un quinto argomento (cascate,mappa,distanza; 0 cascate = sole senza ombre) le corse «con» usano
 # quelle ombre del sole; con PUNTI=n nell'ambiente, n luci puntiformi con ombra; con MAPPA_PUNTI=n la
-# mappa d'ombra delle luci puntiformi di lato n; con RAGGIO_PUNTI=m solo le luci entro m metri fanno ombra.
+# mappa d'ombra delle luci puntiformi di lato n; con RAGGIO_PUNTI=m solo le luci entro m metri fanno ombra;
+# con CON="VAR=valore …" quelle variabili valgono solo per le corse «con» (es. PLANET_ONE_RENDER_SCALE=50).
+# GFX sceglie il preset (di base medio), RIS la risoluzione (di base 1920x1080); WGPU_ADAPTER_NAME=Intel
+# fa girare il gioco sulla scheda integrata, se c'è.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 COPIONE="${1:-prove/fps-fase5.txt}"
@@ -19,23 +22,23 @@ OMBRE="${5:-}"
 cargo build --release --offline >/dev/null 2>&1 || { echo "build fallita"; exit 2; }
 OUT="prove/out/misure/$NOME"
 rm -rf "$OUT"; mkdir -p "$OUT"
-run() { # run <cartella> <PLANET_ONE_SENZA> [PLANET_ONE_OMBRE]
+run() { # run <cartella> <PLANET_ONE_SENZA> [PLANET_ONE_OMBRE] [punti] [mappa] [raggio] [VAR=valore…]
   mkdir -p "$1/dati"
-  PLANET_ONE_SENZA="$2" PLANET_ONE_OMBRE="${3:-}" PLANET_ONE_OMBRE_PUNTI="${4:-}" \
+  env ${7:-} PLANET_ONE_SENZA="$2" PLANET_ONE_OMBRE="${3:-}" PLANET_ONE_OMBRE_PUNTI="${4:-}" \
   PLANET_ONE_MAPPA_PUNTI="${5:-}" PLANET_ONE_RAGGIO_PUNTI="${6:-}" \
-  PLANET_ONE_HEADLESS=libero PLANET_ONE_GFX=medio BEVY_ASSET_ROOT="$PWD" \
+  PLANET_ONE_HEADLESS=libero PLANET_ONE_GFX="${GFX:-medio}" BEVY_ASSET_ROOT="$PWD" \
   PLANET_ONE_DATA_DIR="$PWD/$1/dati" PLANET_ONE_SCRIPT="$COPIONE" PLANET_ONE_OUT="$PWD/$1" \
-  PLANET_ONE_SIZE=1920x1080 PLANET_ONE_HOUR=11 PLANET_ONE_WEATHER=sereno \
+  PLANET_ONE_SIZE="${RIS:-1920x1080}" PLANET_ONE_HOUR=11 PLANET_ONE_WEATHER=sereno \
     timeout 1200 target/release/planet-one > "$1/log.txt" 2>&1 || true
   grep -a -o 'AdapterInfo { name: "[^"]*"' "$1/log.txt" | head -1
 }
 for i in $(seq 1 "$VOLTE"); do
-  run "$OUT/con/$i" "" "$OMBRE" "${PUNTI:-}" "${MAPPA_PUNTI:-}" "${RAGGIO_PUNTI:-}"
-  if [ -n "$SENZA$OMBRE${PUNTI:-}${MAPPA_PUNTI:-}${RAGGIO_PUNTI:-}" ]; then
+  run "$OUT/con/$i" "" "$OMBRE" "${PUNTI:-}" "${MAPPA_PUNTI:-}" "${RAGGIO_PUNTI:-}" "${CON:-}"
+  if [ -n "$SENZA$OMBRE${PUNTI:-}${MAPPA_PUNTI:-}${RAGGIO_PUNTI:-}${CON:-}" ]; then
     run "$OUT/senza/$i" "$SENZA" "" "" "" ""
   fi
 done
-PROVA="$SENZA${OMBRE:+ombre $OMBRE}${PUNTI:+punti $PUNTI}${MAPPA_PUNTI:+mappa $MAPPA_PUNTI}${RAGGIO_PUNTI:+raggio $RAGGIO_PUNTI}"
+PROVA="$SENZA${OMBRE:+ombre $OMBRE}${PUNTI:+punti $PUNTI}${MAPPA_PUNTI:+mappa $MAPPA_PUNTI}${RAGGIO_PUNTI:+raggio $RAGGIO_PUNTI}${CON:+$CON}"
 python3 -I - "$OUT" "$PROVA" <<'PY' | tee "prove/out/misure/$NOME.txt"
 import glob, json, os, re, statistics, sys
 out, senza = sys.argv[1], sys.argv[2]

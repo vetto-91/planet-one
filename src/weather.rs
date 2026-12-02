@@ -546,6 +546,7 @@ pub fn spawn_precip(
 }
 
 /// Sistema: muove la pioggia e la neve in coordinate di mondo, riciclandole a terra o fuori raggio.
+#[allow(clippy::too_many_arguments)]
 pub fn update_precip(
     time: Res<Time>,
     settings: Res<AudioSettings>,
@@ -554,6 +555,7 @@ pub fn update_precip(
     field: Option<Res<crate::terrain::TerrainField>>,
     cameras: Query<&GlobalTransform, With<Camera3d>>,
     mut parts: Query<(&mut Precip, &mut Transform, &mut Visibility), Without<Camera3d>>,
+    mut idle: Local<bool>,
 ) {
     let (Ok(cam_t), Some(field)) = (cameras.single(), field) else {
         return;
@@ -570,6 +572,13 @@ pub fn update_precip(
     let open = (1.0 - state.sheltered) * settings.gfx.particle_scale();
     let rain_n = (state.rain * RAIN_POOL as f32 * open) as usize;
     let snow_n = (state.snow * SNOW_POOL as f32 * open) as usize;
+    // Fase 5: senza pioggia né neve, e con tutte le gocce già nascoste, non c'è niente da fare.
+    // Prima si scorrevano lo stesso tutte le 2900 particelle a ogni fotogramma.
+    let none = rain_n == 0 && snow_n == 0;
+    if none && *idle && !crate::graphics::optimization_off("precip-ferma") {
+        return;
+    }
+    *idle = none;
     let field = &*field;
     let wind = wind.0;
     // Ogni goccia o fiocco dipende solo da sé: si muovono in parallelo su tutti i core. La

@@ -63,6 +63,28 @@ Preset di prima (3 luci entro 30 m) contro i nuovi, a corse alternate:
 
 Le luci spente nascoste valgono da sole circa +4–5% di giorno (paese e campagna).
 
+## Secondo giro (2026-12-02)
+
+Misure con la stessa procedura, più una traccia di Bevy (feature `profiling`, riassunta da
+`scripts/riassumi_trace.py`) e il conto degli oggetti mossi (`PLANET_ONE_CONTA_MOSSI`):
+
+- **Sulla RTX il limite è il processore, non la scheda**: la scala al 50% non cambia gli FPS (±10%). Il
+  thread principale è occupato al 92% (`PostUpdate` con la propagazione delle trasformazioni, il passo
+  fisso con la fisica, `Update`), il render al 70%.
+- **Le ossa animate** sono 2.000 delle 2.300 trasformazioni cambiate a ogni fotogramma (una trentina di
+  personaggi in piazza la sera), e Avian rifà la propagazione anche prima di ogni passo fisico. Ma con
+  tutte le animazioni ferme si guadagna al più il 9%: animare meno spesso i lontani non vale la
+  complicazione. Spegnere la propagazione di Avian (`propagate_before_physics`) non è sicuro: la fisica
+  legge la `GlobalTransform` e annullerebbe i teletrasporti fatti in `Update`.
+- **I nostri sistemi** pesano poco (circa il 5% in tutto, in parallelo). Tre correzioni senza effetti
+  visibili restano, ma il guadagno non è misurabile: i raggi dell'occlusione delle targhette solo per
+  chi può averne una (`occlusione-vicina`), la pioggia ferma col sereno (`precip-ferma`), le animazioni
+  ferme per i personaggi nascosti (`animazioni-nascoste`).
+- **Sulla Intel integrata** (preset Integrata, 1280×720, `WGPU_ADAPTER_NAME=Intel`): 44–55 FPS in
+  paese, campagna e forno. La diagnosi è piatta (ombre del sole +10–13%, il resto sotto il 5%) e la
+  scala al 50% non aiuta: il limite è la geometria da disegnare. Il primo indiziato sono gli interni
+  degli edifici, fusi nella stessa mesh dell'esterno e quindi disegnati anche da fuori.
+
 ## Da provare
 
 - Il PC Windows dell'autore e le schede integrate: le percentuali cambiano con la macchina.

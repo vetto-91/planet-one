@@ -2,6 +2,16 @@
 
 Formato versione: `vMAJOR.MINOR.FEATURE.BUGFIX` (vedi [docs/VERSIONING.md](docs/VERSIONING.md)).
 
+## In sviluppo — Fase 5, secondo giro: dove va il tempo
+
+- Misure: sulla RTX il limite è il processore e non c'è più una voce dominante; sulla Intel integrata
+  (44–55 FPS a 720p col preset Integrata) il limite è la geometria da disegnare (ADR 0073).
+- Tre lavori inutili in meno, senza effetti visibili (guadagno non misurabile): le targhette controllano
+  i muri solo per chi è vicino, la pioggia non lavora col sereno, i personaggi nascosti non animano.
+- Strumenti: `cargo build --release --features profiling` con `scripts/riassumi_trace.py` (dove va il
+  tempo, sistema per sistema), `PLANET_ONE_CONTA_MOSSI=1` (chi muove le trasformazioni),
+  `scripts/misura_fps.sh` con `GFX`, `RIS`, `CON` e la scheda integrata (`WGPU_ADAPTER_NAME=Intel`).
+
 ## v0.0.90.0 — Fase 5: le ombre delle luci (2026-12-01)
 
 - **Molti più FPS di sera, in paese e negli interni** (ADR 0073): ogni luce che fa ombra ridisegna la

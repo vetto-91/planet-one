@@ -6,6 +6,11 @@
 > 12 m nel Medio, e le luci spente si nascondono: +33–59% in paese, al porto e negli interni. Le
 > misure si fanno con `scripts/misura_fps.sh` e `prove/fps-fase5.txt`, a corse alternate. Il resto di
 > questa nota è com'era prima.
+>
+> **Secondo giro (2026-12-02):** sulla RTX il limite è il processore e non c'è più una voce dominante;
+> sulla Intel integrata (44–55 FPS a 720p) il limite è la geometria, con gli interni degli edifici
+> come primo indiziato. Dettagli nell'ADR 0073; profilazione con `--features profiling` e
+> `scripts/riassumi_trace.py`, conto degli oggetti mossi con `PLANET_ONE_CONTA_MOSSI=1`.
 
 Le regole del progetto rimandano le ottimizzazioni alla Fase 5 (AGENTS.md). Questa nota raccoglie
 ciò che le misure di fine novembre 2026 hanno già detto, così la Fase 5 parte da dati e non da

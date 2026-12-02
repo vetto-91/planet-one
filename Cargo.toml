@@ -13,6 +13,11 @@ categories = ["game"]
 # (vedi docs/VERSIONING.md). Cargo/semver accetta solo 3 segmenti: i primi 3
 # vivono qui, il 4° (BUGFIX) è tracciato nei tag Git e in CHANGELOG.md.
 
+# Fase 5: `cargo build --release --features profiling` scrive i tempi di ogni sistema in un file
+# trace-*.json (formato di Chrome), da riassumere con scripts/riassumi_trace.py.
+[features]
+profiling = ["bevy/trace_chrome"]
+
 [dependencies]
 bevy = { version = "0.20.1", features = ["file_watcher", "wav", "jpeg"] }
 avian3d = { version = "0.8.0", features = ["debug-plugin"] }

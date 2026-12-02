@@ -190,11 +190,89 @@ pub fn take_sample(world: &mut World, marks: &mut PerfMarks) -> Sample {
     sample
 }
 
+/// Fase 5, solo per le misure (`PLANET_ONE_CONTA_MOSSI=1`): ogni 5 secondi scrive nel log quanti
+/// oggetti hanno la trasformazione cambiata a ogni fotogramma, raggruppati per tipo (i componenti
+/// dell'oggetto, senza quelli comuni a tutti). Serve a trovare chi fa lavorare la propagazione.
+fn count_moved(
+    world: &mut World,
+    state: &mut bevy::ecs::system::SystemState<Query<(Entity, Ref<Transform>)>>,
+    mut acc: Local<(f32, u32, std::collections::HashMap<String, u32>)>,
+) {
+    let dt = world.resource::<Time<Real>>().delta_secs();
+    let moved: Vec<Entity> = {
+        let Ok(q) = state.get(world) else {
+            return;
+        };
+        q.iter()
+            .filter(|(_, t)| t.is_changed() && !t.is_added())
+            .map(|(e, _)| e)
+            .collect()
+    };
+    acc.1 += 1;
+    for e in moved {
+        let Ok(ent) = world.get_entity(e) else {
+            continue;
+        };
+        let mut kinds: Vec<String> = ent
+            .archetype()
+            .components()
+            .iter()
+            .filter_map(|id| world.components().get_info(*id))
+            .map(|i| i.name().to_string())
+            .map(|n| {
+                n.rsplit("::")
+                    .next()
+                    .unwrap_or(&n)
+                    .trim_end_matches('>')
+                    .to_string()
+            })
+            .filter(|n| {
+                !matches!(
+                    n.as_str(),
+                    "Transform"
+                        | "GlobalTransform"
+                        | "TransformTreeChanged"
+                        | "InheritedVisibility"
+                        | "ViewVisibility"
+                        | "Visibility"
+                        | "ChildOf"
+                        | "Children"
+                        | "VisibilityClass"
+                )
+            })
+            .collect();
+        kinds.sort();
+        kinds.truncate(6);
+        *acc.2.entry(kinds.join(",")).or_default() += 1;
+    }
+    acc.0 += dt;
+    if acc.0 >= 5.0 {
+        let frames = acc.1.max(1) as f32;
+        let total: u32 = acc.2.values().sum();
+        let mut rows: Vec<_> = acc.2.drain().collect();
+        rows.sort_by_key(|r| std::cmp::Reverse(r.1));
+        info!(
+            "[MOSSI] {:.0} trasformazioni cambiate per fotogramma",
+            total as f32 / frames
+        );
+        for (k, n) in rows.into_iter().take(12) {
+            info!("[MOSSI]   {:6.0}  {k}", n as f32 / frames);
+        }
+        *acc = (0.0, 0, Default::default());
+    }
+}
+
 pub fn plugin(app: &mut App) {
     let probe = RenderProbe::default();
     app.insert_resource(probe.clone())
         .init_resource::<FrameWindow>()
         .add_systems(Last, count_frames);
+    if std::env::var_os("PLANET_ONE_CONTA_MOSSI").is_some() {
+        app.add_systems(
+            PostUpdate,
+            count_moved.before(bevy::transform::TransformSystems::Propagate),
+        );
+    }
     if let Some(render) = app.get_sub_app_mut(RenderApp) {
         render
             .insert_resource(probe)

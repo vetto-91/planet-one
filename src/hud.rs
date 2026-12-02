@@ -418,6 +418,7 @@ pub fn update_occlusion(
     spatial: avian3d::prelude::SpatialQuery,
     blockers: Query<(), With<crate::camera::BlocksCamera>>,
     mut occluded: ResMut<Occluded>,
+    barks: Res<crate::quests::Barks>,
     mut found: Local<bevy::utils::Parallel<Vec<Entity>>>,
 ) {
     occluded.0.clear();
@@ -425,9 +426,17 @@ pub fn update_occlusion(
         return;
     };
     let origin = cam.translation();
+    // Fase 5: i raggi servono solo a chi può avere una targhetta (entro LABEL_DIST dal giocatore,
+    // con la camera qualche metro dietro) o un fumetto. Prima si lanciavano per tutti gli abitanti
+    // e i nemici dell'isola, tre a testa, a ogni fotogramma.
+    let all = crate::graphics::optimization_off("occlusione-vicina");
+    let near = LABEL_DIST + 15.0;
     // I raggi di ogni personaggio sono indipendenti: si lanciano in parallelo e si raccolgono
     // in liste per thread; l'insieme risultante è lo stesso del ciclo in serie (ADR 0056).
     targets.par_iter().for_each(|(e, t)| {
+        if !all && t.translation().distance(origin) > near && !barks.has(e) {
+            return;
+        }
         let hidden = [0.3, 0.9, 1.4].into_iter().all(|h| {
             let to = t.translation() + Vec3::Y * h - origin;
             let dist = to.length();
