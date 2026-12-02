@@ -2,7 +2,7 @@
 
 Formato versione: `vMAJOR.MINOR.FEATURE.BUGFIX` (vedi [docs/VERSIONING.md](docs/VERSIONING.md)).
 
-## In sviluppo — Fase 5, secondo giro: dove va il tempo
+## v0.0.91.0 — Fase 5, secondo giro: dove va il tempo (2026-12-02)
 
 - Misure: sulla RTX il limite è il processore e non c'è più una voce dominante; sulla Intel integrata
   (44–55 FPS a 720p col preset Integrata) il limite è la geometria da disegnare (ADR 0073).
