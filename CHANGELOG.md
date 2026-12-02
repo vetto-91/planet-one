@@ -2,7 +2,7 @@
 
 Formato versione: `vMAJOR.MINOR.FEATURE.BUGFIX` (vedi [docs/VERSIONING.md](docs/VERSIONING.md)).
 
-## In sviluppo — Fase 5, terzo giro: la Intel integrata
+## v0.0.92.0 — Fase 5, terzo giro: la Intel integrata (2026-12-02)
 
 - La luce del cielo (riflessi e luce diffusa) si calcola una volta sola invece che a ogni fotogramma:
   sulla Intel integrata +21–65% di FPS, sulla RTX fino a +18%, con le stesse immagini (ADR 0073).
