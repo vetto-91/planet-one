@@ -2,7 +2,7 @@
 
 Formato versione: `vMAJOR.MINOR.FEATURE.BUGFIX` (vedi [docs/VERSIONING.md](docs/VERSIONING.md)).
 
-## In sviluppo — Fase 5, quarto giro: le ombre del sole
+## v0.0.93.0 — Fase 5, quarto giro: le ombre del sole e la trama (2026-12-02)
 
 - Il preset Integrata non disegna più le ombre del sole: sulla Intel integrata +12–71% di FPS
   (ADR 0073). Si rimettono dal menu Esc → Grafica; le impostazioni già salvate non cambiano.

@@ -119,6 +119,7 @@ Strategia: **vertical slice prima**. Una demo giocabile (1 quest, 1 NPC, 1 nemic
 | 5 (prestazioni), primo giro | Le ombre delle luci puntiformi erano la voce più cara: una sola luce con ombra entro 12 m nel Medio, luci spente nascoste, misure a corse alternate (ADR 0073) | `v0.0.90.0` |
 | 5 (prestazioni), secondo giro | Dove va il tempo: sulla RTX il limite è il processore, sulla Intel integrata la geometria; profilazione con la traccia di Bevy e tre tagli di lavoro inutile (ADR 0073) | `v0.0.91.0` |
 | 5 (prestazioni), terzo giro | La Intel integrata: la luce del cielo rifiltrata a ogni fotogramma ora si filtra una volta, mobili interni nascosti da lontano; +21–65% sulla Intel (ADR 0073) | `v0.0.92.0` |
+| 5 (prestazioni), quarto giro | Niente ombre del sole nel preset Integrata (+12–71% sulla Intel); testi in pari con la trama riscritta (Hanna e Tiro-Scheria a sud, Agnese da ovest, «Fermalo») | `v0.0.93.0` |
 
 ## Backlog (fasi future, non ancora pianificate nel dettaglio)
 
