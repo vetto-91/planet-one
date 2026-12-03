@@ -2,7 +2,7 @@
 
 Formato versione: `vMAJOR.MINOR.FEATURE.BUGFIX` (vedi [docs/VERSIONING.md](docs/VERSIONING.md)).
 
-## In sviluppo
+## v0.0.95.0 — Le richieste della beta 067 (2026-12-03)
 
 Le funzioni chieste nella beta 067 (ADR 0075):
 - **Pugni:** a mani nude il tasto sinistro tira il pugno sinistro e il destro il pugno destro. La
