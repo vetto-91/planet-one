@@ -568,8 +568,14 @@ fn main() -> AppExit {
             ),
         )
         .init_resource::<map::SavedSea>()
-        .add_systems(OnEnter(AppState::Map), (map::enter_map, map::sea_on_map))
-        .add_systems(OnExit(AppState::Map), (map::exit_map, map::sea_off_map))
+        .add_systems(
+            OnEnter(AppState::Map),
+            (map::enter_map, map::sea_on_map, map::spawn_other_regions),
+        )
+        .add_systems(
+            OnExit(AppState::Map),
+            (map::exit_map, map::sea_off_map, map::despawn_other_regions),
+        )
         .add_systems(
             Update,
             (map::map_zoom, map::map_lighting.after(daynight::update_sky))

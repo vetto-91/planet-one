@@ -501,6 +501,7 @@ pub struct PilotUi<'w, 's> {
     chat: ResMut<'w, crate::ai::AiChat>,
     diagnostics: Res<'w, DiagnosticsStore>,
     windows: Query<'w, 's, &'static Window>,
+    map_view: ResMut<'w, crate::map::MapView>,
 }
 
 /// Sistema (PreUpdate, dopo l'input): tasti tenuti, meta di `vai` e prossimo comando.
@@ -823,6 +824,20 @@ pub fn run_autopilot(
             _ => pilot.fail(
                 n,
                 format!("uso: camera <yaw> <pitch> [distanza] («{line}»)"),
+            ),
+        },
+        // Inquadratura della mappa aperta: zoom (m) e centro, «nuda» senza scritte (le immagini
+        // delle regioni per la mappa comune, `prove/mappa-regioni.txt`).
+        "mappavista" | "mapview" => match (num(1), num(2), num(3)) {
+            (Some(zoom), Some(x), Some(z)) => {
+                ui.map_view.zoom = zoom.max(1.0);
+                ui.map_view.max = ui.map_view.max.max(zoom);
+                ui.map_view.center = Vec2::new(x, z);
+                ui.map_view.bare = words.get(4).is_some_and(|w| *w == "nuda");
+            }
+            _ => pilot.fail(
+                n,
+                format!("uso: mappavista <zoom> <x> <z> [nuda] («{line}»)"),
             ),
         },
         "ruota" | "rotate" => match num(1) {

@@ -1,0 +1,28 @@
+# Beta 067 (segnalazione 2026-11-19_22-37-08): isola e continente in una mappa sola, con coordinate
+# comuni (`Region::origin`): il continente a nord, a qualche centinaio di metri di mare. Ogni
+# regione mostra l'altra al suo posto, con l'immagine dall'alto e il suo nome.
+# timeout: 600
+god on
+ia off
+meteo sereno
+ora 12
+aspetta 2
+premi m
+aspetta 2
+mappavista 1900 0 -700
+aspetta 3
+foto comune-dall-isola
+premi m
+aspetta 1
+regione nord
+attendi regione = nord 240
+attendi app = Playing 120
+aspetta 4
+premi m
+aspetta 2
+mappavista 1900 0 700
+aspetta 3
+foto comune-dal-continente
+premi m
+aspetta 1
+esci

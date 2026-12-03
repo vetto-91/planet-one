@@ -40,6 +40,8 @@ pub struct MapView {
     pub under: Option<f32>,
     /// Si sta guardando la mappa del sotterraneo (non quella dell'isola).
     pub showing_under: bool,
+    /// Senza scritte né bussola (le immagini delle regioni, dal pilota automatico).
+    pub bare: bool,
 }
 
 /// Zoom iniziale della mappa di un sotterraneo (m di mondo in altezza).
@@ -48,6 +50,26 @@ const UNDER_ZOOM: f32 = 45.0;
 const UNDER_DEPTH: f32 = 2.5;
 /// Quota della camera del sotterraneo sopra i piedi: sotto la volta delle gallerie.
 const UNDER_CAM: f32 = 2.2;
+
+/// Riquadro (x, z) di tutte le regioni nelle coordinate della regione corrente: fin lì si sposta
+/// la vista della mappa comune.
+pub fn common_bounds() -> (Vec2, Vec2) {
+    let here = crate::region::current();
+    crate::region::Region::ALL.into_iter().fold(
+        (Vec2::splat(f32::MAX), Vec2::splat(f32::MIN)),
+        |(lo, hi), r| {
+            let c = r.point_in(Vec2::ZERO, here);
+            let h = Vec2::splat(r.size() / 2.0);
+            (lo.min(c - h), hi.max(c + h))
+        },
+    )
+}
+
+/// Zoom massimo della mappa comune: tutte le regioni in vista.
+fn common_extent() -> f32 {
+    let (lo, hi) = common_bounds();
+    (hi - lo).max_element() * 1.1
+}
 
 /// Il giocatore in `p` è sottoterra (terreno o fondale ben sopra la testa)? Restituisce la quota a
 /// cui mettere la camera della mappa del sotterraneo.
@@ -74,6 +96,7 @@ impl Default for MapView {
             center: Vec2::ZERO,
             under: None,
             showing_under: false,
+            bare: false,
         }
     }
 }
@@ -139,6 +162,8 @@ pub fn enter_map(
     view.center = start;
     // Sottoterra la mappa si apre sul sotterraneo, stretta attorno al giocatore.
     let me = players.single().ok().map(|p| p.translation());
+    view.bare = false;
+    view.max = view.max.max(common_extent());
     view.under = field
         .as_deref()
         .zip(me)
@@ -280,8 +305,9 @@ pub fn map_zoom(
     {
         view.center = Vec2::new(p.translation().x, p.translation().z);
     }
-    let limit = crate::terrain::size() / 2.0;
-    view.center = view.center.clamp(Vec2::splat(-limit), Vec2::splat(limit));
+    // La vista va fin sopra l'altra regione, nella mappa comune.
+    let (lo, hi) = common_bounds();
+    view.center = view.center.clamp(lo, hi);
 
     if let Ok((mut proj, mut tf)) = cameras.single_mut() {
         if let Projection::Orthographic(o) = &mut *proj {
@@ -293,6 +319,94 @@ pub fn map_zoom(
         *tf = Transform::from_xyz(c.x, view.camera_height(), c.y)
             .looking_at(Vec3::new(c.x, -1000.0, c.y), Vec3::NEG_Z);
     }
+}
+
+/// Il mare fra le regioni della mappa comune: quello delle immagini delle regioni (il mare di
+/// `sea_on_map` fotografato), perché non se ne vedano i bordi.
+const MAP_SEA: Color = Color::srgb(0.135, 0.348, 0.49);
+
+/// Le altre regioni nella mappa comune: l'immagine dall'alto di ognuna e il mare sotto.
+#[derive(Component)]
+pub struct OtherRegionMap;
+
+/// OnEnter(Map): la mappa comune (beta 067, segnalazione 2026-11-19_22-37-08). Ogni regione ha le
+/// sue coordinate, ma nel mondo comune stanno l'una accanto all'altra (`Region::origin`): le altre
+/// regioni compaiono al loro posto con l'immagine fatta dal gioco stesso
+/// (`scripts/make_region_maps.sh`), e sotto tutto c'è il mare.
+pub fn spawn_other_regions(
+    mut commands: Commands,
+    assets: Res<AssetServer>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    let here = crate::region::current();
+    let (lo, hi) = common_bounds();
+    let pad = Vec2::splat(400.0);
+    let (lo, hi) = (lo - pad, hi + pad);
+    let mid = (lo + hi) / 2.0;
+    commands.spawn((
+        OtherRegionMap,
+        Mesh3d(meshes.add(Plane3d::default().mesh().size(hi.x - lo.x, hi.y - lo.y))),
+        MeshMaterial3d(materials.add(StandardMaterial {
+            base_color: MAP_SEA,
+            unlit: true,
+            fog_enabled: false,
+            ..default()
+        })),
+        Transform::from_xyz(mid.x, -40.0, mid.y),
+        bevy::light::NotShadowCaster,
+    ));
+    for r in crate::region::Region::ALL {
+        if r == here {
+            continue;
+        }
+        let c = r.point_in(Vec2::ZERO, here);
+        commands.spawn((
+            OtherRegionMap,
+            Mesh3d(meshes.add(Plane3d::default().mesh().size(r.size(), r.size()))),
+            MeshMaterial3d(materials.add(StandardMaterial {
+                base_color_texture: Some(assets.load(format!("textures/mappa/{}.jpg", r.key()))),
+                unlit: true,
+                fog_enabled: false,
+                ..default()
+            })),
+            Transform::from_xyz(c.x, 0.0, c.y),
+            bevy::light::NotShadowCaster,
+        ));
+    }
+}
+
+/// OnExit(Map): via le altre regioni.
+pub fn despawn_other_regions(mut commands: Commands, maps: Query<Entity, With<OtherRegionMap>>) {
+    for e in &maps {
+        commands.entity(e).despawn();
+    }
+}
+
+/// I luoghi delle altre regioni, nelle coordinate della regione corrente, per i nomi sulla mappa
+/// comune (letti una volta per regione).
+pub fn other_region_places() -> Vec<(String, Vec2)> {
+    use std::sync::OnceLock;
+    type Places = Vec<(crate::region::Region, Vec<(String, Vec2)>)>;
+    static PLACES: OnceLock<Places> = OnceLock::new();
+    let all = PLACES.get_or_init(|| {
+        crate::region::Region::ALL
+            .into_iter()
+            .map(|r| {
+                let spec = crate::water::parse_spec(&crate::region::world_text_of(r, "isola.txt"));
+                (r, spec.places)
+            })
+            .collect()
+    });
+    let here = crate::region::current();
+    all.iter()
+        .filter(|(r, _)| *r != here)
+        .flat_map(|(r, places)| {
+            places
+                .iter()
+                .map(move |(name, at)| (name.clone(), r.point_in(*at, here)))
+        })
+        .collect()
 }
 
 /// Superficie nascosta nella mappa del sotterraneo, con la visibilità da rimettere.
@@ -316,9 +430,21 @@ pub fn map_hide_surface(
     view: Res<MapView>,
     state: Res<State<crate::AppState>>,
     mut hidden: ResMut<HiddenSurface>,
-    mut surface: Query<(Entity, &mut Visibility), Surface>,
+    mut surface: Query<(Entity, &mut Visibility), (Surface, Without<OtherRegionMap>)>,
+    mut others: Query<&mut Visibility, With<OtherRegionMap>>,
 ) {
     let want = view.showing_under && view.under.is_some() && *state.get() == crate::AppState::Map;
+    // Le altre regioni non c'entrano col sotterraneo.
+    let other_vis = if want {
+        Visibility::Hidden
+    } else {
+        Visibility::Inherited
+    };
+    for mut v in &mut others {
+        if *v != other_vis {
+            *v = other_vis;
+        }
+    }
     if want {
         // A ogni fotogramma: la schiuma della riva la riaccendono le onde (`animate_water`).
         let first = hidden.0.is_empty();
@@ -511,6 +637,47 @@ pub fn draw_map_overlay(
                 label(name, &text, world, 16.0, gold);
             } else if known.rumored(name) {
                 label(name, &format!("? {name}"), world, 15.0, grey);
+            }
+        }
+        // Le altre regioni della mappa comune: il loro nome, e i luoghi già noti (senza viaggio
+        // veloce: si arriva con la traversata).
+        if under != Some(true) {
+            let here = crate::region::current();
+            for r in crate::region::Region::ALL {
+                if r == here {
+                    continue;
+                }
+                let c = r.point_in(Vec2::ZERO, here);
+                let top = Vec3::new(c.x, 6.0, c.y + r.size() * 0.42);
+                if let Ok(p) = cam.world_to_viewport(cam_t, top) {
+                    crate::ui_style::plate(
+                        &painter,
+                        crate::ui_style::screen_to_ui(ctx, p),
+                        r.title(),
+                        24.0,
+                        gold,
+                    );
+                }
+            }
+            for (name, at) in other_region_places() {
+                let rumored = known.rumored(&name) && known.arrival(&name).is_none();
+                if (known.arrival(&name).is_none() && !rumored) || zoom > 900.0 {
+                    continue;
+                }
+                if let Ok(p) = cam.world_to_viewport(cam_t, Vec3::new(at.x, 6.0, at.y)) {
+                    let text = if rumored {
+                        format!("? {name}")
+                    } else {
+                        name.clone()
+                    };
+                    crate::ui_style::plate(
+                        &painter,
+                        crate::ui_style::screen_to_ui(ctx, p),
+                        &text,
+                        15.0,
+                        grey,
+                    );
+                }
             }
         }
         if let Some(h) = hut_pos

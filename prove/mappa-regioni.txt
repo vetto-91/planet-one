@@ -1,0 +1,30 @@
+# Le immagini delle regioni per la mappa comune (beta 067, segnalazione 2026-11-19_22-37-08): la
+# mappa dall'alto, senza scritte, di tutta l'isola e di tutto il continente, a mezzogiorno col
+# sereno. Lo lancia `scripts/make_region_maps.sh`, che le converte in assets/textures/mappa/.
+# timeout: 600
+god on
+ia off
+meteo sereno
+ora 12
+aspetta 6
+premi m
+aspetta 2
+mappavista 300 0 0 nuda
+aspetta 4
+foto regione-isola
+premi m
+aspetta 1
+regione nord
+attendi regione = nord 240
+attendi app = Playing 120
+meteo sereno
+ora 12
+aspetta 8
+premi m
+aspetta 2
+mappavista 1200 0 0 nuda
+aspetta 6
+foto regione-nord
+premi m
+aspetta 1
+esci

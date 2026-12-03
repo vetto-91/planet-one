@@ -496,7 +496,9 @@ pub fn ui(
         }
         AppState::Map => {
             let heading = (-orbit.yaw).to_degrees().rem_euclid(360.0);
-            if let Ok(pp) = q.player_pos.single() {
+            if let Ok(pp) = q.player_pos.single()
+                && !q.map_view.bare
+            {
                 let picked = map::draw_map_overlay(
                     ctx,
                     q.cameras.single().ok(),

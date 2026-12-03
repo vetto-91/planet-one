@@ -66,6 +66,9 @@ Generate dagli script del repo, con la stessa licenza del codice:
   `make_selciato_texture.py`, `make_serranda_texture.py`;
 - `terrain_heightmap.png`: `scripts/gen_heightmap.py`;
 - `icone/*.png`, le icone degli oggetti: `scripts/make_item_icons.py`;
+- `mappa/isola.jpg`, `mappa/nord.jpg`, le regioni viste dall'alto nella mappa comune: fotografate dal
+  gioco stesso con `scripts/make_region_maps.sh` (copione `prove/mappa-regioni.txt`), quindi fatte
+  degli stessi asset del mondo;
 - `cartelli/*.png`, i cartelli: `scripts/make_cartelli.py`. Scritti con il font **DejaVu Serif
   Bold** ([licenza DejaVu](https://dejavu-fonts.github.io/License.html), libera).
 

@@ -108,6 +108,22 @@ impl Region {
         }
     }
 
+    /// Dove sta il centro di questa regione nel mondo comune (x, z), in metri: ogni regione ha le
+    /// sue coordinate, ma sulla mappa stanno tutte insieme (beta 067, segnalazione
+    /// 2026-11-19_22-37-08). Il continente è a nord: la sua costa sud (Approdo delle Brume) è a circa
+    /// 400 m dalla punta nord dell'isola.
+    pub fn origin(self) -> Vec2 {
+        match self {
+            Region::Isola => Vec2::ZERO,
+            Region::Nord => Vec2::new(0.0, -1000.0),
+        }
+    }
+
+    /// Un punto (x, z) di questa regione nelle coordinate della regione `to`.
+    pub fn point_in(self, p: Vec2, to: Region) -> Vec2 {
+        p + self.origin() - to.origin()
+    }
+
     /// Dove si arriva sbarcando in questa regione (il molo), e da che parte si guarda (yaw).
     pub fn arrival(self) -> (Vec3, f32) {
         match self {
@@ -149,6 +165,18 @@ pub fn world_text(name: &str) -> String {
     .unwrap_or_else(|| embedded(region, name).to_string())
 }
 
+/// Testo di un file del mondo di una regione qualsiasi (per la mappa comune: i luoghi dell'altra).
+pub fn world_text_of(region: Region, name: &str) -> String {
+    let rel = region.world_file(name);
+    [
+        std::path::PathBuf::from(&rel),
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(&rel),
+    ]
+    .iter()
+    .find_map(|p| std::fs::read_to_string(p).ok())
+    .unwrap_or_else(|| embedded(region, name).to_string())
+}
+
 /// Piazzamenti incorporati della regione corrente (quando il file su disco non c'è).
 pub fn embedded_placements() -> &'static str {
     embedded(current(), "placements")
@@ -171,6 +199,25 @@ mod tests {
         assert_eq!(
             Region::Nord.world_file("isola.txt"),
             "assets/world/nord/isola.txt"
+        );
+    }
+
+    #[test]
+    fn the_regions_sit_apart_on_the_common_map() {
+        // Nessuna sovrapposizione: fra la punta nord dell'isola e la costa sud del continente c'è
+        // mare (la traversata).
+        let isola_north = Region::Isola.origin().y - Region::Isola.size() / 2.0;
+        let nord_south = Region::Nord.origin().y + Region::Nord.size() / 2.0;
+        assert!(nord_south < isola_north, "{nord_south} {isola_north}");
+        // L'approdo è a nord dell'isola, a qualche centinaio di metri.
+        let approdo = Region::Nord.point_in(Region::Nord.arrival().0.xz(), Region::Isola);
+        assert!(
+            approdo.y < isola_north - 200.0 && approdo.y > isola_north - 600.0,
+            "{approdo}"
+        );
+        assert_eq!(
+            Region::Isola.point_in(approdo, Region::Nord),
+            Region::Nord.arrival().0.xz()
         );
     }
 
