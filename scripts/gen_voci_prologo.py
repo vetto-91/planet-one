@@ -29,7 +29,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gen_tts_voci import convert_to_ogg, find_piper, load_profiles, synthesize  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
-MISSIONS = [ROOT / f"assets/quests/prologo/{n}.txt" for n in ("missioni", "secondarie", "eventi")]
+MISSIONS = [ROOT / f"assets/quests/prologo/{n}.txt" for n in ("missioni", "secondarie", "eventi")] + [
+    ROOT / "assets/quests/atto1/missioni.txt"
+]
 SECRETS = ROOT / "assets/world/segreti.txt"
 COMPANIONS = ROOT / "assets/world/compagni.txt"
 BARKS = ROOT / "assets/world/battute.txt"
@@ -68,8 +70,10 @@ def mission_lines(path: Path):
             flush()
             speaker, lines = None, []
         elif line.startswith(">"):
-            # «> [giovane] testo»: la battuta per un'età sola (ADR 0047); la voce è del solo testo.
-            lines.append(re.sub(r"^\[(giovane|adulto|maturo)\]\s*", "", line[1:].strip()))
+            # «> [giovane] testo»: la battuta per un'età sola (ADR 0047); «> [se via-mare] testo»: solo
+            # se qualcosa è sbloccato (ADR 0076). La voce è del solo testo.
+            text = re.sub(r"^\[se [^\]]*\]\s*", "", line[1:].strip())
+            lines.append(re.sub(r"^\[(giovane|adulto|maturo)\]\s*", "", text))
         elif line.startswith("quando:"):
             m = re.match(r"quando:\s*parla\s+(.+)$", line)
             if m:
@@ -130,8 +134,13 @@ NARRATED = [(ROOT / "src/cutscene.rs", "departure_lines"), (ROOT / "src/crossing
 
 
 def narration_lines():
-    """(Narratore, riga) per ogni stringa delle funzioni in NARRATED (fino alla graffa di chiusura in colonna 0)."""
+    """(Narratore, riga) per ogni stringa delle funzioni in NARRATED (fino alla graffa di chiusura in colonna 0)
+    e per ogni `racconto:` delle missioni (la soglia dell'Arco, ADR 0076)."""
     out = []
+    for path in MISSIONS:
+        for raw in path.read_text(encoding="utf-8").splitlines():
+            if raw.strip().startswith("racconto:"):
+                out.append((NARRATOR, raw.split(":", 1)[1].strip()))
     for path, fn in NARRATED:
         src = path.read_text(encoding="utf-8")
         start = src.index(f"fn {fn}(")

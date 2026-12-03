@@ -268,3 +268,26 @@ segreto: Scrive poesie su un taccuino. E ha notato che il giorno dell'equinozio 
 > Le poesie te le risparmio, {nome}. Ma una cosa che ho visto te la dico.
 > Il ventuno di marzo, al tramonto, l'ombra del tetto del santuario cade sul pozzo. E se continui la riga, arrivi alla grotta.
 > Santuario, pozzo, grotta. In fila. Chi ha costruito quest'isola non metteva le cose a caso.
+
+# Atto I, la Piana delle Brume (ADR 0076; Trama-Planet-One/12). Gli altri abitanti di Fontebruma
+# arriveranno con la fase A1.2.
+
+[Dalia]
+caro: chi rinfodera le armi sulla soglia, un piatto caldo offerto a chi trema, le liti spente con le parole
+dono: pesce
+ama: aiuto, pieta
+sblocca: sblocca segreto-dalia
+segreto: Nella soffitta della locanda nasconde suo nipote Elia, un giovane soldato fuggito dal Nord perché si era rifiutato di requisire il grano dei contadini.
+> Chiudi bene la porta, {nome}, e non guardare verso la scala. Quei passi che hai sentito sopra il soffitto non sono topi.
+> È Elia, il figlio di mia sorella. L'hanno arruolato a forza lassù a nord, e quando gli hanno ordinato di portare via il grano a una vedova è scappato nella nebbia con una freccia nella spalla.
+> Se i soldati al passo sapessero che è vivo, forse smetterebbero di guardarci come nemici… o forse verrebbero a prenderlo. Aiutami tu a capire di chi fidarmi.
+
+[Corrado]
+caro: chi combatte a viso aperto, le armature portate con dignità, il lavoro senza scorciatoie
+dono: freccia
+ama: lavoro, onesta, coraggio
+sblocca: sblocca segreto-corrado; sblocca tempra-ferro-bruno
+segreto: Di notte ripara in segreto gli scudi spezzati dei soldati disertori del Bivacco del Nord, e li lascia fuori da Porta Nord: sa che sono fuggiti per non colpire dei contadini inermi.
+> Hai visto quelle tacche sugli scudi dietro l'incudine, {nome}? Non sono delle guardie di Dario.
+> Quei ragazzi accampati su a nord non sono briganti: hanno spezzato le lance contro gli ufficiali dell'Arconte pur di non bruciare i granai. Di notte lascio per loro qualche scudo ribattuto fuori Porta Nord.
+> Se Dario lo scopre mi mette ai ferri, ma il mio martello serve chi protegge i deboli, non chi porta i gradi.

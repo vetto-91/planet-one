@@ -15,6 +15,8 @@ ruolo: custode della fonte
 modello: prete
 lavoro: 3.4 -248.6 -1 1
 orari: 7 20 22
+# MP-A1-05: aspetta il giocatore sotto l'Arco di Pietra (ADR 0076).
+chiamata: mpa105 4 3 -536 0 -1
 
 [Dalia]
 casa: locanda 0 0
@@ -174,3 +176,45 @@ ruolo: eremita della collina
 modello: civile-m-ocra
 lavoro: 351 41 -1 0
 orari: 6 21 23
+
+# Atto I (ADR 0076): chi c'è solo in un punto della storia (`presenza:`/`assenza:`, src/story.rs).
+# Orari continui: restano al loro posto anche di notte.
+
+[Freydis]
+ruolo: esploratrice dei fiordi
+modello: arciera
+lavoro: -106.5 147.5 -1 0
+orari: 0 48 48
+presenza: mpa103 4 6
+
+[Vago]
+ruolo: esploratore del Velo Spezzato
+modello: ladro
+lavoro: -112.5 147.5 1 0
+orari: 0 48 48
+presenza: mpa103 4 6
+assenza: sbloccato duello-isolotto
+
+[Sergente Valerio]
+ruolo: sergente dei disertori
+modello: guardia
+lavoro: 27 -481 0 1
+orari: 0 48 48
+presenza: mpa105 0
+assenza: sbloccato via-acciaio
+
+[Soldato Ugo]
+ruolo: disertore
+modello: guardia
+lavoro: 33 -483.5 -0.3 1
+orari: 0 48 48
+presenza: mpa105 0
+assenza: sbloccato via-acciaio
+
+[Soldato Fosco]
+ruolo: disertore
+modello: guardia
+lavoro: 21.5 -484 0.3 1
+orari: 0 48 48
+presenza: mpa105 0
+assenza: sbloccato via-acciaio

@@ -69,6 +69,14 @@ impl Cutscene {
         info!("[VIAGGIO] scena del viaggio verso {}", to.title());
     }
 
+    /// Una scena raccontata senza viaggio: dopo il nero si resta dove si è (la soglia dell'Arco).
+    pub fn start_tale(&mut self, lines: Vec<String>) {
+        self.lines = lines;
+        self.elapsed = 0.0;
+        self.travel = None;
+        info!("[SCENA] racconto di {} righe", self.lines.len());
+    }
+
     fn duration(&self) -> f32 {
         FADE_SECS + self.lines.iter().map(|l| line_secs(l)).sum::<f32>()
     }

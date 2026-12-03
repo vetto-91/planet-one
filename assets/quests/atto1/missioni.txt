@@ -5,3 +5,270 @@
 #   tempo: <ora> <giorno>-<mese>   salto fino a una data fissa (una data passata porta all'anno dopo)
 # Chi compare solo in un punto della storia ha `presenza:` in assets/world/nord/abitanti.txt.
 # Fonte: Trama-Planet-One, documenti 10, 11 e 12; piano in docs/PIANO-ATTO-I.md.
+
+[missione mpa101]
+titolo: Passi nella Bruma
+sommario: La Piana delle Brume: un bosco di querce e betulle sotto una nebbia che non si alza mai. A nord, oltre il fiume, il paese di Fontebruma.
+regione: nord
+dopo: mp05
+
+[tappa]
+obiettivo: Parla con Gaspare al molo dell'Approdo delle Brume
+quando: parla Gaspare
+> [se non via-profonda] Terra. Terra vera, {nome}. Senti come suona il legno sotto gli stivali? Qui non è più scoglio d'isola: hai davanti miglia di bosco che non finiscono mai.
+> [se via-profonda] Per mille remi spezzati… sei sbucato da sotto quella quercia?! Allora Agnese diceva il vero: la strada asciutta sotto il mare esiste davvero!
+> [se via-profonda] Io ho portato qui la barca passando al largo delle secche: adesso abbiamo tutt'e due le porte aperte, l'acqua e la pietra.
+> [giovane] Non correre via come un puledro appena sceso dalla passerella: in questa foschia due alberi sembrano cento, e chi perde il sentiero gira in tondo fino a sera.
+> [adulto] Tieni gli occhi sui pali delle lanterne lungo la pista: chi ha tracciato questa strada sapeva cosa vuol dire camminare senza vedere il sole.
+> [maturo] Eccoci dall'altra parte, vecchio mio. Vent'anni fa vidi solo mura lontane mentre affondavo; oggi tocchiamo riva con tutte le assi al loro posto.
+> Io resto qui alla rimessa, con la barca e le reti. Ogni volta che vorrai rivedere Fontevivo, mi trovi su questo molo.
+> Segui il sentiero verso nord: a metà strada c'è una vecchia stazione di posta, e molto più su il paese di Fontebruma.
+
+[tappa]
+obiettivo: Segui il sentiero a nord fino alla vecchia stazione di posta
+quando: vicino 30 250 12
+pensiero: Una stazione di posta abbandonata a metà della piana. Il lampione ha il vetro spaccato, ma il filo di rame nella colonna vibra ancora. Tra gli alberi a est brilla il fuoco basso di un bivacco di predoni: meglio passare piano, o liberare la sosta.
+
+[tappa]
+obiettivo: Passa il ponte sul Rio delle Betulle e raggiungi Porta Sud di Fontebruma
+quando: vicino 0 -192 10
+pensiero: Nella pioggia si accendono i lampioni e le mura di pietra. La sentinella abbassa l'arco: «Venite davvero dall'Approdo? Entrate: dentro le mura le lame restano nel fodero. Andate al Cervo Bianco, Dalia ha la zuppa sul fuoco».
+
+[tappa]
+obiettivo: Alla locanda del Cervo Bianco, appena dentro Porta Sud, parla con Dalia
+quando: parla Dalia
+> Entrate, entrate, chiudete quella porta che la nebbia mi spegne le braci! Venite dall'isola oltre lo Stretto?
+> Allora sedetevi due minuti prima di cadere lunghi distesi. Da quando questa foschia non si alza più nemmeno a giugno, la gente ha dimenticato che il mondo continua anche a sud.
+> Tieni, mangia questo pane caldo. E se parli con l'Anziano Vieri in piazza, digli che anche stasera dal soffitto piove umido… capirà lui cosa intendo.
+dai: focaccia del navigante 1
+
+[tappa]
+obiettivo: In piazza, accanto alla Fonte Grigia, parla con l'Anziano Vieri
+quando: parla Anziano Vieri
+> Passo nuovo sul selciato… e una moneta dell'isola nella bisaccia. Benvenuto a Fontebruma, {nome}.
+> Non stupirti se so da dove vieni: trent'anni fa anch'io ho attraversato quelle stesse acque, con Don Anselmo e con l'uomo che voi chiamate il Viandante.
+> [giovane] Guardi in alto cercando le stelle? Qui sopra non si vedono da tre stagioni. Ma chi ha attraversato lo Stretto alla tua età porta già la propria luce.
+> [adulto] Ti aspettavi le città di marmo del Continente. Ci sono, più a nord, oltre l'Arco di Pietra… ma prima c'è questo bosco, e c'è una ragione se è avvolto nel silenzio.
+> [maturo] Siediti sul bordo della fonte, amico mio. Alla nostra età si capisce subito quando una quiete è naturale e quando è il respiro trattenuto di un paese.
+> Siamo a giugno, eppure senti questa pioggia sottile? Questa bruma ci nasconde alle fortezze del Nord… ma giorno dopo giorno soffoca i raccolti, i sentieri e il cuore della gente.
+> Riposa, adesso. Quando sarai pronto a capire da dove nasce la nebbia, torna da me.
+pensiero: Passano dieci giorni. Impari le botteghe e le voci di Fontebruma, e la nebbia non si alza mai.
+tempo: 14 10 pioggia
+monete: 15
+fiducia: Anziano Vieri 3
+fiducia: Dalia 3
+fiducia: Guardia Greta 3
+
+[missione mpa102]
+titolo: Il Sussurro delle Nove Querce
+sommario: La Fonte Grigia è tiepida come il pozzo di Fontevivo, ma il suo ronzio è spezzato. Nel bosco a ovest, un santuario antico custodisce la risposta.
+regione: nord
+dopo: mpa101
+
+[tappa]
+obiettivo: Torna dall'Anziano Vieri, in piazza
+quando: parla Anziano Vieri
+> Tocca la pietra della Fonte Grigia, {nome}. È tiepida anche sotto l'acquazzone, come il cavo che corre sotto il pozzo di Fontevivo.
+> La Luce Viva che accende i vostri lampioni passa proprio qui sotto. Ma da mesi il ronzio è spezzato, come una corda di lira allentata.
+> Mirta, l'erborista qui in piazza, ha sentito da dove viene lo squilibrio. Parla con lei.
+
+[tappa]
+obiettivo: Parla con Mirta, l'erborista della piazza
+quando: parla Mirta
+> Le piante lo sanno prima degli uomini, {nome}. Le betulle a ovest hanno le foglie bagnate di una brina tiepida che non è pioggia.
+> Nel profondo del bosco occidentale c'è un santuario antico, il Circolo delle Nove Querce. Laggiù il grande cavo del Nord emerge tra le radici… ma qualcuno ne ha tolto il cuore.
+> Vai a vedere con i tuoi occhi. E fa' attenzione ai predoni di reliquie.
+
+[tappa]
+obiettivo: Raggiungi il Circolo delle Nove Querce, a ovest, ed esamina l'altare
+quando: vicino -380 130 5
+nemici: 2 -380 130 saccheggiatori
+pensiero: È il gemello del santuario di Fontevivo, ma nell'alloggiamento di rame manca il cilindro d'ambra e bronzo: la corrente scalda la falda e solleva la nebbia su tutta la piana. Nel fango, niente stivali chiodati: i segni leggeri di un bastone di betulla, verso est, verso il lago.
+
+[tappa]
+obiettivo: Segui i segni del bastone fino alla capanna dell'eremita Nereo
+quando: parla Nereo
+> Tutto scorre, viaggiatore dell'isola… tranne questa nebbia, dirai tu. Hai visto l'incastro vuoto sull'altare, vero? Non cercare un ladro: il Cilindro Armonico è qui, avvolto nella lana sul mio tavolo.
+> Un tempo contavo le stelle sull'Altopiano Glaciale. Oltre l'Arco di Pietra gli emissari dell'Ordine della Tavola Fissa spingono i clan dei fiordi a sigillare i passi nel gelo.
+> E dall'altra parte i ribelli di Cassia, il Velo Spezzato, danno fuoco ai condotti di rame convinti che questo mondo sia un sogno da distruggere.
+> Se avessi lasciato il cilindro al suo posto, le vedette dai bastioni di ghiaccio avrebbero già visto il fumo del paese e le barche del vostro Approdo. Ho alzato io questo velo.
+> Per modulare la nebbia senza un lampo visibile da cento miglia bisogna accordare i tre Nodi di Risonanza sommersi nel Grande Lago, nel giorno del solstizio. Avverti l'Anziano Vieri.
+scegli: Hai protetto il paese, ma una coperta tenuta troppo stretta soffoca chi dorme. C'è un modo per riaprire il cielo senza consegnarlo agli Arconti? => karma 3 #studio hai cercato l'equilibrio tra protezione e libertà; fiducia Nereo 8; fiducia Mirta 4
+scegli: Nessuno ha il diritto di tenere un popolo al buio per paura. Rimettiamo a posto la risonanza e difenderemo Fontebruma a viso aperto. => karma 1 #coraggio hai scelto la luce aperta contro la paura; fiducia Capitano Dario 5; fiducia Nereo 3
+scegli: Allora non togliamo tutto il velo: accordiamolo perché si apra solo per chi ne conosce la chiave. => fiducia Nereo 6; fiducia Anziano Vieri 5; sblocca velo-selettivo
+dai: cilindro delle nove querce 1
+monete: 20
+
+[missione mpa103]
+titolo: Lo Specchio Sommerso del Lago
+sommario: Tre Nodi di Risonanza giacciono nel Grande Lago. Accordati al solstizio, riporteranno il cilindro a cantare sull'altare.
+regione: nord
+dopo: mpa102
+
+[tappa]
+obiettivo: Porta all'Anziano Vieri le parole di Nereo
+quando: parla Anziano Vieri
+> Nereo… avrei dovuto capirlo. Solo chi ha contato le aurore conosce il peso di quel cilindro.
+> Al solstizio, dunque. Riposa fino ad allora, e all'alba cerca Olmo sul pontile del lago: nessuno conosce quelle acque meglio di lui.
+pensiero: Passano i giorni fino al solstizio d'estate. All'alba la nebbia sul lago si fa d'argento.
+tempo: 7.5 21-6 nebbia
+
+[tappa]
+obiettivo: Cerca Olmo sul pontile est del Grande Lago
+quando: parla Olmo
+> Nereo vuole accordare i tre nodi del lago? Mh. Uno è rimasto impigliato giù a sud, dove il fango inghiotte le rovine dell'Acquedotto Sommerso.
+> Il secondo giace sul fondale, tra il mio pontile e il centro del lago, in una cassa cerchiata di rame: ti servirà buon fiato per scendere a prenderlo.
+> Ma il terzo sta sull'isolotto in mezzo al lago. Stamattina, prima dell'alba, ho sentito voci da laggiù. Non erano predoni di bosco: parlavano la lingua dei porti del Nord. Va' con prudenza.
+
+[tappa]
+obiettivo: Recupera un nodo: alle rovine dell'Acquedotto Sommerso, a sud del lago
+quando: ha nodo di risonanza 1
+dove: -106.5 258
+nemici: 2 -110 262 predoni-fango
+
+[tappa]
+obiettivo: Recupera il secondo nodo: la cassa sul fondale del lago (C o Ctrl per immergerti)
+quando: ha nodo di risonanza 2
+dove: -50 160
+
+[tappa]
+obiettivo: Raggiungi l'isolotto in mezzo al lago
+quando: vicino -110 150 13
+pensiero: Sulla riva dell'isolotto, nella bruma, due figure venute da oltre l'Arco: una donna dei fiordi con l'ascia e un uomo dal mantello listato di porpora.
+
+[tappa]
+obiettivo: Sull'isolotto, parla con l'uomo dal mantello di porpora
+quando: parla Vago
+> [se ladro-ucciso] Quelle monete… e quel passo! Tu sei quello dell'isola che ha steso Renzo sulla collina! Cassia ha giurato sul fuoco di Tiro che pagherai ogni goccia!
+> [se ladro-ucciso] La donna dei fiordi imbraccia l'ascia e si mette al tuo fianco, senza dire una parola.
+> [se non ladro-ucciso] Fermi tutti! Dici che Renzo respira ancora, sull'isola? Per le ceneri di Sidone, Cassia lo credeva morto tra i flutti!
+> Mi chiamo Vago. Cassia vuole il terzo nodo per sovraccaricare le radici del Nord: questo mondo è un sogno, dice, e i sogni si spezzano.
+> Freydis, quella dei fiordi, dice che senza il nodo il flusso verso l'Aurora si spegne. E tu, isolano? Per chi è quella cassa?
+scegli: [sbloccato moneta-madre] Mostri la Moneta Madre: spezzare la risonanza cancellerebbe gente viva, come a Fontevivo e a Fontebruma. => karma 4 #pieta hai evitato lo scontro sull'isolotto; sblocca tregua-velo-spezzato; sblocca amicizia-freydis; dai pietra del sole 1
+scegli: [carisma 13] Spezzare la risonanza cancellerebbe gente viva, come a Fontevivo e a Fontebruma. Lascia la cassa. => karma 4 #pieta hai evitato lo scontro sull'isolotto; sblocca tregua-velo-spezzato; sblocca amicizia-freydis; dai pietra del sole 1
+scegli: Sto con Freydis: il nodo non è vostro. => karma 2 #coraggio hai difeso Freydis sull'isolotto; sblocca amicizia-freydis; sblocca ostilita-cassia-lieve; sblocca duello-isolotto; dai pietra del sole 1
+scegli: (Lasci che litighino, e scivoli in silenzio verso le casse.) => sblocca furto-isolotto
+scegli: Copia pure la frequenza del nodo, Vago: poi lo porto a Nereo. => karma -2 hai ceduto i segreti del lago ai ribelli; sblocca favore-cassia
+
+[tappa]
+obiettivo: Prendi il terzo nodo dalla cassa dell'isolotto
+quando: ha nodo di risonanza 3
+dove: -108 154.5
+nemici: 3 -110 150 velo-isolotto se duello-isolotto
+
+[tappa]
+obiettivo: Porta i tre nodi a Nereo
+quando: parla Nereo
+prendi: nodo di risonanza 3
+> Tre nodi, e nessuno spezzato. Siediti, mentre li incastono nel cilindro: senti come il rame smette di fischiare?
+> Adesso portalo alle Nove Querce, posalo nell'altare e accordalo con la magia, come le stele del vostro laghetto. Il resto lo farà la luce.
+
+[tappa]
+obiettivo: Alle Nove Querce, posa il cilindro nell'altare e accordalo con la magia (Q)
+quando: vicino -380 130 6
+quando: magia -380 130 6
+prendi: cilindro delle nove querce 1
+pensiero: Il rame smette di fischiare e intona una nota profonda, uguale a quella sotto il pozzo di Fontevivo. Il vapore si placa. Passano due settimane: ora manca solo un faro abbastanza alto da guidare il sole attraverso il tetto delle betulle.
+tempo: 9 5-7 nebbia
+monete: 25
+fiducia: Olmo 5
+fiducia: Nereo 5
+
+[missione mpa104]
+titolo: Sopra il Tetto delle Betulle
+sommario: Nereo chiede una luce in cima alla Torre Muschiosa: l'olio di Mirta, la chiave del portello, e la salita al tramonto.
+regione: nord
+dopo: mpa103
+
+[tappa]
+obiettivo: Nereo ha parlato della Torre Muschiosa: fatti dare da Mirta il suo olio di betulla
+quando: parla Mirta
+> Una lanterna in cima alla Torre Muschiosa? Allora ti serve questo: Olio di Luce Bianca, distillato dalla resina delle betulle.
+> Una sola goccia sul vetro antico, e la luce non rimbalza più contro la nebbia: la attraversa come l'ago nella tela.
+dai: olio di luce bianca 1
+
+[tappa]
+obiettivo: Chiedi a Luce, la staffetta, come salire alla torre
+quando: parla Luce
+> La Torre Muschiosa? Il sentiero di crinale parte dal bivio a ovest del lago: tienilo sempre sulla destra, e la vedi spuntare sopra gli alberi.
+> La vecchia lanterna lassù la curava un marinaio venuto dal sud, anni fa. Si chiamava Lauro.
+> Il portello in cima è chiuso: Tancredi mi ha lasciato la chiave per te. Alla base ci sono predoni di vedetta, attento. E sali al tramonto: è allora che la luce corre più lontano.
+dai: chiave della torre muschiosa 1
+
+[tappa]
+obiettivo: Al tramonto, sali in cima alla Torre Muschiosa e accendi la lanterna
+quando: vicino -235 20 4
+quando: sopra 14
+quando: ora 17.5 23.9
+quando: ha olio di luce bianca 1
+quando: ha chiave della torre muschiosa 1
+nemici: 3 -235 20 vedetta-torre
+prendi: olio di luce bianca 1
+sblocca: cielo-aperto
+tempo: 5.5 1 sereno
+pensiero: Una goccia d'olio, il Disco di Tiro voltato a sud e a nord, e la notte passa. All'alba la cappa grigia si apre: a sud il lago scintilla e, lontano sul mare, il puntino del faro di Fontevivo; a nord, oltre l'Arco di Pietra, la muraglia bianca dell'Altopiano Glaciale.
+
+[tappa]
+obiettivo: Torna a Fontebruma sotto il primo sole: Luce ti cerca
+quando: parla Luce
+> {nome}! Con la nebbia alta si vede tutto fino al passo: una compagnia armata si è trincerata al Bivacco del Nord, proprio davanti all'Arco di Pietra!
+> Hanno sbarrato l'unica strada che esce dal bosco. Vogliono viveri, ferro e chiunque sia arrivato dal mare, o scendono a Fontebruma.
+> Il Capitano Dario ti aspetta: è vicino a Porta Sud, alla caserma.
+monete: 30
+stat: saggezza 1
+
+[missione mpa105]
+titolo: Oltre l'Arco del Bosco
+sommario: Al Bivacco del Nord una compagnia di disertori sbarra la via dell'Arco di Pietra. Come aprire la soglia lo decidi tu.
+regione: nord
+dopo: mpa104
+
+[tappa]
+obiettivo: Parla con il Capitano Dario
+quando: parla Capitano Dario
+> Conosco quelle insegne strappate, {nome}. Li comanda il Sergente Valerio: fanti della guarnigione di confine dell'Ordine della Tavola Fissa.
+> Hanno disertato perché si rifiutavano di bruciare le barche dei villaggi… ma ora sono braccati e affamati. E gli uomini disperati con una lancia in mano diventano lupi.
+> Parla con l'Anziano Vieri: io ho solo tre guardie, e non manderò nessuno a morire tra le betulle senza la sua parola.
+
+[tappa]
+obiettivo: Parla con l'Anziano Vieri
+quando: parla Anziano Vieri
+> Se li attacchiamo a testa bassa scorrerà sangue tra le betulle; se cediamo alle loro minacce diventeremo i loro servi.
+> Tu conosci ormai i cuori e i segreti di questa piana, {nome}. Va' al Bivacco del Nord e decidi tu come aprire la soglia dell'Arco di Pietra.
+
+[tappa]
+obiettivo: Al Bivacco del Nord, davanti all'Arco di Pietra, parla con il Sergente Valerio
+quando: parla Sergente Valerio
+> Alt! Nessuno passa sotto l'Arco e nessuno torna indietro senza il nostro permesso.
+> Dietro di noi ci sono i cacciatori dell'Arconte; davanti, un borgo pieno di pane e di ferro. O Fontebruma ci consegna metà delle scorte e giura silenzio, o ce le prenderemo prima del tramonto.
+scegli: [sbloccato segreto-dalia+segreto-corrado] Elia, il tuo porta-insegne, è vivo nella soffitta di Dalia. E gli scudi ribattuti fuori Porta Nord? Ve li manda Corrado. => karma 6 #pieta hai trasformato i disertori nei custodi di Fontebruma; fiducia Capitano Dario 10; fiducia Dalia 8; fiducia Corrado 8; sblocca bivacco-alleato; sblocca bivacco-risolto
+scegli: [sbloccato credenziale-diomede] Gli mostri il contrassegno di Guardia Aldo: chi tradisce i villaggi inermi diventa come gli emissari da cui è fuggito. => karma 4 #onesta hai richiamato i soldati al loro onore; sblocca sigillo-confine; sblocca bivacco-tregua; sblocca bivacco-risolto; dai corno runico di passo 1
+scegli: [carisma 14] Parli da soldato a soldato: chi tradisce i villaggi inermi diventa come gli emissari da cui è fuggito. => karma 4 #onesta hai richiamato i soldati al loro onore; sblocca sigillo-confine; sblocca bivacco-tregua; sblocca bivacco-risolto; dai corno runico di passo 1
+scegli: [ha ordini sigillati 1] Gli metti in mano gli Ordini Sigillati, presi dal suo forziere senza torcergli un capello. => karma 1 #coraggio hai sciolto il blocco con l'astuzia; sblocca bivacco-aggirato; sblocca bivacco-risolto
+scegli: [ha moneta 40] Quaranta monete per il passo, e le vostre mappe dei passi glaciali. => karma -5 hai comprato il passo lasciando il pedaggio sul bosco; prendi moneta 40; dai mappe dei passi glaciali 1; sblocca bivacco-comprato; sblocca bivacco-risolto
+scegli: Niente ricatti. Se volete la strada, venite a prendervela. => sblocca via-acciaio
+
+[tappa]
+obiettivo: Apri la strada dell'Arco di Pietra
+quando: sbloccato bivacco-risolto | disertori-vinti
+dove: 30 -490
+nemici: 4 30 -488 disertori se via-acciaio
+pensiero: Il Bivacco del Nord non sbarra più la strada. Fontebruma è salva, e l'Arco di Pietra aspetta.
+
+[tappa]
+obiettivo: Sotto l'Arco di Pietra ti aspetta l'Anziano Vieri
+quando: parla Anziano Vieri
+> Eccoti sulla seconda soglia, {nome}. Quando sei sbarcato camminavi nella pioggia senza vedere a dieci passi; oggi sopra le betulle splende il sole, e dietro di te lasci due case vive: una in mezzo al mare e una in mezzo al bosco.
+> Senti quest'aria che scende dall'Arco? Lassù la foresta finisce e s'innalza l'Altopiano Glaciale dei Nove Venti: ghiacciai azzurri, sale d'idromele, rune che cantano sotto l'Aurora.
+> Ricorda la legge di questo mondo: nessuna porta che apri si chiude alle tue spalle. Va' pure, quando il tuo cuore è pronto.
+fiducia: Anziano Vieri 5
+
+[tappa]
+obiettivo: Quando sei pronto, passa sotto l'Arco di Pietra
+quando: vicino 0 -549 3
+racconto: Varchi l'ombra fresca dell'Arco di Pietra, e il fruscio delle betulle bianche resta un passo dietro di te.
+racconto: Il sentiero s'impenna nella roccia nera: l'erba cede al lichene d'argento, e un vento che sa di neve eterna ti soffia sul viso.
+racconto: Davanti a te, immenso sotto il cielo del Nord, si spalanca l'Altopiano Glaciale.
+racconto: L'Altopiano ti aspetta: il seguito del viaggio arriverà con l'Atto II.
+pensiero: Fine dell'Atto I. La piana, Fontebruma e Fontevivo restano aperte: c'è ancora tanto da finire e da esplorare.
+sblocca: atto-secondo

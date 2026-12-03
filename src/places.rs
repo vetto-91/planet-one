@@ -1492,7 +1492,11 @@ fn keep_bandits(
     // Dopo il Rito del Nome di Don Anselmo (qs04) i banditi trovano pace e non tornano più.
     let at_peace = missions.unlocked("rito-banditi");
     for center in camps {
-        if at_peace || (!start && !bandits_return(center, night)) {
+        // Il Bivacco del Nord, dopo la torre, è dei disertori di Valerio (Atto I).
+        if at_peace
+            || crate::act_one::camp_held(center, &missions)
+            || (!start && !bandits_return(center, night))
+        {
             continue;
         }
         for (a, b) in bandit_routes(center) {

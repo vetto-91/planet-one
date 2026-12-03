@@ -57,6 +57,8 @@ pub enum When {
     Count(String, u32),
     /// Qualcosa è stato sbloccato da una tappa o da una scelta (`quando: sbloccato rito-banditi`).
     Unlocked(String),
+    /// Un incantesimo lanciato entro `r` metri dal punto (`quando: magia -380 130 6`).
+    Cast(Vec2, f32),
 }
 
 /// Effetto di una tappa o di una scelta (ADR 0044).
@@ -245,6 +247,8 @@ pub struct Step {
     pub place: Option<super::Target>,
     /// Nemici che la tappa mette nel mondo (`nemici: 3 58 238 predoni-lanterna`).
     pub foes: Option<Foes>,
+    /// Scena raccontata a tappa fatta, una riga per `racconto:` (la soglia dell'Arco).
+    pub tale: Vec<String>,
 }
 
 /// Un gruppo di nemici di una tappa: escono quando ci si avvicina, se ne vanno se la tappa passa
@@ -254,6 +258,8 @@ pub struct Foes {
     pub count: usize,
     pub at: Vec2,
     pub name: String,
+    /// Escono solo se questo è sbloccato (`nemici: 3 -110 150 velo-isolotto se duello-isolotto`).
+    pub only_if: Option<String>,
 }
 
 impl Foes {
@@ -390,19 +396,27 @@ pub fn parse(text: &str) -> Vec<Mission> {
                 None => warn!("[MISSIONI] luogo non valido: {line}"),
             },
             ("monete", Some(s)) => s.coins = value.parse().unwrap_or(0),
+            ("racconto", Some(s)) => s.tale.push(value.to_string()),
             ("nemici", Some(s)) => {
                 let w: Vec<&str> = value.split_whitespace().collect();
+                let only_if = match w.as_slice() {
+                    [_, _, _, _, "se", what] => Some(what.to_string()),
+                    _ => None,
+                };
                 match w.as_slice() {
-                    [n, x, z, name] => match (n.parse(), x.parse(), z.parse()) {
-                        (Ok(count), Ok(x), Ok(z)) => {
-                            s.foes = Some(Foes {
-                                count,
-                                at: Vec2::new(x, z),
-                                name: name.to_string(),
-                            })
+                    [n, x, z, name] | [n, x, z, name, "se", _] => {
+                        match (n.parse(), x.parse(), z.parse()) {
+                            (Ok(count), Ok(x), Ok(z)) => {
+                                s.foes = Some(Foes {
+                                    count,
+                                    at: Vec2::new(x, z),
+                                    name: name.to_string(),
+                                    only_if,
+                                })
+                            }
+                            _ => warn!("[MISSIONI] nemici non validi: {line}"),
                         }
-                        _ => warn!("[MISSIONI] nemici non validi: {line}"),
-                    },
+                    }
                     _ => warn!("[MISSIONI] nemici non validi: {line}"),
                 }
             }
@@ -494,6 +508,7 @@ pub fn parse(text: &str) -> Vec<Mission> {
                     ("conta", _) => rest.trim().rsplit_once(' ').and_then(|(key, n)| {
                         Some(When::Count(key.trim().to_lowercase(), n.parse().ok()?))
                     }),
+                    ("magia", [x, z, r]) => Some(When::Cast(Vec2::new(*x, *z), *r)),
                     ("sotto", [y]) => Some(When::Below(*y)),
                     ("sopra", [y]) => Some(When::Above(*y)),
                     ("ora", [a, b]) => Some(When::Hour(*a, *b)),
@@ -575,7 +590,10 @@ impl Default for Missions {
 }
 
 /// Cosa serve sapere del mondo per valutare le condizioni.
+#[derive(Default)]
 pub struct Facts {
+    /// Dove è stato lanciato un incantesimo da poco (`magic::take_cast`).
+    pub cast: Option<Vec3>,
     pub pos: Vec3,
     pub hour: f32,
     pub quest_accepted: bool,
@@ -664,6 +682,15 @@ fn lines_follow_what_is_unlocked() {
     assert_eq!(lines_if(&lines, &[]), ["Ciao", "A piedi?", "[giovane] Ehi"]);
 }
 
+/// La battuta senza l'etichetta `[se …]` (per le voci, che non dipendono da cosa è sbloccato).
+#[cfg(test)]
+pub fn without_condition(line: &str) -> &str {
+    match line.strip_prefix("[se ").and_then(|r| r.split_once(']')) {
+        Some((_, text)) => text.trim(),
+        None => line,
+    }
+}
+
 /// Le battute per un personaggio di questa età: quelle senza etichetta e quelle della sua età,
 /// senza l'etichetta.
 pub fn lines_for_age(lines: &[String], age: Option<&str>) -> Vec<String> {
@@ -724,6 +751,12 @@ impl Missions {
             .filter(|(i, _)| self.list[*i].region == region)
             .filter_map(|(i, s)| Some((self.list[i].id.clone(), s.foes.clone()?)))
             .collect()
+    }
+
+    /// Tappa raggiunta di una missione già cominciata (le precedenti finite); `None` prima.
+    pub fn step_if_started(&self, id: &str, quest_done: bool) -> Option<usize> {
+        let i = self.index(id)?;
+        self.started(i, quest_done).then_some(self.progress[i])
     }
 
     /// Tappa corrente di una missione (per chi deve reagire a un punto preciso della storia).
@@ -1107,6 +1140,7 @@ fn holds(w: &When, f: &Facts, talked: &[(String, usize)], mission: usize) -> boo
         When::Weather(kind) => f.weather == Some(*kind),
         When::SidesDone(n) => f.sides_done >= *n,
         When::Count(key, n) => f.counters.iter().any(|(k, v)| k == key && v >= n),
+        When::Cast(p, r) => f.cast.is_some_and(|c| c.xz().distance(*p) <= *r),
         // «sbloccato a | b»: basta una delle due.
         When::Unlocked(what) => what
             .split('|')
@@ -1282,6 +1316,7 @@ pub fn track_missions(
         return;
     };
     let mut facts = Facts {
+        cast: crate::magic::take_cast(),
         day: clock.date.day_key(),
         age: None,
         pos: player.translation(),
@@ -1372,6 +1407,9 @@ pub fn track_missions(
                 }
                 other => apply_effect(other, &mut inventory, &mut character),
             }
+        }
+        if !step.tale.is_empty() {
+            cutscene.start_tale(step.tale.clone());
         }
         let next = missions.list[i]
             .steps
@@ -1583,6 +1621,7 @@ mod tests {
 
     fn facts(pos: Vec3, hour: f32, accepted: bool, done: bool) -> Facts {
         Facts {
+            cast: None,
             day: 0,
             age: None,
             pos,
@@ -1717,9 +1756,14 @@ mod tests {
         let m = all();
         let ids: Vec<&str> = m.list.iter().map(|x| x.id.as_str()).collect();
         assert_eq!(ids[..4], ["mp01", "mp03", "mp04", "mp05"]);
-        assert!(m.list[..4].iter().all(|x| !x.side));
+        // Poi l'Atto I (ADR 0076), anche questo in fila.
+        assert_eq!(
+            ids[4..9],
+            ["mpa101", "mpa102", "mpa103", "mpa104", "mpa105"]
+        );
+        assert!(m.list[..9].iter().all(|x| !x.side));
         assert!(
-            m.list[4..].iter().all(|x| x.side),
+            m.list[9..].iter().all(|x| x.side),
             "le altre sono secondarie"
         );
         assert_eq!(m.list.iter().filter(|x| x.side && !x.event).count(), 18);
@@ -1943,7 +1987,12 @@ mod tests {
                 }) else {
                     continue;
                 };
-                for line in lines_for_age(&step.lines, None) {
+                let lines: Vec<String> = step
+                    .lines
+                    .iter()
+                    .map(|l| without_condition(l).to_string())
+                    .collect();
+                for line in lines_for_age(&lines, None) {
                     assert!(
                         !crate::voice::line_clip(&npc, &line).is_empty(),
                         "{}: manca la voce di {npc} per «{line}»",

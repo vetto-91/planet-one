@@ -61,6 +61,8 @@ pub struct VillagerDef {
     pub presence: Vec<(String, usize, Option<usize>)>,
     /// Se n'è andato quando questo è sbloccato (`assenza: sbloccato bivacco-sconfitto`).
     pub absence: Vec<String>,
+    /// Dove lo chiama la storia durante una tappa (`chiamata: <missione> <tappa> x z dx dz`).
+    pub calls: Vec<(String, usize, (Vec2, Vec2))>,
 }
 
 impl VillagerDef {
@@ -131,6 +133,17 @@ fn parse(text: &str) -> Vec<VillagerDef> {
                 if let (Some(id), Some(Ok(from))) = (t.next(), t.next().map(str::parse)) {
                     let to = t.next().and_then(|n| n.parse().ok());
                     d.presence.push((id.to_string(), from, to));
+                }
+            }
+            "chiamata" if nums.len() >= 5 => {
+                let mut t = val.split_whitespace();
+                if let (Some(id), Some(Ok(step))) = (t.next(), t.next().map(str::parse)) {
+                    let n = &nums[nums.len() - 4..];
+                    d.calls.push((
+                        id.to_string(),
+                        step,
+                        (Vec2::new(n[0], n[1]), Vec2::new(n[2], n[3])),
+                    ));
                 }
             }
             "assenza" => {
@@ -2137,11 +2150,32 @@ mod tests {
         let defs = load_defs();
         let dbg = crate::debug_place::DebugPlace::default();
         set(Region::Isola);
-        // I 12 di Fontebruma (con le tre guardie), Olmo, Nereo, le tre famiglie, Barnaba e Gaspare.
-        assert_eq!(defs.len(), 23);
+        // I 12 di Fontebruma (con le tre guardie), Olmo, Nereo, le tre famiglie, Barnaba e Gaspare,
+        // più i cinque della trama dell'Atto I (Freydis, Vago, Valerio e due soldati), senza casa.
+        assert_eq!(defs.len(), 28);
+        assert_eq!(defs.iter().filter(|d| !d.presence.is_empty()).count(), 5);
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
         let mut used = std::collections::HashSet::new();
         for d in &defs {
+            let slug = d.name.to_lowercase().replace(' ', "-");
+            assert!(
+                root.join(format!("ai/{slug}.txt")).is_file(),
+                "{}: manca la persona",
+                d.name
+            );
+            for clip in 1..=2 {
+                assert!(
+                    root.join(format!("audio/voci/abitanti/{slug}-{clip}.ogg"))
+                        .is_file(),
+                    "{}: manca la voce {clip}",
+                    d.name
+                );
+            }
+            // Chi c'è solo in un punto della storia sta al suo posto giorno e notte.
+            if !d.presence.is_empty() {
+                assert!(d.home.is_none() && d.hours.2 >= 48.0, "{}", d.name);
+                continue;
+            }
             let (kind, n, bed) = d
                 .home
                 .clone()
@@ -2160,20 +2194,6 @@ mod tests {
                 "{}: letto già occupato",
                 d.name
             );
-            let slug = d.name.to_lowercase().replace(' ', "-");
-            assert!(
-                root.join(format!("ai/{slug}.txt")).is_file(),
-                "{}: manca la persona",
-                d.name
-            );
-            for clip in 1..=2 {
-                assert!(
-                    root.join(format!("audio/voci/abitanti/{slug}-{clip}.ogg"))
-                        .is_file(),
-                    "{}: manca la voce {clip}",
-                    d.name
-                );
-            }
         }
         assert_eq!(defs.iter().filter(|d| d.guard).count(), 4);
         assert_eq!(defs.iter().filter(|d| d.shop.is_some()).count(), 3);

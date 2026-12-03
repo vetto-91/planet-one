@@ -726,7 +726,8 @@ mod tests {
     #[test]
     fn every_villager_has_a_complete_secret() {
         let secrets = Secrets::default();
-        assert_eq!(secrets.0.len(), 26);
+        // L'isola (26) e, dell'Atto I, Dalia e Corrado (ADR 0076).
+        assert_eq!(secrets.0.len(), 28);
         for s in &secrets.0 {
             assert!(!s.dear.is_empty(), "{}: manca «caro»", s.name);
             assert!(s.gift.is_some(), "{}: manca il dono", s.name);
@@ -735,8 +736,12 @@ mod tests {
         }
         assert!(secrets.of("beppe").is_some());
         assert!(secrets.of("Guardia Mario").is_some());
-        // Ogni nome corrisponde a un abitante del paese (o al Viandante).
-        let villagers = include_str!("../assets/world/abitanti.txt");
+        // Ogni nome corrisponde a un abitante dell'isola o del continente (o al Viandante).
+        let villagers = [
+            include_str!("../assets/world/abitanti.txt"),
+            include_str!("../assets/world/nord/abitanti.txt"),
+        ]
+        .concat();
         for s in &secrets.0 {
             assert!(
                 s.name == "Viandante" || villagers.contains(&format!("[{}]", s.name)),

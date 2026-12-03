@@ -659,6 +659,7 @@ pub fn interact(
         // Una tappa di missione che chiede di parlare con lui ha la precedenza (il Viandante
         // solo quando «Denaro Rubato» non ha niente in sospeso da dirgli).
         let mut facts = crate::quests::missions::Facts {
+            cast: None,
             pos: p,
             hour: clock.hour,
             quest_accepted: quest.accepted,

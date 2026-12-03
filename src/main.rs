@@ -6,6 +6,7 @@
 // In release su Windows niente finestra di console dietro il gioco.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod act_one;
 mod ai;
 mod ambience;
 mod animals;
@@ -283,6 +284,7 @@ fn main() -> AppExit {
         .add_plugins(lanterns::plugin)
         .add_plugins(side_scenes::plugin)
         .add_plugins(story::plugin)
+        .add_plugins(act_one::plugin)
         .add_plugins(island_events::plugin)
         .add_plugins(crossing::plugin)
         .add_plugins(diving::plugin)

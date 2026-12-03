@@ -41,13 +41,14 @@ pub fn story_presence(
     mut villagers: Query<&mut Villager>,
 ) {
     let flags = crate::karma::story_flags(&karma, &quest);
+    let done = quest.stage == crate::quests::denaro_rubato::QuestStage::Completed;
     for mut v in &mut villagers {
         let def = v.def();
         if def.presence.is_empty() && def.absence.is_empty() {
             continue;
         }
         let here = def.present(
-            |id| missions.step_of(id),
+            |id| missions.step_if_started(id, done),
             |what| missions.unlocked(what) || flags.iter().any(|f| f == what),
         );
         if v.away() == here {
@@ -57,6 +58,33 @@ pub fn story_presence(
                 if here { "arriva" } else { "se ne va" }
             );
             v.set_away(!here);
+        }
+    }
+}
+
+/// Sistema: chi ha una `chiamata:` va al suo posto durante quella tappa, e poi torna alla sua
+/// giornata.
+pub fn story_calls(missions: Res<Missions>, mut villagers: Query<&mut Villager>) {
+    for mut v in &mut villagers {
+        if v.def().calls.is_empty() {
+            continue;
+        }
+        let want = v
+            .def()
+            .calls
+            .iter()
+            .find(|(id, step, _)| missions.step_of(id) == Some(*step))
+            .map(|(.., spot)| *spot);
+        let mine = v
+            .def()
+            .calls
+            .iter()
+            .any(|(.., spot)| v.called() == Some(*spot));
+        if want.is_some() && v.called() != want {
+            info!("[STORIA] {} chiamato dalla storia", v.name());
+            v.call_to(want);
+        } else if want.is_none() && mine {
+            v.call_to(None);
         }
     }
 }
@@ -93,7 +121,8 @@ pub fn step_foes(
     out.retain(|name, _| groups.iter().any(|(_, g)| &g.name == name));
     for (_, g) in groups {
         let beaten = g.beaten();
-        if karma.unlocks.contains(&beaten) || missions.unlocked(&beaten) {
+        let unlocked = |u: &str| karma.unlocks.contains(u) || missions.unlocked(u);
+        if unlocked(&beaten) || g.only_if.as_deref().is_some_and(|u| !unlocked(u)) {
             continue;
         }
         match out.get(&g.name).copied() {
@@ -136,6 +165,7 @@ pub fn plugin(app: &mut App) {
         Update,
         (
             story_presence.before(crate::villagers::villager_routine),
+            story_calls.before(crate::villagers::villager_routine),
             step_foes,
             track_sky,
         )

@@ -224,6 +224,10 @@ pub fn starting_items(
     }
     // I rottami del naufragio sulla spiaggia (piazzamenti P-1280…1282, ADR 0047).
     // Gli eventi dell'isola (ADR 0053): la cassa del relitto e il sacchetto nel tronco cavo.
+    // Le casse della trama dell'Atto I (ADR 0076).
+    if let Some(items) = crate::act_one::chest_contents(key) {
+        return items;
+    }
     match key {
         "evento:ec01" => return vec![(Coin, 8), (HealthPotion, 1)],
         "evento:ec09" => return vec![(Coin, 12), (Arrow, 6)],

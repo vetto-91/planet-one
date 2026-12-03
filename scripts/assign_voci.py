@@ -35,6 +35,8 @@ NOISE = {MALE: (0.667, 0.8), PAOLA: (0.8, 0.8), SERENA: (0.6, 0.4)}
 EXTRA = [
     ("Viandante", "m", ""),
     ("Ladro", "m", ""),
+    # Le esclamazioni del giocatore (`fire_sound`), voce scelta a mano.
+    ("Giocatore", "m", ""),
     ("Lino il carrettiere", "m", "strada"),
     ("Bandito del ponte", "m", "strada"),
 ]

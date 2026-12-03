@@ -366,6 +366,7 @@ pub fn cast(
     }
     magic.cooldown = CAST_COOLDOWN;
     crate::sfx::play(crate::sfx::Sfx::Spell);
+    note_cast(p);
     // Nel laghetto sotto la grotta la magia fa risuonare le quattro stele (MP-04, ADR 0048).
     if p.xz().distance(CENOTE) <= CENOTE_REACH && p.y < 2.2 {
         crate::karma::flag("stele-risonanti");
@@ -543,6 +544,21 @@ pub fn plugin(app: &mut App) {
                 .chain()
                 .run_if(in_state(crate::AppState::Playing)),
         );
+}
+
+/// L'ultimo incantesimo lanciato e dove: lo legge una volta sola `missions::track_missions` per le
+/// tappe `quando: magia` (l'altare delle Nove Querce, ADR 0076).
+static LAST_CAST: std::sync::Mutex<Option<Vec3>> = std::sync::Mutex::new(None);
+
+fn note_cast(at: Vec3) {
+    if let Ok(mut c) = LAST_CAST.lock() {
+        *c = Some(at);
+    }
+}
+
+/// Toglie e restituisce il punto dell'ultimo incantesimo.
+pub fn take_cast() -> Option<Vec3> {
+    LAST_CAST.lock().ok().and_then(|mut c| c.take())
 }
 
 #[cfg(test)]
