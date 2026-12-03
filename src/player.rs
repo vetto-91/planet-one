@@ -1092,6 +1092,6 @@ mod water_tests {
         let (_, level) = swim_factors(2.0, 0.0);
         assert_eq!(level, Some(0.0));
         // A galla la testa (0,7 m sopra il centro) resta fuori, le spalle (0,55) sott'acqua.
-        assert!(0.7 - TREAD_DEPTH > 0.0 && 0.55 - TREAD_DEPTH < 0.0);
+        const { assert!(0.7 - TREAD_DEPTH > 0.0 && 0.55 - TREAD_DEPTH < 0.0) };
     }
 }

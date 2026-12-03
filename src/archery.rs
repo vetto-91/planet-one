@@ -279,10 +279,10 @@ mod tests {
         assert!(ring_xz(1).distance(STAND) < ring_xz(2).distance(STAND));
         assert!((ring_xz(2).distance(STAND) - 19.0).abs() < 0.01);
         // Una freccia tirata dritta a un anello passa lontano dal ferro degli altri due.
-        for target in 0..3 {
+        for (target, d_target) in DISTANCES.iter().enumerate() {
             for other in (0..3).filter(|o| *o != target) {
                 let to = ring_xz(target) - STAND;
-                let t = DISTANCES[other] / DISTANCES[target];
+                let t = DISTANCES[other] / d_target;
                 let at = STAND + to * t;
                 assert!(
                     at.distance(ring_xz(other)) > RADIUS * 2.0,

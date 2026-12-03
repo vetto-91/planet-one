@@ -133,8 +133,6 @@ pub fn plugin(app: &mut App) {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
     #[test]
     fn marta_and_agnese_walk_in_secret_in_their_evening() {
         let defs = crate::villagers::load_defs();

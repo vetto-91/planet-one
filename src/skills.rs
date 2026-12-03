@@ -481,8 +481,10 @@ mod tests {
 
     #[test]
     fn a_perk_needs_the_grade_and_a_node() {
-        let mut p = Progress::default();
-        p.nodes = 2;
+        let mut p = Progress {
+            nodes: 2,
+            ..Default::default()
+        };
         assert!(!p.activate(Skill::Athletics), "grado troppo basso");
         p.set_grade(Skill::Athletics, 15);
         assert_eq!(p.next_rank(Skill::Athletics), Some((1, "Novizio")));
