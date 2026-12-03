@@ -64,6 +64,17 @@ ricompense uniche (Corazza di Ferro Bruno, Cera d'Oro, Amuleto di Barnaba, la se
 
 Come gli eventi del Prologo (`eventi.txt`, ADR 0037 e 0053).
 
+## Scelte dell'autore (3 dicembre 2026)
+
+- **Il primo rilascio** porta solo la trama principale (A1.1), con i segreti di Dalia e Corrado
+  che servono al Bivacco; secondarie ed eventi nei rilasci dopo.
+- **L'Arco:** chi sceglie di varcarlo vede la scena raccontata del passaggio e torna davanti
+  all'Arco; il diario dice che l'Altopiano lo aspetta (Atto II in arrivo). Il gioco continua.
+- **La nebbia** dopo l'MP-A1-04 si apre al centro (Fontebruma, il lago) e resta lungo i bordi
+  della piana.
+- **L'alba dalla torre:** sagome lontane all'orizzonte, l'isola col faro a sud e la muraglia di
+  ghiaccio e basalto a nord, visibili solo a cielo aperto.
+
 ## Da controllare prima di cominciare
 
 - La profondità del Grande Lago, per la cassa da prendere in apnea.
