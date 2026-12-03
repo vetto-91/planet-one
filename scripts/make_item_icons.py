@@ -612,6 +612,103 @@ def bottle():
     return im
 
 
+def cylinder():
+    """Il Cilindro delle Nove Querce: ambra fra due ghiere di bronzo."""
+    im = layer()
+    d = ImageDraw.Draw(im)
+    d.rounded_rectangle([176, 130, 336, 390], 26, fill=(226, 150, 50, 235), outline=(150, 86, 20, 255), width=8)
+    d.line([(214, 150), (214, 370)], fill=(255, 214, 140, 200), width=14)
+    for y0, y1 in ((106, 150), (370, 414)):
+        d.rounded_rectangle([160, y0, 352, y1], 12, fill=(176, 120, 54, 255), outline=(100, 64, 26, 255), width=6)
+    return im
+
+
+def node():
+    """Un Nodo di Risonanza: un groppo di corda attorno a un anello di rame."""
+    im = layer()
+    d = ImageDraw.Draw(im)
+    d.ellipse([150, 150, 362, 362], outline=(180, 104, 54, 255), width=34)
+    for k in range(6):
+        a = k * math.pi / 3
+        x, y = 256 + math.cos(a) * 106, 256 + math.sin(a) * 106
+        d.ellipse([x - 34, y - 26, x + 34, y + 26], fill=(206, 186, 140, 255), outline=(120, 100, 64, 255), width=5)
+    d.line([(256, 362), (256, 450)], fill=(206, 186, 140, 255), width=14)
+    return im
+
+
+def sun_stone():
+    """La Pietra del Sole: un cristallo chiaro con un punto di luce."""
+    im = layer()
+    d = ImageDraw.Draw(im)
+    pts = [(256, 90), (370, 200), (330, 410), (182, 410), (142, 200)]
+    shaded_polygon(d, pts, (224, 236, 246, 230), (170, 190, 214, 230))
+    d.line([(256, 90), (256, 410)], fill=(250, 252, 255, 180), width=4)
+    d.ellipse([226, 210, 286, 270], fill=(255, 236, 150, 255))
+    return im
+
+
+def light_oil():
+    """L'Olio di Luce Bianca: una fiala chiara col tappo di cera."""
+    im = layer()
+    d = ImageDraw.Draw(im)
+    d.ellipse([160, 230, 352, 430], fill=(236, 240, 222, 225), outline=(120, 130, 110, 255), width=8)
+    d.rectangle([226, 120, 286, 250], fill=(236, 240, 222, 225), outline=(120, 130, 110, 255), width=8)
+    d.rectangle([220, 86, 292, 128], fill=(190, 150, 70, 255))
+    d.ellipse([210, 290, 270, 350], fill=(255, 255, 255, 200))
+    return im
+
+
+def tower_key():
+    """La chiave della Torre Muschiosa: ferro nero con macchie di verderame."""
+    im = layer()
+    d = ImageDraw.Draw(im)
+    d.ellipse([110, 160, 250, 300], outline=(60, 62, 66, 255), width=30)
+    d.rectangle([240, 214, 430, 246], fill=(60, 62, 66, 255))
+    for x in (360, 400):
+        d.rectangle([x, 246, x + 24, 300], fill=(60, 62, 66, 255))
+    for x, y in ((150, 190), (300, 222), (410, 280)):
+        d.ellipse([x - 10, y - 8, x + 10, y + 8], fill=(80, 160, 130, 255))
+    return im
+
+
+def orders():
+    """Gli Ordini Sigillati: pergamena arrotolata col sigillo di ceralacca nera."""
+    im = layer()
+    d = ImageDraw.Draw(im)
+    d.rounded_rectangle([120, 190, 392, 322], 60, fill=(226, 210, 170, 255), outline=(140, 120, 84, 255), width=8)
+    d.ellipse([360, 190, 420, 322], fill=(206, 188, 146, 255), outline=(140, 120, 84, 255), width=8)
+    d.line([(200, 190), (200, 322)], fill=(150, 30, 30, 255), width=12)
+    d.ellipse([168, 224, 232, 288], fill=(30, 28, 30, 255))
+    return im
+
+
+def horn():
+    """Il Corno Runico: corno chiaro ricurvo, fasce di bronzo e tacche di rune."""
+    im = layer()
+    d = ImageDraw.Draw(im)
+    pts = []
+    for k in range(21):
+        t = k / 20
+        a = math.pi * (0.95 - 0.7 * t)
+        r = 150
+        pts.append((256 + math.cos(a) * r * 1.3, 330 - math.sin(a) * r))
+    for k, (x, y) in enumerate(pts[:-1]):
+        w = 14 + k * 2.6
+        d.line([(x, y), pts[k + 1]], fill=(230, 214, 176, 255), width=int(w))
+    for k in (6, 12):
+        x, y = pts[k]
+        d.ellipse([x - 22, y - 22, x + 22, y + 22], outline=(176, 120, 54, 255), width=8)
+    return im
+
+
+def pass_maps():
+    """Le mappe dei passi: carta con creste a carbone."""
+    im = relic_map((40, 40, 46, 255))
+    d = ImageDraw.Draw(im)
+    d.line([(170, 330), (220, 250), (260, 300), (310, 210), (350, 290)], fill=(30, 30, 34, 255), width=8)
+    return im
+
+
 ICONS = {
     "spada-corta": lambda: sword(310, 58, 124),
     "spada-lunga": lambda: sword(430, 46, 150),
@@ -666,6 +763,14 @@ ICONS = {
     "sacco-farina": flour_sack,
     "lamina-risonanza": resonance_plate,
     "bottiglia": bottle,
+    "cilindro": cylinder,
+    "nodo": node,
+    "pietra-sole": sun_stone,
+    "olio-luce": light_oil,
+    "chiave-torre": tower_key,
+    "ordini": orders,
+    "corno": horn,
+    "mappe-passi": pass_maps,
 }
 
 

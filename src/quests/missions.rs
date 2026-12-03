@@ -201,6 +201,8 @@ pub struct Choice {
     pub requires: Option<(crate::character::Stat, u8)>,
     /// La risposta compare solo se qualcosa è sbloccato (`scegli: [sbloccato porta-sommersa] testo`).
     pub needs_unlock: Option<String>,
+    /// La risposta compare solo se si ha l'oggetto (`scegli: [ha moneta 40] testo`).
+    pub needs_item: Option<(crate::inventory::ItemKind, u32)>,
 }
 
 /// Oggetto dal nome italiano usato nei file («mela», «pesce», «pozione del mulo»…).
@@ -420,7 +422,12 @@ pub fn parse(text: &str) -> Vec<Mission> {
                     .strip_prefix('[')
                     .and_then(|t| t.split_once(']'))
                 {
-                    Some((need, rest)) if need.trim().starts_with("sbloccato ") => (None, rest),
+                    Some((need, rest))
+                        if need.trim().starts_with("sbloccato ")
+                            || need.trim().starts_with("ha ") =>
+                    {
+                        (None, rest)
+                    }
                     Some((need, rest)) => {
                         let need = need.trim().rsplit_once(' ').and_then(|(stat, n)| {
                             Some((crate::character::Stat::parse(stat)?, n.parse().ok()?))
@@ -453,6 +460,11 @@ pub fn parse(text: &str) -> Vec<Mission> {
                     effects,
                     requires,
                     needs_unlock,
+                    needs_item: value
+                        .trim()
+                        .strip_prefix("[ha ")
+                        .and_then(|t| t.split_once(']'))
+                        .and_then(|(what, _)| item_qty(what)),
                 });
             }
             ("prendi", Some(s)) => match item_qty(value) {
@@ -839,9 +851,14 @@ impl Missions {
                     .filter(|(_, c)| {
                         c.requires
                             .is_none_or(|(stat, n)| facts.stats.is_none_or(|s| s.get(stat) >= n))
-                            && c.needs_unlock
-                                .as_ref()
-                                .is_none_or(|u| facts.unlocked.contains(u))
+                            // «[sbloccato a+b]»: servono tutte e due.
+                            && c.needs_unlock.as_ref().is_none_or(|u| {
+                                u.split('+')
+                                    .all(|w| facts.unlocked.iter().any(|x| x == w.trim()))
+                            })
+                            && c.needs_item.is_none_or(|(k, n)| {
+                                facts.items.iter().filter(|(i, _)| *i == k).map(|(_, q)| q).sum::<u32>() >= n
+                            })
                     })
                     .map(|(k, c)| (k, c.text.clone()))
                     .collect();
@@ -1090,7 +1107,10 @@ fn holds(w: &When, f: &Facts, talked: &[(String, usize)], mission: usize) -> boo
         When::Weather(kind) => f.weather == Some(*kind),
         When::SidesDone(n) => f.sides_done >= *n,
         When::Count(key, n) => f.counters.iter().any(|(k, v)| k == key && v >= n),
-        When::Unlocked(what) => f.unlocked.iter().any(|u| u == what),
+        // «sbloccato a | b»: basta una delle due.
+        When::Unlocked(what) => what
+            .split('|')
+            .any(|w| f.unlocked.iter().any(|u| u == w.trim())),
         When::Quest(done) => {
             if *done {
                 f.quest_done

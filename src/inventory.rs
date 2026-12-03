@@ -112,12 +112,22 @@ pub enum Relic {
     MartaNote,
     LeatherProfile,
     PoemBook,
+    /// Atto I (ADR 0076): il cilindro dell'altare, i tre nodi del lago, la pietra di Freydis, l'olio
+    /// di Mirta, la chiave della torre, le carte e il corno del Bivacco.
+    NineOaksCylinder,
+    ResonanceNode,
+    SunStone,
+    WhiteLightOil,
+    TowerKey,
+    SealedOrders,
+    RunicHorn,
+    PassMaps,
 }
 
 impl Relic {
     /// Tutti gli oggetti di trama (serve ai test).
     #[cfg(test)]
-    pub const ALL: [Relic; 31] = [
+    pub const ALL: [Relic; 39] = [
         Relic::Tablet,
         Relic::MotherCoin,
         Relic::Quipu,
@@ -149,6 +159,14 @@ impl Relic {
         Relic::MartaNote,
         Relic::LeatherProfile,
         Relic::PoemBook,
+        Relic::NineOaksCylinder,
+        Relic::ResonanceNode,
+        Relic::SunStone,
+        Relic::WhiteLightOil,
+        Relic::TowerKey,
+        Relic::SealedOrders,
+        Relic::RunicHorn,
+        Relic::PassMaps,
     ];
 
     fn name(self) -> &'static str {
@@ -184,6 +202,14 @@ impl Relic {
             Relic::MartaNote => "Biglietto per Marta",
             Relic::LeatherProfile => "Profilo di cuoio",
             Relic::PoemBook => "Taccuino di poesie",
+            Relic::NineOaksCylinder => "Cilindro delle Nove Querce",
+            Relic::ResonanceNode => "Nodo di Risonanza",
+            Relic::SunStone => "Pietra del Sole",
+            Relic::WhiteLightOil => "Olio di Luce Bianca",
+            Relic::TowerKey => "Chiave della Torre Muschiosa",
+            Relic::SealedOrders => "Ordini Sigillati",
+            Relic::RunicHorn => "Corno Runico di Passo",
+            Relic::PassMaps => "Mappe dei passi glaciali",
         }
     }
 
@@ -220,6 +246,14 @@ impl Relic {
             Relic::MartaNote => "lettera",
             Relic::LeatherProfile => "mappa-secche",
             Relic::PoemBook => "taccuino",
+            Relic::NineOaksCylinder => "cilindro",
+            Relic::ResonanceNode => "nodo",
+            Relic::SunStone => "pietra-sole",
+            Relic::WhiteLightOil => "olio-luce",
+            Relic::TowerKey => "chiave-torre",
+            Relic::SealedOrders => "ordini",
+            Relic::RunicHorn => "corno",
+            Relic::PassMaps => "mappe-passi",
         }
     }
 
@@ -278,6 +312,30 @@ impl Relic {
             Relic::PoemBook => {
                 "Versi sul mare e sull'ombra del santuario, che all'equinozio punta dritta al pozzo."
             }
+            Relic::NineOaksCylinder => {
+                "Ambra e bronzo, pesante come un cuore: manca nell'altare delle Nove Querce."
+            }
+            Relic::ResonanceNode => {
+                "Un nodo di rame e corda incrostato dal lago. Ronza piano, se lo stringi."
+            }
+            Relic::SunStone => {
+                "Il cristallo dei navigatori dei fiordi: trova il sole anche dietro la nebbia."
+            }
+            Relic::WhiteLightOil => {
+                "La resina di betulla distillata da Mirta: una goccia, e la luce passa la nebbia."
+            }
+            Relic::TowerKey => {
+                "Ferro nero e verderame: apre il portello in cima alla Torre Muschiosa."
+            }
+            Relic::SealedOrders => {
+                "Ceralacca nera dell'Ordine della Tavola Fissa: ordini per i clan dei ghiacci."
+            }
+            Relic::RunicHorn => {
+                "Il corno di Valerio, inciso di rune: lassù, sui passi, apre le porte di Hrimborg."
+            }
+            Relic::PassMaps => {
+                "I sentieri dell'Altopiano, segnati a carbone da un soldato che li ha percorsi."
+            }
         }
     }
 
@@ -335,7 +393,7 @@ impl Category {
 
 impl ItemKind {
     /// Tutti i tipi di oggetto.
-    pub const ALL: [ItemKind; 56] = [
+    pub const ALL: [ItemKind; 64] = [
         ItemKind::HealthPotion,
         ItemKind::Coin,
         ItemKind::ShortSword,
@@ -392,6 +450,14 @@ impl ItemKind {
         ItemKind::Relic(Relic::MartaNote),
         ItemKind::Relic(Relic::LeatherProfile),
         ItemKind::Relic(Relic::PoemBook),
+        ItemKind::Relic(Relic::NineOaksCylinder),
+        ItemKind::Relic(Relic::ResonanceNode),
+        ItemKind::Relic(Relic::SunStone),
+        ItemKind::Relic(Relic::WhiteLightOil),
+        ItemKind::Relic(Relic::TowerKey),
+        ItemKind::Relic(Relic::SealedOrders),
+        ItemKind::Relic(Relic::RunicHorn),
+        ItemKind::Relic(Relic::PassMaps),
     ];
 
     /// Peso reale di un'unità (kg). Monete e munizioni non pesano.
