@@ -98,3 +98,4 @@ Pro, contro, impatto sul codice e sulla roadmap.
 | 0071 | Le guardie difendono il giocatore e arrestano chi le aggredisce | accettato |
 | 0072 | Installazione guidata dell'IA dal gioco | accettato |
 | 0073 | Fase 5: le ombre delle luci e le luci spente | accettato |
+| 0074 | Trama: la partenza il 1° giugno e i soccorritori in spiaggia | accettato |

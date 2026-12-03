@@ -40,7 +40,8 @@ delle rifiniture sparse, annotate nelle «Conseguenze» degli ADR precedenti:
   - il taccuino di poesie della Guardia Mario.
 - **L'estate**: l'effetto `tempo:` accetta `estate` al posto dei giorni e porta al primo giorno d'estate,
   il 21 giugno (`missions::jump`). L'MP-05 ora fa `tempo: 19.5 estate sereno`. Se è già estate, o più tardi,
-  il salto non c'è.
+  il salto non c'è. *(Sostituito dall'ADR 0074: la partenza è il 1° giugno, e una data già passata porta
+  a quella dell'anno dopo.)*
 - **Il copione delle sei secondarie** (`prove/zzzzzzzzzzzzzzzzzzzzzzzz-secondarie-2.txt`) gioca per intero
   qs02, qs05, qs07, qs08, qs11 e qs13. Le altre missioni sono chiuse all'inizio, così ogni abitante parla
   della sua.

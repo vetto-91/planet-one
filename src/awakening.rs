@@ -4,7 +4,8 @@
 //! 1. una **pozza d'acqua ferma** fra le rocce: guardandoti (E) scegli l'età;
 //! 2. quattro **oggetti tra i rottami** (una spada, un arco, un rotolo di nodi, una borsa): il primo che
 //!    raccogli (E) dice la tua indole, cioè la classe, che puoi accettare o sostituire scegliendo tu;
-//! 3. **Gaspare** ti chiede il nome: lo scrivi tu, e la cartella dei salvataggi lo prende.
+//! 3. **Gaspare**, sceso sulla spiaggia con Ettore, ti chiede il nome: lo scrivi tu, e la cartella
+//!    dei salvataggi lo prende.
 //!
 //! Le tappe della missione `mp01` aspettano le tre fasi (`quando: conta risveglio <n>`).
 
@@ -692,63 +693,67 @@ pub fn shell_answers(
     }
 }
 
-/// Dove aspetta Ettore, sceso dal faro: sulla spiaggia accanto al molo, sulla sabbia libera e girato
-/// verso il paese; prima stava tra la barca e il molo e sembrava incastrato (segnalazione
-/// 2026-11-18_22-59-58).
-pub const ETTORE_ON_PIER: (Vec2, Vec2) = (Vec2::new(13.2, 98.8), Vec2::new(-0.5, -0.85));
-/// A che distanza ti saluta.
-const ETTORE_HAIL: f32 = 8.0;
+/// Chi scende sulla spiaggia a soccorrere il naufrago (doc 01 della trama, ADR 0074): Ettore l'ha
+/// visto dal faro e ha avvertito Gaspare. Posto sulla sabbia accanto ai rottami e verso dove guarda.
+pub const RESCUERS: [(&str, Vec2, Vec2); 2] = [
+    ("Gaspare", Vec2::new(28.5, 84.6), Vec2::new(0.45, 0.89)),
+    ("Ettore", Vec2::new(25.6, 84.0), Vec2::new(0.55, 0.83)),
+];
+/// A che distanza ti salutano.
+const RESCUER_HAIL: f32 = 8.0;
 
-/// Ettore scende dal faro mentre si cerca Gaspare e si dice il nome (tappe 3 e 4 di MP-01)?
-pub fn ettore_called(step: Option<usize>) -> bool {
-    matches!(step, Some(2 | 3))
+/// I soccorritori restano in spiaggia dal risveglio al nome (tappe 1–4 di MP-01)?
+pub fn rescuers_called(step: Option<usize>) -> bool {
+    matches!(step, Some(0..=3))
 }
 
-/// Sistema: Ettore scende dal faro al molo quando arrivi da Gaspare (ADR 0047), ti saluta quando
-/// sei vicino e, saputo il tuo nome, torna su al faro.
+/// Sistema: Gaspare ed Ettore scendono sulla spiaggia al risveglio (ADR 0047, 0074), ti salutano
+/// quando sei vicino e, saputo il tuo nome, tornano al molo e al faro.
 #[allow(clippy::type_complexity)]
-fn ettore_comes_down(
+fn rescuers_come_down(
     missions: Res<crate::quests::missions::Missions>,
     mut villagers: Query<(Entity, &mut crate::villagers::Villager, &GlobalTransform)>,
     players: Query<&GlobalTransform, With<crate::player::Player>>,
     mut barks: ResMut<crate::quests::Barks>,
-    mut state: Local<(bool, bool)>,
+    mut state: Local<[(bool, bool); RESCUERS.len()]>,
 ) {
     let island = crate::region::current() == crate::region::Region::Isola;
-    let want = island && ettore_called(missions.step_of("mp01"));
-    let Some((e, mut v, t)) = villagers.iter_mut().find(|(_, v, _)| v.name() == "Ettore") else {
-        return;
-    };
-    let near = players
-        .single()
-        .is_ok_and(|p| p.translation().distance(t.translation()) <= ETTORE_HAIL);
-    let mut say = |key: &str| {
-        if let Some(line) = crate::quests::bark_line("Ettore", key) {
-            barks.say(e, "Ettore", line.to_string());
+    let want = island && rescuers_called(missions.step_of("mp01"));
+    let player = players.single().ok().map(|p| p.translation());
+    for (i, (name, at, look)) in RESCUERS.into_iter().enumerate() {
+        let Some((e, mut v, t)) = villagers.iter_mut().find(|(_, v, _)| v.name() == name) else {
+            continue;
+        };
+        let near = player.is_some_and(|p| p.distance(t.translation()) <= RESCUER_HAIL);
+        let mut say = |key: &str| {
+            if let Some(line) = crate::quests::bark_line(name, key) {
+                barks.say(e, name, line.to_string());
+            }
+        };
+        let (called, greeted) = &mut state[i];
+        if want && !*called {
+            v.call_to(Some((at, look)));
+            info!("[RISVEGLIO] {name} scende sulla spiaggia");
+        } else if !want && *called {
+            v.call_to(None);
+            if near {
+                say("ritorno");
+            }
+            info!("[RISVEGLIO] {name} torna al suo posto");
         }
-    };
-    if want && !state.0 {
-        v.call_to(Some(ETTORE_ON_PIER));
-        info!("[RISVEGLIO] Ettore scende dal faro");
-    } else if !want && state.0 {
-        v.call_to(None);
-        if near {
-            say("ritorno");
+        *called = want;
+        // Il saluto, una volta sola, quando è arrivato e tu gli sei vicino.
+        if want && !*greeted && near && v.at_call() {
+            *greeted = true;
+            say("arrivo");
         }
-        info!("[RISVEGLIO] Ettore torna al faro");
-    }
-    state.0 = want;
-    // Il saluto, una volta sola, quando è arrivato e tu gli sei vicino.
-    if want && !state.1 && near && v.at_call() {
-        state.1 = true;
-        say("arrivo");
     }
 }
 
 pub fn plugin(app: &mut App) {
     app.add_systems(
         Update,
-        ettore_comes_down.run_if(in_state(AppState::Playing)),
+        rescuers_come_down.run_if(in_state(AppState::Playing)),
     );
     app.init_resource::<Awakening>()
         .add_systems(

@@ -19,8 +19,13 @@ multa: Ti ho visto! E questa ti costa un'altra multa.
 # La guardia di Porta Nord nella notte di neve (evento della ronda infreddolita).
 freddo-ronda: Brr… stanotte il vento taglia le orecchie.
 
+[Gaspare]
+# Il Nome sulla Sabbia: sceso sulla spiaggia con Ettore (ADR 0074), quando ti vede e quando torna al molo.
+arrivo: Per tutti i venti del sud… respiri ancora! Bevi, piano. Poi guardati nell'acqua ferma, là tra le rocce: il mare ruba i ricordi, non la faccia.
+ritorno: Torno alle reti. Se ti serve una barca, sai dove trovarmi: al molo, dall'alba.
+
 [Ettore]
-# Il Nome sulla Sabbia: quando arrivi al molo e lui è sceso dal faro, e quando torna su.
+# Il Nome sulla Sabbia: sceso dal faro fino alla spiaggia, quando ti vede e quando torna su.
 arrivo: Eccolo, il naufrago! Ti ho visto io, dalla lanterna: un puntino tra i legni, prima che il sole toccasse l'acqua.
 ritorno: Torno su al faro. Di giorno si dorme, ma per vederti in piedi ne valeva la pena.
 

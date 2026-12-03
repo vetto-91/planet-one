@@ -1,4 +1,5 @@
-# Il risveglio sulla spiaggia (ADR 0047): età nell'acqua ferma, indole tra i rottami, nome a Gaspare.
+# Il risveglio sulla spiaggia (ADR 0047, 0074): età nell'acqua ferma, indole tra i rottami, nome a
+# Gaspare, sceso sulla spiaggia con Ettore.
 god on
 ia off
 meteo sereno
@@ -38,6 +39,13 @@ verifica /personaggio/classe = Studioso
 verifica Relic(Quipu) = 1
 verifica /punti_statistica = 2
 verifica /missioni/mp01 = 3
+# Gaspare ed Ettore sono scesi sulla spiaggia, accanto ai rottami (doc 01 della trama, ADR 0074).
+attendi npc:gaspare:dist < 9 120
+attendi npc:ettore:dist < 12 180
+aspetta 2
+guarda gaspare
+aspetta 1
+foto soccorritori
 # Gaspare chiede il nome: il pannello si apre da solo alla fine del dialogo.
 tp gaspare
 aspetta 1

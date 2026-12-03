@@ -144,6 +144,8 @@ aspetta 1
 avanza
 aspetta 1
 verifica /missioni/mp05 = 2
+# La partenza è alla fine della primavera, il 1° giugno (ADR 0074).
+verifica /data contiene 1 giu, anno 0
 ora 20.5
 tp -1.2 3 10
 aspetta 2

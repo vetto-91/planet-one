@@ -4,6 +4,10 @@
 > sotto); Agnese viene **da ovest**, e la via sotto il mare aveva più rami; il Viandante dice
 > «Fermalo» e chiude la quest secondo com'è finita col ladro. Testi e voci sono già cambiati: le
 > tabelle qui sotto descrivono com'era prima.
+>
+> **Decisioni del 3 dicembre (ADR 0074).** La partenza è il **1° giugno**, alla fine della primavera
+> (se quella data è già passata, quella dell'anno dopo). **Gaspare ed Ettore scendono sulla spiaggia**
+> al risveglio, e il nome si dice lì. Le due «piccole differenze» qui sotto sono risolte.
 
 Confronto fra i documenti di trama in `docs/Trama-Planet-One/` (riscritti il 1° e il 2 dicembre) e
 ciò che è già nel gioco: missioni principali e secondarie (`assets/quests/prologo/`), «Denaro Rubato»,

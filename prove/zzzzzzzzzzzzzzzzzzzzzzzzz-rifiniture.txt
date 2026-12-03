@@ -1,5 +1,5 @@
 # Le rifiniture dell'isola (ADR 0055): i cinque luoghi nuovi, la legnaia e la porticina, la pedinata di
-# Pietro, il biglietto sfilato alla Guardia Mario, l'apnea con la cassa sommersa e il salto all'estate.
+# Pietro, il biglietto sfilato alla Guardia Mario, l'apnea con la cassa sommersa e il salto di data della partenza.
 # Il nome comincia per z perché un copione nuovo non sposti le risoluzioni degli altri.
 god on
 ia off

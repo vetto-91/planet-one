@@ -2,6 +2,15 @@
 
 Formato versione: `vMAJOR.MINOR.FEATURE.BUGFIX` (vedi [docs/VERSIONING.md](docs/VERSIONING.md)).
 
+## In sviluppo — Trama: la partenza a giugno e i soccorritori in spiaggia
+
+- La partenza dal Prologo (MP-05) è il 1° giugno, alla fine della primavera, invece del 21 giugno
+  (ADR 0074). Se quella data è già passata si va alla stessa data dell'anno dopo, così il calendario non
+  torna mai indietro.
+- Al risveglio Gaspare ed Ettore scendono sulla spiaggia, accanto ai rottami: Gaspare ti dice di
+  guardarti nell'acqua ferma e ti chiede il nome lì; poi tornano al molo e al faro. Voci nuove con
+  Piper locale.
+
 ## v0.0.93.0 — Fase 5, quarto giro: le ombre del sole e la trama (2026-12-02)
 
 - Il preset Integrata non disegna più le ombre del sole: sulla Intel integrata +12–71% di FPS

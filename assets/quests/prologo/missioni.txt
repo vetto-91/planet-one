@@ -28,9 +28,10 @@ quando: conta risveglio 2
 pensiero: Legno incastrato alla maniera antica, e un ferro piegato che non è di nessuna barca. Ma le mani sanno che cosa fare.
 
 [tappa]
-obiettivo: Raggiungi il pescatore al molo
+obiettivo: Parla con Gaspare, il pescatore sceso sulla spiaggia
+dove: Gaspare
 quando: parla Gaspare
-> Per tutti i venti del sud… respiri ancora! Ettore ha visto quei legni dalla cima del faro, prima dell'alba.
+> Ettore ha visto quei legni dalla cima del faro, prima dell'alba, ed è corso a chiamarmi.
 > [giovane] E sei poco più che un ragazzo. Il mare non ha rispetto per gli anni che non hai ancora avuto.
 > [adulto] Hai spalle da marinaio, almeno: il mare ti ha messo alla prova e tu hai tenuto.
 > [maturo] Alla tua età il mare non dovrebbe chiedere più niente a nessuno. Eppure eccoti qui, ancora in piedi.
@@ -155,7 +156,7 @@ dopo: mp04
 [tappa]
 obiettivo: Parla con Gaspare al molo della traversata
 quando: parla Gaspare
-tempo: 19.5 estate sereno
+tempo: 19.5 giugno sereno
 > L'hai vista davvero, la terra a nord? Allora è deciso, {nome}. La barca regge: Ferruccio ha fissato lo scafo col bronzo, così gli scogli neri non hanno ferro da attirare.
 > Gino porta la vela, Ettore terrà acceso il faro tutta la notte. Si parte prima dell'alba, quando il vortice si calma e lo Stretto ci lascia passare.
 > Stasera però resta in paese: accendono le lanterne in piazza. Una partenza senza un saluto porta male.

@@ -113,9 +113,11 @@ impl Effect {
             "tempo" => {
                 let mut w = rest.split_whitespace();
                 let hour: f32 = w.next()?.replace(',', ".").parse().ok()?;
-                // «estate» al posto dei giorni: fino al primo giorno d'estate (ADR 0055).
+                // Una data fissa al posto dei giorni: «giugno» (1° giugno) o «estate» (21 giugno);
+                // ADR 0055, 0074.
                 let days: u32 = w.next().map_or(Some(0), |d| match d {
                     "estate" => Some(UNTIL_SUMMER),
+                    "giugno" => Some(UNTIL_JUNE),
                     d => d.parse().ok(),
                 })?;
                 let weather = match w.next() {
@@ -136,14 +138,29 @@ impl Effect {
     }
 }
 
-/// Giorni di `tempo:` che vogliono dire «fino all'inizio dell'estate».
+/// Giorni di `tempo:` che vogliono dire «fino all'inizio dell'estate» (21 giugno).
 pub const UNTIL_SUMMER: u32 = u32::MAX;
+/// Giorni di `tempo:` che vogliono dire «fino al 1° giugno», la fine della primavera (ADR 0074).
+pub const UNTIL_JUNE: u32 = u32::MAX - 1;
 
-/// La data dopo un salto di `days` giorni ([`UNTIL_SUMMER`]: il primo giorno d'estate, se non lo è già).
+/// Mese e giorno delle date fisse di `tempo:`.
+fn fixed_date(days: u32) -> Option<(u8, u8)> {
+    match days {
+        UNTIL_SUMMER => Some((6, 21)),
+        UNTIL_JUNE => Some((6, 1)),
+        _ => None,
+    }
+}
+
+/// La data dopo un salto di `days` giorni, o fino a una data fissa ([`UNTIL_SUMMER`],
+/// [`UNTIL_JUNE`]). Se la data fissa di quest'anno è già passata si va a quella dell'anno dopo
+/// (ADR 0074); nel giorno esatto si resta lì.
 pub fn jump(mut date: crate::daynight::GameDate, days: u32) -> crate::daynight::GameDate {
-    if days == UNTIL_SUMMER {
-        // Solo in avanti nello stesso anno: d'estate o d'autunno il salto non serve.
-        while date.month <= 6 && date.season() != crate::daynight::Season::Summer {
+    if let Some(target) = fixed_date(days) {
+        for _ in 0..366 {
+            if (date.month, date.day) == target {
+                break;
+            }
             date.next_day();
         }
     } else {
@@ -1294,14 +1311,50 @@ mod tests {
         let june = jump(may, UNTIL_SUMMER);
         assert_eq!((june.month, june.day), (6, 21));
         assert_eq!(june.season(), Season::Summer);
-        // Già d'estate, o più tardi, non si salta.
+        // Nel giorno esatto si resta; più tardi si va all'anno dopo (ADR 0074).
         assert_eq!(jump(june, UNTIL_SUMMER), june);
-        let october = GameDate { month: 10, ..may };
-        assert_eq!(jump(october, UNTIL_SUMMER), october);
+        let august = GameDate {
+            month: 8,
+            day: 1,
+            ..may
+        };
+        assert_eq!(
+            jump(august, UNTIL_SUMMER),
+            GameDate {
+                year: 1,
+                month: 6,
+                day: 21
+            }
+        );
         assert_eq!(jump(may, 2).day, 14);
         assert!(matches!(
             Effect::parse("tempo 19.5 estate sereno"),
             Some(Effect::Time(_, UNTIL_SUMMER, Some(_)))
+        ));
+    }
+
+    #[test]
+    fn the_departure_is_on_the_first_of_june_or_a_year_later() {
+        use crate::daynight::{GameDate, Season};
+        let may = GameDate {
+            year: 0,
+            month: 5,
+            day: 12,
+        };
+        let first = GameDate {
+            year: 0,
+            month: 6,
+            day: 1,
+        };
+        assert_eq!(jump(may, UNTIL_JUNE), first);
+        assert_eq!(first.season(), Season::Spring);
+        assert_eq!(jump(first, UNTIL_JUNE), first);
+        let next = GameDate { year: 1, ..first };
+        assert_eq!(jump(GameDate { day: 15, ..first }, UNTIL_JUNE), next);
+        assert_eq!(jump(GameDate { month: 10, ..may }, UNTIL_JUNE), next);
+        assert!(matches!(
+            Effect::parse("tempo 19.5 giugno sereno"),
+            Some(Effect::Time(_, UNTIL_JUNE, Some(_)))
         ));
     }
 
@@ -1439,13 +1492,14 @@ mod tests {
     #[test]
     fn saves_from_before_0_0_63_find_the_same_step_after_the_new_ones() {
         let m = all();
-        // Le tappe della v0.0.62.0, con il loro obiettivo di allora.
+        // Le tappe della v0.0.62.0, con il loro obiettivo di oggi (la terza di mp01 è cambiata nel testo,
+        // non nel posto: ADR 0074).
         let old: &[(&str, &[&str])] = &[
             (
                 "mp01",
                 &[
                     "",
-                    "Raggiungi il pescatore al molo",
+                    "Parla con Gaspare, il pescatore sceso sulla spiaggia",
                     "Sali a Fontevivo per la strada di pietra",
                     "Trova il Viandante alla casetta in piazza",
                 ],
