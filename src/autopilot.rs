@@ -366,6 +366,7 @@ pub fn parse_key(name: &str) -> Option<PilotKey> {
         "0" => K::Digit0,
         "click" | "clic" => return Some(PilotKey::Mouse(MouseButton::Left)),
         "clickdx" | "clicdx" => return Some(PilotKey::Mouse(MouseButton::Right)),
+        "clickcentro" | "cliccentro" => return Some(PilotKey::Mouse(MouseButton::Middle)),
         _ => return None,
     };
     Some(PilotKey::Key(k))

@@ -1,5 +1,5 @@
 //! Camera: orbita in terza persona con mouse (yaw/pitch) + vista in prima
-//! persona su RMB tenuto o toggle con V (lock).
+//! persona col tasto centrale tenuto o toggle con V (lock).
 //!
 //! - Terza persona: offset orbitale attorno al player, come prima.
 //! - Prima persona: la camera va alla posizione degli occhi del player
@@ -7,9 +7,9 @@
 //!   nella stessa direzione del personaggio.
 //!
 //! Regole:
-//! - RMB tenuto → prima persona temporanea (rilascio = torna in terza).
-//! - V → toggle lock prima persona (RMB non interferisce se lock attivo).
-//! - Se il lock è attivo, rilasciare RMB NON fa tornare in terza persona.
+//! - Tasto centrale tenuto → prima persona temporanea (rilascio = torna in terza).
+//! - V → toggle lock prima persona (il tasto centrale non interferisce se lock attivo).
+//! - Se il lock è attivo, rilasciare il tasto centrale NON fa tornare in terza persona.
 
 use crate::player::Player;
 use bevy::camera::visibility::RenderLayers;
@@ -41,8 +41,8 @@ pub struct OrbitCamera {
     pub mode: CameraMode,
     /// Se true, V ha bloccato la prima persona (rimane finché non si ripreme V).
     pub first_person_lock: bool,
-    /// Se true, il tasto destro è tenuto (richiesta temporanea di prima persona).
-    pub rmb_held: bool,
+    /// Se true, il tasto centrale è tenuto (richiesta temporanea di prima persona).
+    pub mmb_held: bool,
 }
 
 impl Default for OrbitCamera {
@@ -54,7 +54,7 @@ impl Default for OrbitCamera {
             sensitivity: 0.003,
             mode: CameraMode::ThirdPerson,
             first_person_lock: false,
-            rmb_held: false,
+            mmb_held: false,
         }
     }
 }
@@ -367,23 +367,29 @@ pub fn pick_delta(captured: bool, cursor: Vec2, motion: Vec2) -> Vec2 {
     }
 }
 
-/// Legge gli eventi raw del mouse e aggiorna `rmb_held` nella resource.
+/// Legge gli eventi raw del mouse e aggiorna `mmb_held` nella resource: il tasto centrale tenuto
+/// mette in prima persona (beta 067: il destro ora tira il pugno destro).
 /// Gira in PreUpdate (prima di Update) così mode_input vede lo stato fresco.
-pub fn rmb_raw(
+pub fn mmb_raw(
     mut events: MessageReader<bevy::input::mouse::MouseButtonInput>,
     mut state: ResMut<OrbitCamera>,
 ) {
     for ev in events.read() {
-        if ev.button == MouseButton::Right {
-            state.rmb_held = ev.state.is_pressed();
+        if ev.button == MouseButton::Middle {
+            state.mmb_held = ev.state.is_pressed();
         }
     }
 }
 
-/// Gestisce il cambio modalità: V toggle lock, RMB tenuto = temporaneo.
-/// Se il lock è attivo, RMB non cambia nulla.
-pub fn mode_input(keys: Res<ButtonInput<KeyCode>>, mut state: ResMut<OrbitCamera>) {
-    let rmb = state.rmb_held;
+/// Gestisce il cambio modalità: V toggle lock, tasto centrale tenuto = temporaneo.
+/// Se il lock è attivo, il tasto centrale non cambia nulla.
+pub fn mode_input(
+    keys: Res<ButtonInput<KeyCode>>,
+    mouse: Res<ButtonInput<MouseButton>>,
+    mut state: ResMut<OrbitCamera>,
+) {
+    // Anche dal pilota automatico, che preme i tasti senza eventi raw.
+    let held = state.mmb_held || mouse.pressed(MouseButton::Middle);
     // V: toggle del lock prima persona.
     if keys.just_pressed(KeyCode::KeyV) {
         state.first_person_lock = !state.first_person_lock;
@@ -402,15 +408,13 @@ pub fn mode_input(keys: Res<ButtonInput<KeyCode>>, mut state: ResMut<OrbitCamera
         return;
     }
 
-    // Se il lock è attivo, RMB non fa nulla.
+    // Se il lock è attivo, il tasto centrale non fa nulla.
     if state.first_person_lock {
-        state.rmb_held = rmb;
         return;
     }
 
-    // RMB tenuto → prima persona temporanea; al rilascio → terza persona.
-    state.rmb_held = rmb;
-    let new_mode = if state.rmb_held {
+    // Tasto centrale tenuto → prima persona temporanea; al rilascio → terza persona.
+    let new_mode = if held {
         CameraMode::FirstPerson
     } else {
         CameraMode::ThirdPerson

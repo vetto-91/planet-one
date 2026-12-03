@@ -25,6 +25,8 @@ pub enum Anim {
     SwordIdle,
     SwordAttack,
     Punch,
+    /// Il jab col pugno destro (tasto destro del mouse, beta 067).
+    PunchRight,
     Hit,
     Talk,
     BowShot,
@@ -45,6 +47,7 @@ impl Anim {
             Anim::SwordIdle => "Sword_Idle",
             Anim::SwordAttack => "Sword_Attack",
             Anim::Punch => "Punch_Jab",
+            Anim::PunchRight => "Punch_Jab_R",
             Anim::Hit => "Hit_Chest",
             Anim::Talk => "Idle_Talking_Loop",
             Anim::BowShot => "Spell_Simple_Shoot",
@@ -76,7 +79,7 @@ impl Anim {
     fn one_shot(self) -> (f32, f32) {
         match self {
             Anim::SwordAttack => (2.4, 0.62),
-            Anim::Punch => (1.6, 0.5),
+            Anim::Punch | Anim::PunchRight => (1.6, 0.5),
             Anim::BowShot => (1.6, 0.55),
             Anim::Interact => (1.0, 1.1),
             Anim::Hit => (0.9, 0.34),
@@ -290,7 +293,10 @@ pub fn drive_animations(
             }
             a.last_hp = hp.current;
             if swing.0 > a.last_swing {
-                one_shot = Some(attack_for(equipment.weapon));
+                one_shot = Some(match attack_for(equipment.weapon) {
+                    Anim::Punch if swing.1 => Anim::PunchRight,
+                    anim => anim,
+                });
             }
             a.last_swing = swing.0;
 
@@ -394,6 +400,7 @@ mod tests {
             Anim::SwordIdle,
             Anim::SwordAttack,
             Anim::Punch,
+            Anim::PunchRight,
             Anim::Hit,
             Anim::Talk,
             Anim::BowShot,

@@ -17,7 +17,7 @@ originali stanno in `assets_src/` (non in git) e vengono rielaborati dagli scrip
 |---|---|---|---|---|
 | Universal Base Characters (Standard) | corpi, capelli, occhi dei personaggi | `assets/models/characters/*.gltf` | https://quaternius.itch.io/universal-base-characters | `scripts/build_characters.py` |
 | Modular Character Outfits – Fantasy (Standard) | abiti (ricolorati) | `assets/models/characters/textures/abito_*.png` | https://quaternius.itch.io/modular-character-outfits-fantasy | `scripts/build_characters.py` |
-| Universal Animation Library (Standard) | animazioni | `assets/models/characters/animations.gltf` | https://quaternius.itch.io/universal-animation-library | `scripts/build_characters.py` |
+| Universal Animation Library (Standard) | animazioni (il jab destro `Punch_Jab_R` è lo specchio di `Punch_Jab`) | `assets/models/characters/animations.gltf` | https://quaternius.itch.io/universal-animation-library | `scripts/build_characters.py`, `scripts/mirror_clip.py` |
 | Farm Animals Animated | mucche e pecore | `assets/models/animals/` | https://quaternius.com | `scripts/build_animals_trees.py` |
 | Textured Stylized Trees – May 2020 | alberi a foglia larga | `assets/models/trees/`, `assets/textures/alberi/` | https://www.patreon.com/quaternius | `scripts/build_animals_trees.py` |
 

@@ -162,7 +162,7 @@ pub const CONTROLS: &[(&str, &[(&str, &str)])] = &[
         &[
             ("Guardarsi intorno", "Mouse"),
             ("Prima / terza persona", "V"),
-            ("Prima persona finché tieni premuto", "Tasto destro"),
+            ("Prima persona finché tieni premuto", "Tasto centrale"),
         ],
     ),
     (
@@ -170,6 +170,10 @@ pub const CONTROLS: &[(&str, &[(&str, &str)])] = &[
         &[
             ("Interagire, parlare, avanzare nel dialogo", "E · Invio"),
             ("Attaccare, tirare con l'arco", "Tasto sinistro"),
+            (
+                "Pugno sinistro / destro (a mani nude)",
+                "Tasto sinistro / destro",
+            ),
             ("Scegliere l'incantesimo", "Z"),
             ("Lanciare l'incantesimo", "Q"),
             ("Oggetti della barra", "1 … 9, 0"),

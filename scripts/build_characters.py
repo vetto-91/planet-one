@@ -3,6 +3,7 @@
 
 Prima: `python3 -I scripts/extract_character_packs.py <assets_src>`.
 Uso:   `python3 -I scripts/build_characters.py <assets_src> <cartella assets/models/characters>`
+Dopo:  `python3 -I scripts/mirror_clip.py <cartella assets/models/characters>` (il jab destro).
 
 I pacchetti condividono lo stesso scheletro da 65 ossa, quindi non serve Blender: ogni personaggio è
 il glTF di un abito a cui si aggiungono testa, capelli e barba con la propria `skin` (le matrici di bind

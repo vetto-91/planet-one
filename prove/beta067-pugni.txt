@@ -1,0 +1,33 @@
+# Beta 067 (segnalazione 2026-11-18_22-53-59): a mani nude il tasto sinistro tira il pugno sinistro e
+# il destro il pugno destro (clip speculare `Punch_Jab_R`, scripts/mirror_clip.py); la prima persona
+# finché lo tieni passa al tasto centrale.
+god on
+ia off
+meteo sereno
+ora 11
+tp -1.2 3 18
+aspetta 2
+verifica /vista/prima_persona = false
+camera 180 5 3.2
+aspetta 1
+premi clicdx
+aspetta 0.22
+verifica /giocatore/anim = Punch_Jab_R
+foto pugno-destro
+aspetta 1
+premi clic
+aspetta 0.22
+verifica /giocatore/anim = Punch_Jab
+foto pugno-sinistro
+aspetta 1
+# Il tasto destro non mette più in prima persona; il centrale sì, finché è premuto.
+tieni clicdx 1
+aspetta 0.5
+verifica /vista/prima_persona = false
+aspetta 1
+tieni cliccentro 1
+aspetta 0.5
+verifica /vista/prima_persona = true
+aspetta 1
+verifica /vista/prima_persona = false
+esci

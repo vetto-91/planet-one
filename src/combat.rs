@@ -74,9 +74,10 @@ pub struct ContactDamageCd {
 /// Durata (s) della finestra di oscillazione dell'arma (animazione).
 pub const SWING_TIME: f32 = 0.28;
 
-/// Tempo residuo dell'oscillazione dell'arma impugnata (vedi `equipment.rs`).
+/// Tempo residuo dell'oscillazione dell'arma impugnata (vedi `equipment.rs`), e se l'ultimo colpo
+/// a mani nude era col pugno destro (beta 067: tasto sinistro, pugno sinistro; destro, destro).
 #[derive(Resource, Default)]
-pub struct SwingTimer(pub f32);
+pub struct SwingTimer(pub f32, pub bool);
 
 /// Freccia in volo.
 #[derive(Component)]
@@ -99,7 +100,8 @@ pub const ARROW_SPEED: f32 = 38.0;
 /// Caduta della freccia (m/s²).
 pub const ARROW_DROP: f32 = 6.0;
 
-/// Attacco del player su click sinistro, secondo l'arma impugnata: a mani nude, spada
+/// Attacco del player su click sinistro, secondo l'arma impugnata: a mani nude (il tasto destro
+/// tira il pugno destro, il sinistro il sinistro), spada
 /// corta/lunga, ascia (colpisce più nemici) oppure arco (consuma una freccia).
 /// Gira in Update (input), solo in Playing e se nessun dialogo è aperto.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
@@ -143,15 +145,21 @@ pub fn player_attack(
     };
     combat.attack_cd = (combat.attack_cd - time.delta_secs()).max(0.0);
 
-    // Click sinistro: accettiamo sia da ButtonInput sia dagli eventi raw
+    // Click: accettiamo sia da ButtonInput sia dagli eventi raw
     // (utile quando il cursore e' warpato al centro in fullscreen).
-    let clicked = mouse.just_pressed(MouseButton::Left)
-        || raw_mouse
-            .read()
-            .any(|e| e.button == MouseButton::Left && e.state.is_pressed());
+    let raw: Vec<MouseButton> = raw_mouse
+        .read()
+        .filter(|e| e.state.is_pressed())
+        .map(|e| e.button)
+        .collect();
+    let pressed = |b: MouseButton| mouse.just_pressed(b) || raw.contains(&b);
+    // Il tasto destro tira il pugno destro: con un'arma in mano non fa niente.
+    let right = equip.weapon.is_none() && pressed(MouseButton::Right);
+    let clicked = pressed(MouseButton::Left) || right;
     if !clicked || combat.attack_cd > 0.0 {
         return;
     }
+    swing.1 = right && !pressed(MouseButton::Left);
     // Nuotando non si colpisce né si tira con l'arco (segnalazione 2026-11-28_19-37-13).
     if crate::player::swimming() {
         return;

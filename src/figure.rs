@@ -13,7 +13,7 @@ use std::time::Duration;
 /// Altezza del centro del corpo sul terreno (capsula da 1,7 m).
 pub const CENTER_Y: f32 = 0.85;
 /// Clip in `animations.gltf`, nell'ordine scritto da `scripts/build_characters.py`.
-pub const CLIPS: [&str; 15] = [
+pub const CLIPS: [&str; 16] = [
     "Idle_Loop",
     "Walk_Loop",
     "Jog_Fwd_Loop",
@@ -29,6 +29,8 @@ pub const CLIPS: [&str; 15] = [
     "Idle_Talking_Loop",
     "Interact",
     "Spell_Simple_Shoot",
+    // Il jab destro: lo specchio di `Punch_Jab`, da `scripts/mirror_clip.py` (beta 067).
+    "Punch_Jab_R",
 ];
 const ANIMATIONS: &str = "models/characters/animations.gltf";
 

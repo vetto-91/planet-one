@@ -140,10 +140,11 @@ condivisa col gioco.
 | Alt sinistro | Scatto in avanti (talento dell'Atletica, costa vigore) |
 | C o Ctrl tenuto (in acqua profonda) | Ci si immerge e si nuota dove si guarda; Spazio per risalire. Il fiato dura 15 s, di più col Nuoto |
 | E vicino a una panchina | Ci si siede; un tasto di movimento per alzarsi |
-| V / tasto destro tenuto | Prima persona fissa / prima persona finché lo tieni |
+| V / tasto centrale tenuto | Prima persona fissa / prima persona finché lo tieni |
 | E | Parla con chi hai vicino; guardando un oggetto col mirino lo usa (porte, finestre, stufe, luci, mobili, cancelli) |
 | Invio, Su/Giù | Nel dialogo: continua, cambia scelta |
-| Clic sinistro | Attacco con l'arma impugnata; con l'arco tira verso il mirino |
+| Clic sinistro | Attacco con l'arma impugnata; con l'arco tira verso il mirino; a mani nude, pugno sinistro |
+| Clic destro | A mani nude, pugno destro |
 | 1–9, 0 | Usa o impugna l'oggetto dello slot (pozioni, cibo, armi, scudo, arco) |
 | Z / Q | Sceglie l'incantesimo / lo lancia |
 | F / G | Alle spalle di un abitante: borseggio / gli infili cinque monete. Di fronte, G: il regalo che gradisce |

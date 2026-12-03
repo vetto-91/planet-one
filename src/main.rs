@@ -424,7 +424,7 @@ fn main() -> AppExit {
         .add_systems(
             Update,
             (
-                camera::rmb_raw,
+                camera::mmb_raw,
                 camera::orbit,
                 camera::mode_input,
                 camera::follow,
