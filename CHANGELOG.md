@@ -2,7 +2,7 @@
 
 Formato versione: `vMAJOR.MINOR.FEATURE.BUGFIX` (vedi [docs/VERSIONING.md](docs/VERSIONING.md)).
 
-## In sviluppo — Trama: la partenza a giugno e i soccorritori in spiaggia
+## v0.0.94.0 — Trama: la partenza a giugno e i soccorritori in spiaggia (2026-12-03)
 
 - La partenza dal Prologo (MP-05) è il 1° giugno, alla fine della primavera, invece del 21 giugno
   (ADR 0074). Se quella data è già passata si va alla stessa data dell'anno dopo, così il calendario non
