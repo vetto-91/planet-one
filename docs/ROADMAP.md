@@ -126,14 +126,16 @@ Strategia: **vertical slice prima**. Una demo giocabile (1 quest, 1 NPC, 1 nemic
 
 ## Backlog (fasi future, non ancora pianificate nel dettaglio)
 
-- **Continente del Nord**: missioni ed eventi (oggi è esplorabile, con abitanti e negozi).
-- **Game over / schermata di vittoria**: non ancora implementate.
+- **Atto I sul Continente del Nord**: trama principale, secondarie ed eventi (in corso, `docs/PIANO-ATTO-I.md`).
 - **Input gamepad**: opzionale.
 - **UI**: restano da valutare i confini tra egui (attuale) e bevy_ui.
 - **Fuori scope v1**: multiplayer. Web build (WASM) da valutare dopo la stabilità su Linux.
 
 Già fatti e tolti dal backlog: salvataggi su file (`v0.0.36.0`), effetti sonori e voci dei personaggi (`v0.0.39.0`,
 `v0.0.47.0`, `v0.0.63.0`), personaggi glTF, mondo PBR e animazioni (ADR 0015–0017).
+
+Scelto di non fare: game over e schermata di vittoria. Il gioco non finisce: dopo la trama resta
+aperto per finire ciò che manca o per esplorare.
 
 ## Decisioni architetturali
 
