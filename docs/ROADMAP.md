@@ -121,6 +121,7 @@ Strategia: **vertical slice prima**. Una demo giocabile (1 quest, 1 NPC, 1 nemic
 | 5 (prestazioni), terzo giro | La Intel integrata: la luce del cielo rifiltrata a ogni fotogramma ora si filtra una volta, mobili interni nascosti da lontano; +21–65% sulla Intel (ADR 0073) | `v0.0.92.0` |
 | 5 (prestazioni), quarto giro | Niente ombre del sole nel preset Integrata (+12–71% sulla Intel); testi in pari con la trama riscritta (Hanna e Tiro-Scheria a sud, Agnese da ovest, «Fermalo») | `v0.0.93.0` |
 | Trama: partenza e risveglio | Partenza dal Prologo il 1° giugno, a fine primavera (una data già passata porta all'anno dopo); Gaspare ed Ettore scendono sulla spiaggia al risveglio (ADR 0074) | `v0.0.94.0` |
+| Giro dei copioni e RTX | Tutti i 119 copioni di nuovo verdi (soccorritori aspettati dove si fermano); Fase 5 rimisurata sulla RTX: ombre del Medio invariate, luci puntiformi di giorno senza costo (ADR 0073) | `v0.0.94.1` |
 
 ## Backlog (fasi future, non ancora pianificate nel dettaglio)
 

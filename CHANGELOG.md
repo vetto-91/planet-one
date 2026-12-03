@@ -2,7 +2,7 @@
 
 Formato versione: `vMAJOR.MINOR.FEATURE.BUGFIX` (vedi [docs/VERSIONING.md](docs/VERSIONING.md)).
 
-## In sviluppo
+## v0.0.94.1 — Giro dei copioni e misure sulla RTX (2026-12-03)
 
 - Giro completo dei 119 copioni del pilota: i sei che fallivano aspettavano Gaspare ed Ettore al molo e
   al faro prima che ci tornassero dalla spiaggia; ora li aspettano dove si fermano. Nessun errore nel
