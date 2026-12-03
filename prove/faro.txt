@@ -35,7 +35,7 @@ camera 180 5
 aspetta 0.6
 foto primo-piano
 # Stanza di guardia in cima.
-tp -14 14.35 94
+tp -14 19.55 94
 aspetta 1
 camera 0 0
 aspetta 0.6

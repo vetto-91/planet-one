@@ -1,0 +1,44 @@
+# Beta 067 (segnalazioni 2026-11-18_23-31-54 e 23-34-43): il faro più alto, con la luce più in
+# alto; dalla balconata una scala sul retro sale al terrazzo, e nella cabina di vetro (con la porta)
+# un grande riflettore gira attorno al braciere su una corona dentata mossa da un pignone.
+god on
+ia off
+meteo sereno
+ora 12
+noclip on
+tp -14 12 128
+aspetta 4
+camera 0 5 6
+foto faro-alto
+# La cima da quattro lati, all'altezza della cabina.
+tp -14 22 102
+aspetta 2
+camera 0 5 3
+aspetta 1
+foto cima-sud
+tp -14 22 86
+aspetta 2
+camera 180 5 3
+aspetta 1
+foto cima-nord
+tp -22 22 94
+aspetta 2
+camera 270 5 3
+aspetta 1
+foto cima-ovest
+tp -6 22 94
+aspetta 2
+camera 90 5 3
+aspetta 1
+foto cima-est
+# Di notte: il fuoco davanti allo specchio, e il fascio che gira col riflettore.
+ora 22
+tp -14 22 102
+aspetta 4
+camera 0 5 3
+aspetta 1
+foto cima-notte
+aspetta 2.5
+foto cima-notte-2
+noclip off
+esci

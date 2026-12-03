@@ -70,6 +70,14 @@ pub struct LighthouseCone;
 /// Le fiamme del braciere nella cabina di vetro: accese di notte.
 #[derive(Component)]
 pub struct LighthouseFlame(pub f32);
+/// Il pignone del meccanismo del faro: gira al contrario della corona e più svelto (beta 067).
+#[derive(Component)]
+pub struct LighthousePinion;
+
+/// Giri al secondo della testa del faro (radianti), e il rapporto fra corona e pignone.
+const LIGHTHOUSE_SPIN: f32 = 0.8;
+const CROWN_RADIUS: f32 = 0.6;
+const PINION_RADIUS: f32 = 0.18;
 
 /// Impronta di un edificio visitabile: le sue luci si accendono se il giocatore è dentro.
 #[derive(Component)]
@@ -1075,6 +1083,9 @@ pub fn sync_world_props(
                                 Visibility::Hidden,
                             ));
                         });
+                        // Il riflettore e la corona dentata girano con la testa; il pignone gira a
+                        // parte, al contrario (beta 067, segnalazione 2026-11-18_23-31-54).
+                        spawn_lighthouse_mechanism(c, &mut meshes, &mut materials, fire);
                         // Il fuoco del braciere: brace sempre viva, fiamme e luce di notte.
                         c.spawn((
                             LighthouseBeam,
@@ -1577,7 +1588,8 @@ pub fn update_street_lamps(
 pub fn update_lighthouse(
     time: Res<Time>,
     clock: Res<GameClock>,
-    mut heads: Query<&mut Transform, With<LighthouseHead>>,
+    mut heads: Query<&mut Transform, (With<LighthouseHead>, Without<LighthousePinion>)>,
+    mut pinions: Query<&mut Transform, (With<LighthousePinion>, Without<LighthouseHead>)>,
     mut spots: Query<(&mut SpotLight, &GlobalTransform), With<LighthouseBeam>>,
     mut points: Query<&mut PointLight, With<LighthouseBeam>>,
     mut cones: Query<
@@ -1590,12 +1602,19 @@ pub fn update_lighthouse(
     >,
     mut flames: Query<
         (&LighthouseFlame, &mut Transform, &mut Visibility),
-        (Without<LighthouseHead>, Without<LighthouseCone>),
+        (
+            Without<LighthouseHead>,
+            Without<LighthouseCone>,
+            Without<LighthousePinion>,
+        ),
     >,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     for mut tf in &mut heads {
-        tf.rotate_y(time.delta_secs() * 0.8);
+        tf.rotate_y(time.delta_secs() * LIGHTHOUSE_SPIN);
+    }
+    for mut tf in &mut pinions {
+        tf.rotate_y(-time.delta_secs() * LIGHTHOUSE_SPIN * CROWN_RADIUS / PINION_RADIUS);
     }
     let dark = clock.lighthouse_dark();
     let k = (time.delta_secs() * 1.5).min(1.0);
@@ -1649,6 +1668,161 @@ pub fn update_lighthouse(
         let s = base.clamp(0.55, 1.0);
         tf.scale = Vec3::new(s, s * w * level.max(0.2), s);
     }
+}
+
+/// Il meccanismo del faro dentro la cabina di vetro: un grande riflettore concavo dietro il fuoco,
+/// tenuto da due bracci su una corona dentata, tutto figlio della testa che gira; il pignone che la
+/// muove sta fermo nel suo castello e gira su sé stesso.
+fn spawn_lighthouse_mechanism(
+    c: &mut ChildSpawnerCommands,
+    meshes: &mut Assets<Mesh>,
+    materials: &mut Assets<StandardMaterial>,
+    fire: f32,
+) {
+    let deck = crate::buildings::LIGHTHOUSE_DECK;
+    let mirror = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.92, 0.9, 0.85),
+        metallic: 1.0,
+        perceptual_roughness: 0.12,
+        cull_mode: None,
+        double_sided: true,
+        ..default()
+    });
+    let brass = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.62, 0.46, 0.2),
+        metallic: 0.9,
+        perceptual_roughness: 0.35,
+        ..default()
+    });
+    let iron = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.16, 0.16, 0.17),
+        metallic: 0.8,
+        perceptual_roughness: 0.5,
+        ..default()
+    });
+    // Quote rispetto alla testa (che sta a `fire + 0.1`).
+    let head_y = fire + 0.1;
+    let gear_y = deck + 0.32 - head_y;
+    let (dish_r, dish_depth, dish_z) = (0.7, 0.24, 0.48);
+    let tooth = meshes.add(Cuboid::new(0.07, 0.07, 0.07));
+    c.spawn((
+        LighthouseHead,
+        Transform::from_xyz(0.0, head_y, 0.0),
+        Visibility::default(),
+    ))
+    .with_children(|h| {
+        h.spawn((
+            Mesh3d(meshes.add(dish_mesh(dish_r, dish_depth))),
+            MeshMaterial3d(mirror),
+            Transform::from_xyz(0.0, 0.0, dish_z),
+        ));
+        // Il cerchio di ferro attorno allo specchio e i due bracci fino alla corona.
+        h.spawn((
+            Mesh3d(meshes.add(Torus::new(dish_r - 0.02, dish_r + 0.03))),
+            MeshMaterial3d(iron.clone()),
+            Transform::from_xyz(0.0, 0.0, dish_z - dish_depth)
+                .with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)),
+        ));
+        for x in [-0.45f32, 0.45] {
+            let top = Vec3::new(x, -0.45, dish_z - 0.1);
+            let bottom = Vec3::new(x * 1.1, gear_y, 0.35);
+            let mid = (top + bottom) / 2.0;
+            h.spawn((
+                Mesh3d(meshes.add(Cuboid::new(0.05, top.distance(bottom), 0.05))),
+                MeshMaterial3d(iron.clone()),
+                Transform::from_translation(mid)
+                    .with_rotation(Quat::from_rotation_arc(Vec3::Y, (top - bottom).normalize())),
+            ));
+        }
+        // La corona dentata, sotto il braciere.
+        h.spawn((
+            Mesh3d(meshes.add(Torus::new(CROWN_RADIUS - 0.08, CROWN_RADIUS - 0.02))),
+            MeshMaterial3d(brass.clone()),
+            Transform::from_xyz(0.0, gear_y, 0.0),
+        ));
+        for k in 0..30 {
+            let a = k as f32 / 30.0 * std::f32::consts::TAU;
+            h.spawn((
+                Mesh3d(tooth.clone()),
+                MeshMaterial3d(brass.clone()),
+                Transform::from_xyz(a.cos() * CROWN_RADIUS, gear_y, a.sin() * CROWN_RADIUS)
+                    .with_rotation(Quat::from_rotation_y(-a)),
+            ));
+        }
+    });
+    // Il pignone nel suo castello, accanto alla corona.
+    c.spawn((
+        LighthousePinion,
+        Mesh3d(meshes.add(Cylinder::new(PINION_RADIUS - 0.03, 0.08))),
+        MeshMaterial3d(brass.clone()),
+        Transform::from_xyz(CROWN_RADIUS + PINION_RADIUS, deck + 0.32, 0.0),
+    ))
+    .with_children(|p| {
+        for k in 0..9 {
+            let a = k as f32 / 9.0 * std::f32::consts::TAU;
+            p.spawn((
+                Mesh3d(tooth.clone()),
+                MeshMaterial3d(brass.clone()),
+                Transform::from_xyz(a.cos() * PINION_RADIUS, 0.0, a.sin() * PINION_RADIUS)
+                    .with_rotation(Quat::from_rotation_y(-a)),
+            ));
+        }
+        // La manovella del guardiano, sopra il pignone.
+        p.spawn((
+            Mesh3d(meshes.add(Cylinder::new(0.025, 0.35))),
+            MeshMaterial3d(iron.clone()),
+            Transform::from_xyz(0.0, 0.2, 0.0),
+        ));
+        p.spawn((
+            Mesh3d(meshes.add(Cuboid::new(0.22, 0.04, 0.04))),
+            MeshMaterial3d(iron.clone()),
+            Transform::from_xyz(0.1, 0.37, 0.0),
+        ));
+    });
+}
+
+/// Lo specchio concavo del faro: una calotta di paraboloide aperta verso −Z (dove va il fascio).
+fn dish_mesh(radius: f32, depth: f32) -> Mesh {
+    const RINGS: usize = 10;
+    const SIDES: usize = 32;
+    let (mut pos, mut nor, mut idx) = (Vec::new(), Vec::new(), Vec::new());
+    for r in 0..=RINGS {
+        let t = r as f32 / RINGS as f32;
+        let rad = t * radius;
+        // z = −depth·t²: il centro in fondo, il bordo verso il fuoco.
+        let z = -depth * t * t;
+        let slope = 2.0 * depth * t / radius;
+        for k in 0..SIDES {
+            let a = k as f32 / SIDES as f32 * std::f32::consts::TAU;
+            let (ca, sa) = (a.cos(), a.sin());
+            pos.push([ca * rad, sa * rad, z]);
+            // Normale verso il fuoco (−Z), inclinata verso il centro.
+            let n = Vec3::new(ca * slope, sa * slope, -1.0).normalize();
+            nor.push([n.x, n.y, n.z]);
+        }
+    }
+    for r in 0..RINGS as u32 {
+        for k in 0..SIDES as u32 {
+            let a = r * SIDES as u32 + k;
+            let b = r * SIDES as u32 + (k + 1) % SIDES as u32;
+            idx.extend([
+                a,
+                a + SIDES as u32,
+                b,
+                b,
+                a + SIDES as u32,
+                b + SIDES as u32,
+            ]);
+        }
+    }
+    let mut m = Mesh::new(
+        bevy::mesh::PrimitiveTopology::TriangleList,
+        bevy::asset::RenderAssetUsages::default(),
+    );
+    m.insert_attribute(Mesh::ATTRIBUTE_POSITION, pos);
+    m.insert_attribute(Mesh::ATTRIBUTE_NORMAL, nor);
+    m.insert_indices(bevy::mesh::Indices::U32(idx));
+    m
 }
 
 /// Il cono di luce del faro, aperto e senza base: parte stretto dal fuoco e si allarga lungo −Z,

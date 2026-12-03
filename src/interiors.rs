@@ -313,7 +313,7 @@ pub(crate) fn square_helix(
     y1: f32,
     lane: f32,
 ) -> Vec<(f32, f32, f32, f32)> {
-    square_helix_ending(b, int, rect, y0, y1, lane, None)
+    square_helix_ending(b, int, rect, y0, y1, lane, None, None)
 }
 
 /// Come `square_helix`, ma con l'ultimo gradino nella cella `last` del giro (0 = angolo
@@ -356,6 +356,29 @@ fn helix_lap((x0, x1, z0, z1): (f32, f32, f32, f32), lane: f32) -> Vec<(f32, f32
     lap
 }
 
+/// Quanti gradini, quanto alti e da che cella del giro parte una chiocciola da `y0` a `y1` che finisce
+/// nella cella `last`. Con `first` parte anche da quella cella: i gradini diventano tanti da fare
+/// giri interi in più, appena più bassi (il faro più alto, beta 067, parte dallo stesso angolo).
+fn helix_plan(
+    y0: f32,
+    y1: f32,
+    len: usize,
+    last: Option<usize>,
+    first: Option<usize>,
+) -> (usize, f32, usize) {
+    let mut n = ((y1 - y0) / MAX_RISE).ceil() as usize;
+    if let (Some(l), Some(f)) = (last, first) {
+        // Da `f` a `l` compresi: n ≡ l − f + 1 (mod len).
+        let want = (l % len + len - f % len + 1) % len;
+        while n % len != want {
+            n += 1;
+        }
+    }
+    let rise = (y1 - y0) / n as f32;
+    let start = last.map_or(0, |l| (l % len + len * n - (n - 1)) % len);
+    (n, rise, start)
+}
+
 /// I gradini di una chiocciola: cella (xa, xb, za, zb) e quota di calpestio, dal basso in alto.
 /// Stessi gradini di [`square_helix_ending`], per chi deve sapere dove passa la scala (le finestre
 /// del faro).
@@ -365,17 +388,17 @@ pub(crate) fn helix_steps(
     y1: f32,
     lane: f32,
     last: Option<usize>,
+    first: Option<usize>,
 ) -> Vec<((f32, f32, f32, f32), f32)> {
     let lap = helix_lap(rect, lane);
-    let n = ((y1 - y0) / MAX_RISE).ceil() as usize;
-    let rise = (y1 - y0) / n as f32;
     let len = lap.len();
-    let start = last.map_or(0, |l| (l % len + len * n - (n - 1)) % len);
+    let (n, rise, start) = helix_plan(y0, y1, len, last, first);
     (0..n)
         .map(|k| (lap[(k + start) % len], y0 + (k + 1) as f32 * rise))
         .collect()
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn square_helix_ending(
     b: &mut B,
     int: &mut Interior,
@@ -384,13 +407,12 @@ pub(crate) fn square_helix_ending(
     y1: f32,
     lane: f32,
     last: Option<usize>,
+    first: Option<usize>,
 ) -> Vec<(f32, f32, f32, f32)> {
     const THICK: f32 = 0.34;
-    let n = ((y1 - y0) / MAX_RISE).ceil() as usize;
-    let rise = (y1 - y0) / n as f32;
     let lap = helix_lap((x0, x1, z0, z1), lane);
     let len = lap.len();
-    let start = last.map_or(0, |l| (l % len + len * n - (n - 1)) % len);
+    let (n, rise, start) = helix_plan(y0, y1, len, last, first);
     let mut holes: Vec<(f32, f32, f32, f32)> = Vec::new();
     let mut path_end = Vec3::ZERO;
     for k in 0..n {
@@ -1030,7 +1052,16 @@ pub(crate) fn lighthouse_interior(b: &mut B, int: &mut Interior, y0: f32, y1: f3
     // Chiocciola nel pozzo centrale, fino alla stanza della lanterna: l'ultimo gradino è
     // nell'angolo fronte-sinistra (cella 9 del giro), davanti all'uscita.
     let shaft = (-1.13, 1.13, -1.13, 1.13);
-    let holes = square_helix_ending(b, int, shaft, y1, top, 0.8, Some(9));
+    let holes = square_helix_ending(
+        b,
+        int,
+        shaft,
+        y1,
+        top,
+        0.8,
+        Some(9),
+        Some(crate::buildings::LIGHTHOUSE_HELIX_FIRST),
+    );
     slab_with_holes(b, int, (-1.15, 1.15, -1.15, 1.15), &holes, top);
 }
 

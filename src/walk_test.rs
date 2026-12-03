@@ -320,6 +320,27 @@ mod tests {
         }
     }
 
+    /// Beta 067 (segnalazione 2026-11-18_23-31-54): dalla balconata del faro la scala esterna sale
+    /// sul terrazzo, e dalla porta si entra nella cabina di vetro del riflettore.
+    #[test]
+    fn the_lighthouse_balcony_stair_reaches_the_lantern() {
+        use crate::buildings::{LIGHTHOUSE_DECK, LIGHTHOUSE_WATCH};
+        let int = model("faro", 7).interior;
+        let (top, deck) = (LIGHTHOUSE_WATCH, LIGHTHOUSE_DECK);
+        let path = [
+            Vec3::new(0.0, top, 1.85),
+            Vec3::new(1.85, top, 1.85),
+            Vec3::new(1.85, top, -1.85),
+            Vec3::new(-1.2, deck, -1.85),
+            Vec3::new(-1.65, deck, -1.85),
+            Vec3::new(-1.65, deck, 0.0),
+            Vec3::new(-0.75, deck, 0.0),
+        ];
+        if let Err(e) = can_walk(&int, &path) {
+            panic!("faro, scala della lanterna: {e}");
+        }
+    }
+
     /// Percorso lungo le rampe della chiocciola: dall'inizio della prima ai suoi punti d'arrivo.
     fn helix_path(int: &Interior, from_y: f32) -> Vec<Vec3> {
         let ends: Vec<(Vec3, Vec3)> = int
