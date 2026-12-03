@@ -1,0 +1,7 @@
+# Missioni principali dell'Atto I, la Piana delle Brume (ADR 0076). Stesso formato di
+# prologo/missioni.txt e secondarie.txt, più:
+#   nemici: <n> <x> <z> <nome>    nemici che escono avvicinandosi; a terra tutti: sblocca <nome>-vinti
+#   > [se <cosa>] battuta          detta solo se <cosa> è sbloccata ([se non <cosa>]: solo se non lo è)
+#   tempo: <ora> <giorno>-<mese>   salto fino a una data fissa (una data passata porta all'anno dopo)
+# Chi compare solo in un punto della storia ha `presenza:` in assets/world/nord/abitanti.txt.
+# Fonte: Trama-Planet-One, documenti 10, 11 e 12; piano in docs/PIANO-ATTO-I.md.

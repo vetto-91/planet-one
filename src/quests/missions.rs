@@ -11,10 +11,14 @@ use super::{ObjState, QuestEntry, QuestStatus};
 use bevy::prelude::*;
 
 /// File delle missioni: la storia principale, poi le secondarie (ADR 0036).
-const FILES: [(&str, &str); 3] = [
+const FILES: [(&str, &str); 4] = [
     (
         "assets/quests/prologo/missioni.txt",
         include_str!("../../assets/quests/prologo/missioni.txt"),
+    ),
+    (
+        "assets/quests/atto1/missioni.txt",
+        include_str!("../../assets/quests/atto1/missioni.txt"),
     ),
     (
         "assets/quests/prologo/secondarie.txt",
@@ -115,10 +119,14 @@ impl Effect {
                 let hour: f32 = w.next()?.replace(',', ".").parse().ok()?;
                 // Una data fissa al posto dei giorni: «giugno» (1° giugno) o «estate» (21 giugno);
                 // ADR 0055, 0074.
+                // Oppure giorno e mese: «21-6» (il solstizio), «5-7».
                 let days: u32 = w.next().map_or(Some(0), |d| match d {
                     "estate" => Some(UNTIL_SUMMER),
                     "giugno" => Some(UNTIL_JUNE),
-                    d => d.parse().ok(),
+                    d => match d.split_once('-') {
+                        Some((day, month)) => until(day.parse().ok()?, month.parse().ok()?),
+                        None => d.parse().ok(),
+                    },
                 })?;
                 let weather = match w.next() {
                     Some(k) => Some(crate::weather::Kind::parse(k)?),
@@ -143,11 +151,24 @@ pub const UNTIL_SUMMER: u32 = u32::MAX;
 /// Giorni di `tempo:` che vogliono dire «fino al 1° giugno», la fine della primavera (ADR 0074).
 pub const UNTIL_JUNE: u32 = u32::MAX - 1;
 
+/// Da qui in su i giorni di `tempo:` sono una data fissa: mese per 32 più giorno.
+const UNTIL_DATE: u32 = u32::MAX - 1000;
+
+/// I giorni di `tempo:` che vogliono dire «fino al `day` del mese `month`».
+fn until(day: u8, month: u8) -> Option<u32> {
+    ((1..=12).contains(&month) && (1..=31).contains(&day))
+        .then(|| UNTIL_DATE + u32::from(month) * 32 + u32::from(day))
+}
+
 /// Mese e giorno delle date fisse di `tempo:`.
 fn fixed_date(days: u32) -> Option<(u8, u8)> {
     match days {
         UNTIL_SUMMER => Some((6, 21)),
         UNTIL_JUNE => Some((6, 1)),
+        d if d >= UNTIL_DATE => {
+            let k = d - UNTIL_DATE;
+            Some(((k / 32) as u8, (k % 32) as u8))
+        }
         _ => None,
     }
 }
@@ -220,6 +241,24 @@ pub struct Step {
     pub choices: Vec<Choice>,
     /// Dove andare (`dove: x z` o `dove: <abitante>`), quando le condizioni non lo dicono.
     pub place: Option<super::Target>,
+    /// Nemici che la tappa mette nel mondo (`nemici: 3 58 238 predoni-lanterna`).
+    pub foes: Option<Foes>,
+}
+
+/// Un gruppo di nemici di una tappa: escono quando ci si avvicina, se ne vanno se la tappa passa
+/// prima; a terra tutti, si sblocca `<nome>-vinti` (`story::step_foes`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Foes {
+    pub count: usize,
+    pub at: Vec2,
+    pub name: String,
+}
+
+impl Foes {
+    /// Lo sblocco dato quando sono tutti a terra.
+    pub fn beaten(&self) -> String {
+        format!("{}-vinti", self.name)
+    }
 }
 
 impl Step {
@@ -349,6 +388,22 @@ pub fn parse(text: &str) -> Vec<Mission> {
                 None => warn!("[MISSIONI] luogo non valido: {line}"),
             },
             ("monete", Some(s)) => s.coins = value.parse().unwrap_or(0),
+            ("nemici", Some(s)) => {
+                let w: Vec<&str> = value.split_whitespace().collect();
+                match w.as_slice() {
+                    [n, x, z, name] => match (n.parse(), x.parse(), z.parse()) {
+                        (Ok(count), Ok(x), Ok(z)) => {
+                            s.foes = Some(Foes {
+                                count,
+                                at: Vec2::new(x, z),
+                                name: name.to_string(),
+                            })
+                        }
+                        _ => warn!("[MISSIONI] nemici non validi: {line}"),
+                    },
+                    _ => warn!("[MISSIONI] nemici non validi: {line}"),
+                }
+            }
             ("sblocca", Some(s)) => s.unlocks.push(value.to_string()),
             ("doni", Some(s)) => s.effects.push(Effect::Gifts),
             ("karma" | "fiducia" | "stat" | "tempo", Some(s)) => {
@@ -563,6 +618,40 @@ fn age_lines_pick_the_tone() {
     assert_eq!(lines_for_age(&lines, None).len(), 4);
 }
 
+/// Le battute che valgono adesso: `> [se via-mare] …` solo se è sbloccato, `> [se non via-mare] …`
+/// solo se non lo è (l'etichetta si toglie); le altre sempre.
+pub fn lines_if(lines: &[String], unlocked: &[String]) -> Vec<String> {
+    lines
+        .iter()
+        .filter_map(|l| {
+            let Some((tag, text)) = l.strip_prefix("[se ").and_then(|r| r.split_once(']')) else {
+                return Some(l.clone());
+            };
+            let (want, what) = match tag.trim().strip_prefix("non ") {
+                Some(what) => (false, what.trim()),
+                None => (true, tag.trim()),
+            };
+            (unlocked.iter().any(|u| u == what) == want).then(|| text.trim().to_string())
+        })
+        .collect()
+}
+
+#[cfg(test)]
+#[test]
+fn lines_follow_what_is_unlocked() {
+    let lines: Vec<String> = [
+        "Ciao",
+        "[se via-mare] Barca!",
+        "[se non via-mare] A piedi?",
+        "[giovane] Ehi",
+    ]
+    .map(String::from)
+    .to_vec();
+    let sea = ["via-mare".to_string()];
+    assert_eq!(lines_if(&lines, &sea), ["Ciao", "Barca!", "[giovane] Ehi"]);
+    assert_eq!(lines_if(&lines, &[]), ["Ciao", "A piedi?", "[giovane] Ehi"]);
+}
+
 /// Le battute per un personaggio di questa età: quelle senza etichetta e quelle della sua età,
 /// senza l'etichetta.
 pub fn lines_for_age(lines: &[String], age: Option<&str>) -> Vec<String> {
@@ -608,6 +697,21 @@ impl Missions {
                 })
             })
             .count()
+    }
+
+    /// I nemici delle tappe in corso nella regione `region` (`nemici:`), con la missione.
+    pub fn current_foes(
+        &self,
+        region: crate::region::Region,
+        quest_done: bool,
+    ) -> Vec<(String, Foes)> {
+        if !self.enabled {
+            return Vec::new();
+        }
+        self.current(quest_done)
+            .filter(|(i, _)| self.list[*i].region == region)
+            .filter_map(|(i, s)| Some((self.list[i].id.clone(), s.foes.clone()?)))
+            .collect()
     }
 
     /// Tappa corrente di una missione (per chi deve reagire a un punto preciso della storia).
@@ -741,7 +845,8 @@ impl Missions {
                     })
                     .map(|(k, c)| (k, c.text.clone()))
                     .collect();
-                (i, lines_for_age(&step.lines, facts.age), choices)
+                let lines = lines_if(&step.lines, &facts.unlocked);
+                (i, lines_for_age(&lines, facts.age), choices)
             })
         })?;
         self.shown = choices.iter().map(|(k, _)| *k).collect();
@@ -1177,7 +1282,7 @@ pub fn track_missions(
             .chain(karma.revealed.iter().map(|n| (format!("segreto:{n}"), 1)))
             .collect(),
         // Ciò che i segreti hanno sbloccato vale anche per le missioni (ADR 0045).
-        unlocked: karma.unlocks.iter().cloned().collect(),
+        unlocked: crate::karma::story_flags(&karma, &quest),
         stats: Some(character.stats),
         items: inventory.slots.iter().map(|s| (s.kind, s.qty)).collect(),
         // Solo i vivi: un nemico sconfitto resta un attimo nel mondo prima di sparire.
@@ -1356,6 +1461,39 @@ mod tests {
             Effect::parse("tempo 19.5 giugno sereno"),
             Some(Effect::Time(_, UNTIL_JUNE, Some(_)))
         ));
+    }
+
+    #[test]
+    fn a_fixed_day_and_month_jump_to_the_next_one() {
+        use crate::daynight::GameDate;
+        let Some(Effect::Time(h, days, _)) = Effect::parse("tempo 8 21-6 nebbia") else {
+            panic!("tempo con la data non letto");
+        };
+        assert_eq!(h, 8.0);
+        let june = GameDate {
+            year: 0,
+            month: 6,
+            day: 12,
+        };
+        assert_eq!(jump(june, days), GameDate { day: 21, ..june });
+        let july = GameDate { month: 7, ..june };
+        assert_eq!(
+            jump(july, days),
+            GameDate {
+                year: 1,
+                day: 21,
+                ..june
+            }
+        );
+        assert!(Effect::parse("tempo 8 31-13").is_none());
+    }
+
+    #[test]
+    fn a_step_can_bring_its_own_foes() {
+        let m = parse("[missione x]\n[tappa]\nnemici: 3 58 238 predoni-lanterna\n");
+        let foes = m[0].steps[0].foes.clone().unwrap();
+        assert_eq!((foes.count, foes.at), (3, Vec2::new(58.0, 238.0)));
+        assert_eq!(foes.beaten(), "predoni-lanterna-vinti");
     }
 
     #[test]

@@ -398,6 +398,24 @@ pub fn apply_deeds(
     }
 }
 
+/// Ciò che vale come sbloccato per le missioni oltre alle loro tappe: gli sblocchi dei segreti
+/// (ADR 0045) e la sorte del ladro di «Denaro Rubato» (`ladro-ucciso`, `ladro-risparmiato`,
+/// `ladro-patto`, `moneta-madre`), che l'Atto I ricorda.
+pub fn story_flags(karma: &Karma, quest: &crate::quests::denaro_rubato::QuestState) -> Vec<String> {
+    use crate::quests::denaro_rubato::Fate;
+    let mut out: Vec<String> = karma.unlocks.iter().cloned().collect();
+    match quest.fate {
+        Fate::Killed => out.push("ladro-ucciso".into()),
+        Fate::Spared => out.push("ladro-risparmiato".into()),
+        Fate::Pact => out.push("ladro-patto".into()),
+        _ => {}
+    }
+    if quest.mother_coin {
+        out.push("moneta-madre".into());
+    }
+    out
+}
+
 /// Sistema: pesa una volta sola la sorte del ladro e la consegna delle monete (ADR 0035).
 pub fn judge_quest(quest: Res<crate::quests::denaro_rubato::QuestState>, mut karma: ResMut<Karma>) {
     use crate::quests::denaro_rubato::{Fate, QuestStage};

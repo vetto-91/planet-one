@@ -56,6 +56,27 @@ pub struct VillagerDef {
     /// La passeggiata segreta della sera (`pedina:`): dalle, alle, posto e sguardo. Chi la segue
     /// senza farsi vedere ne scopre il segreto (`tailing.rs`).
     pub secret_walk: Option<(f32, f32, Vec2, Vec2)>,
+    /// C'è solo in certi punti della storia (`presenza: <missione> <da> [<a>]`): dalla tappa `da`
+    /// (contata da 0) fino alla tappa `a` compresa, o per sempre. Senza righe c'è sempre.
+    pub presence: Vec<(String, usize, Option<usize>)>,
+    /// Se n'è andato quando questo è sbloccato (`assenza: sbloccato bivacco-sconfitto`).
+    pub absence: Vec<String>,
+}
+
+impl VillagerDef {
+    /// C'è adesso, secondo la storia? `step` dà la tappa raggiunta di una missione (quella dopo
+    /// l'ultima, a missione finita), `unlocked` dice se qualcosa è sbloccato.
+    pub fn present(
+        &self,
+        step: impl Fn(&str) -> Option<usize>,
+        unlocked: impl Fn(&str) -> bool,
+    ) -> bool {
+        let shown = self.presence.is_empty()
+            || self.presence.iter().any(|(id, from, to)| {
+                step(id).is_some_and(|s| s >= *from && to.is_none_or(|t| s <= t))
+            });
+        shown && !self.absence.iter().any(|u| unlocked(u))
+    }
 }
 
 fn parse(text: &str) -> Vec<VillagerDef> {
@@ -105,6 +126,18 @@ fn parse(text: &str) -> Vec<VillagerDef> {
                 ));
             }
             "orari" if nums.len() >= 3 => d.hours = (nums[0], nums[1], nums[2]),
+            "presenza" => {
+                let mut t = val.split_whitespace();
+                if let (Some(id), Some(Ok(from))) = (t.next(), t.next().map(str::parse)) {
+                    let to = t.next().and_then(|n| n.parse().ok());
+                    d.presence.push((id.to_string(), from, to));
+                }
+            }
+            "assenza" => {
+                if let Some(what) = val.trim().strip_prefix("sbloccato ") {
+                    d.absence.push(what.trim().to_string());
+                }
+            }
             "chiave" => {
                 let key = val.split_whitespace().collect::<Vec<_>>().join(" ");
                 if !key.is_empty() {
@@ -380,6 +413,8 @@ pub struct Villager {
     defend: Option<Vec3>,
     /// Ha appena smesso di difendere: la routine riparte da dove si trova.
     defended: bool,
+    /// Non c'è, in questo punto della storia (`presenza:`/`assenza:`; lo decide `story_presence`).
+    away: bool,
 }
 
 impl Villager {
@@ -466,6 +501,26 @@ impl Villager {
     /// Guardia di ronda sulle mura (la sua routine non segue i posti della storia).
     pub fn on_wall_patrol(&self) -> bool {
         self.def.wall.is_some()
+    }
+
+    /// I dati letti da `abitanti.txt`.
+    pub fn def(&self) -> &VillagerDef {
+        &self.def
+    }
+
+    /// Non c'è, in questo punto della storia.
+    pub fn away(&self) -> bool {
+        self.away
+    }
+
+    /// Lo toglie dal mondo (o ce lo rimette): al ritorno riparte dal posto giusto per l'ora.
+    pub fn set_away(&mut self, away: bool) {
+        if self.away != away {
+            self.away = away;
+            self.placed = false;
+            self.path.clear();
+            self.indoor.clear();
+        }
     }
 
     /// Il posto a cui lo chiama la storia, se c'è.
@@ -790,6 +845,7 @@ pub fn spawn_villager(
                 hail: 0.0,
                 defend: None,
                 defended: false,
+                away: false,
             },
             RigidBody::Kinematic,
             Collider::capsule(0.35, 1.0),
@@ -1360,6 +1416,16 @@ pub fn villager_routine(
         if v.following {
             v.following = false;
             v.placed = false;
+        }
+        // Chi in questo punto della storia non c'è resta fuori dal mondo, senza collider.
+        if v.away {
+            v.hidden = true;
+            npc.mode = NpcMode::Busy;
+            disable_collider(&mut commands, entity, &mut collider_off);
+            if *vis != Visibility::Hidden {
+                *vis = Visibility::Hidden;
+            }
+            continue;
         }
         let want = if v.called.is_some() && !weather.shelter {
             Phase::Called
@@ -2018,6 +2084,21 @@ pub fn plugin(app: &mut App) {
 mod tests {
     use super::*;
     use crate::debug_place::{PlaceMode, Placement};
+
+    #[test]
+    fn some_people_are_there_only_in_their_part_of_the_story() {
+        let d = &parse(
+            "[Freydis]\npresenza: mpa103 1 2\n[Valerio]\npresenza: mpa105 1\nassenza: sbloccato bivacco-sconfitto\n[Dalia]\n",
+        );
+        let at = |step: Option<usize>| move |_: &str| step;
+        let none = |_: &str| false;
+        assert!(!d[0].present(at(Some(0)), none));
+        assert!(d[0].present(at(Some(2)), none));
+        assert!(!d[0].present(at(Some(3)), none));
+        assert!(d[1].present(at(Some(9)), none));
+        assert!(!d[1].present(at(Some(9)), |u| u == "bivacco-sconfitto"));
+        assert!(d[2].present(at(None), none));
+    }
 
     #[test]
     fn patrol_sees_who_comes_from_the_front_only() {

@@ -79,6 +79,7 @@ mod sky;
 mod spring;
 mod stance;
 mod stealth;
+mod story;
 mod tailing;
 mod terrain;
 mod thievery;
@@ -281,6 +282,7 @@ fn main() -> AppExit {
         .add_plugins(island_life::plugin)
         .add_plugins(lanterns::plugin)
         .add_plugins(side_scenes::plugin)
+        .add_plugins(story::plugin)
         .add_plugins(island_events::plugin)
         .add_plugins(crossing::plugin)
         .add_plugins(diving::plugin)

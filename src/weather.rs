@@ -297,9 +297,15 @@ pub fn update_weather(
 
     let (tc, tr, ts, tf) = targets(kind, active);
     // Piana delle Brume (Atto I): finché non la si dirada, la nebbia è perenne, con una pioggia
-    // sottile; solo d'inverno diventa neve. Un meteo forzato (shell, prove) ha la precedenza.
+    // sottile; solo d'inverno diventa neve. Dopo la torre accesa (MP-A1-04) resta solo lungo i
+    // bordi est e ovest (`story::veiled`). Un meteo forzato (shell, prove) ha la precedenza.
+    let at = cameras
+        .iter()
+        .next()
+        .map_or(Vec3::ZERO, |c| c.translation());
     let (tc, tr, ts, tf) = if forced.is_none()
         && crate::region::current() == crate::region::Region::Nord
+        && crate::story::veiled(at)
         && !(kind == Kind::Snow && active)
     {
         state.kind = Kind::Fog;
