@@ -2,6 +2,16 @@
 
 Formato versione: `vMAJOR.MINOR.FEATURE.BUGFIX` (vedi [docs/VERSIONING.md](docs/VERSIONING.md)).
 
+## In sviluppo
+
+- Giro completo dei 119 copioni del pilota: i sei che fallivano aspettavano Gaspare ed Ettore al molo e
+  al faro prima che ci tornassero dalla spiaggia; ora li aspettano dove si fermano. Nessun errore nel
+  gioco.
+- Fase 5, quinto giro sulla RTX 3080 Ti: +10–15% rispetto al secondo giro. Le luci puntiformi di giorno
+  non costano più niente, e le ombre del sole del Medio restano com'erano: cascate più leggere non
+  guadagnano niente di misurabile (ADR 0073).
+- Codice dei test pulito per `cargo clippy --all-targets`.
+
 ## v0.0.94.0 — Trama: la partenza a giugno e i soccorritori in spiaggia (2026-12-03)
 
 - La partenza dal Prologo (MP-05) è il 1° giugno, alla fine della primavera, invece del 21 giugno

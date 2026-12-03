@@ -142,6 +142,35 @@ campagna la mappa piccola guadagna ogni volta (+20–33%).
 vuole le ombre le rimette dal menu Esc → Grafica; chi ha già salvato le sue impostazioni le tiene. Le
 ombre del sole nel Medio sulla RTX restano da misurare quando la scheda torna.
 
+## Quinto giro: di nuovo sulla RTX (2026-12-03)
+
+Tornata la RTX 3080 Ti, il terzo e il quarto giro sono stati rimisurati con la v0.0.94.0
+(`scripts/misura_fps.sh`, `prove/fps-fase5.txt`, preset Medio, 1920×1080, quattro corse alternate per
+prova). Rispetto al secondo giro tutte le viste guadagnano il 10–15% (campagna 170, forno 143, paese
+di giorno 173, paese di sera 159, porto di sera 150 FPS).
+
+| vista | interni lontani nascosti | senza ombre del sole | 2 cascate, 2048, 100 m | 3, 2048, 60 m | 3, 1024, 100 m |
+|---|---|---|---|---|---|
+| campagna, giorno | +3% | +3% | +7% | −5% | −5% |
+| forno, dentro | +1% | +6% | +7% | +6% | +2% |
+| paese, giorno | +2% | +27% | −3% | +1% | −4% |
+| paese, sera | +1% | +18% | −2% | +4% | +9% |
+| porto, sera | −4% | +11% | −5% | −5% | −3% |
+
+La `diagnosi` in piazza (alle 11 e alle 21, due prove) dà: ombre del sole +10–13% di giorno e +7–11%
+di sera (erano il 20–43% prima della Fase 5); **luci puntiformi −3% / +2%, cioè niente** (erano il
+12–16% di giorno: le luci spente nascoste e una sola ombra di luce puntiforme hanno già tolto quel costo).
+
+**Decisione.** Sulla RTX il Medio resta com'è:
+- le ombre del sole costano ancora qualcosa, ma a 170 FPS;
+- le cascate più corte o più piccole non danno un guadagno che superi il rumore delle corse (±5–9%);
+- spegnere le ombre del sole del tutto cambierebbe l'aspetto per un guadagno che su questa scheda non
+  serve;
+- nascondere gli interni lontani, pensato per la Intel, sulla RTX è neutro e resta.
+
+Le due voci aperte delle note della Fase 5, ombre del sole nel paese e luci puntiformi, sono chiuse
+per la RTX.
+
 ## Da provare
 
 - Il PC Windows dell'autore e le schede integrate: le percentuali cambiano con la macchina.

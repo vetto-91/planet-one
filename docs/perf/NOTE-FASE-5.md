@@ -12,6 +12,10 @@
 > ogni fotogramma; ora si filtra una volta (+21–65% sulla Intel, fino a +18% sulla RTX). Non erano né
 > la geometria né i personaggi. Dettagli nell'ADR 0073; profilazione con `--features profiling` e
 > `scripts/riassumi_trace.py`, conto degli oggetti mossi con `PLANET_ONE_CONTA_MOSSI=1`.
+>
+> **Quinto giro (2026-12-03, RTX):** in piazza le ombre del sole costano il 10–13% di giorno e il 7–11%
+> di sera, le luci puntiformi niente; cascate più leggere non guadagnano oltre il rumore. Il Medio resta
+> com'è (ADR 0073). I punti 1 e 2 qui sotto sono chiusi per la RTX.
 
 Le regole del progetto rimandano le ottimizzazioni alla Fase 5 (AGENTS.md). Questa nota raccoglie
 ciò che le misure di fine novembre 2026 hanno già detto, così la Fase 5 parte da dati e non da
