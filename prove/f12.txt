@@ -1,4 +1,8 @@
 # F12 «Segnala bug»: crea la cartella con schermo, stato, log e nota, poi apre la casella della nota.
+# Le prove precedenti lasciano le loro segnalazioni nella cartella dati: si parte da zero.
+segnalazioni cancella tutte
+aspetta 1
+verifica /segnalazioni = 0
 premi f12
 aspetta 2
 dump dopo
@@ -15,4 +19,14 @@ verifica app = BugNote
 premi esc
 aspetta 1
 verifica app = Playing
+# Beta 067 (2026-11-19_22-41-00): l'elenco delle segnalazioni salvate, e se ne cancella una.
+verifica /segnalazioni = 1
+premi f12
+aspetta 2
+foto casella-con-elenco
+premi esc
+aspetta 1
+segnalazioni cancella 1
+aspetta 1
+verifica /segnalazioni = 0
 esci

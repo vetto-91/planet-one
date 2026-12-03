@@ -98,6 +98,11 @@ pub struct BugReport {
     player: Option<String>,
     /// Scheda della macchina e delle impostazioni al momento della foto.
     machine: String,
+    /// Le segnalazioni già salvate, lette all'apertura della casella (beta 067: per cancellare
+    /// quelle sbagliate).
+    saved: Option<Vec<SavedReport>>,
+    /// La segnalazione di cui si sta chiedendo «sei sicuro?».
+    confirm: Option<std::path::PathBuf>,
 }
 
 /// Il nome dei file di un'inquadratura: la prima è `schermo.png`, poi `schermo-2.png`…
@@ -109,11 +114,120 @@ pub fn shot_names(n: u32) -> (String, String) {
     }
 }
 
+/// La cartella di tutte le segnalazioni.
+pub fn reports_root() -> std::path::PathBuf {
+    crate::ai::tts::data_dir().join("segnalazioni")
+}
+
+/// Una segnalazione salvata, per l'elenco della casella e per la shell.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SavedReport {
+    pub dir: std::path::PathBuf,
+    /// `2026-11-18_22-53-59`.
+    pub name: String,
+    /// Inquadrature (foto) dentro.
+    pub shots: usize,
+    /// La prima riga della nota scritta da chi ha segnalato (vuota se non l'ha scritta).
+    pub note: String,
+}
+
+impl SavedReport {
+    /// «18/11 22:53» dal nome della cartella.
+    pub fn when(&self) -> String {
+        let b = self.name.as_bytes();
+        if self.name.len() >= 16 && b[10] == b'_' {
+            format!(
+                "{}/{} {}:{}",
+                &self.name[8..10],
+                &self.name[5..7],
+                &self.name[11..13],
+                &self.name[14..16]
+            )
+        } else {
+            self.name.clone()
+        }
+    }
+}
+
+/// Il nome è quello che dà [`new_report_dir`]: solo cartelle così si elencano e si cancellano.
+fn is_report_name(name: &str) -> bool {
+    let b = name.as_bytes();
+    name.len() == 19
+        && b.iter().enumerate().all(|(i, c)| match i {
+            4 | 7 | 13 | 16 => *c == b'-',
+            10 => *c == b'_',
+            _ => c.is_ascii_digit(),
+        })
+}
+
+/// Le segnalazioni in `root`, dalla più recente.
+pub fn saved_reports(root: &std::path::Path) -> Vec<SavedReport> {
+    let Ok(entries) = std::fs::read_dir(root) else {
+        return Vec::new();
+    };
+    let mut list: Vec<SavedReport> = entries
+        .flatten()
+        .filter(|e| e.path().is_dir())
+        .filter_map(|e| {
+            let name = e.file_name().to_string_lossy().to_string();
+            if !is_report_name(&name) {
+                return None;
+            }
+            let dir = e.path();
+            let shots = std::fs::read_dir(&dir).map_or(0, |files| {
+                files
+                    .flatten()
+                    .filter(|f| {
+                        let n = f.file_name().to_string_lossy().to_string();
+                        n.starts_with("schermo") && n.ends_with(".png")
+                    })
+                    .count()
+            });
+            let text = std::fs::read_to_string(dir.join("nota.txt")).unwrap_or_default();
+            // Dopo la versione e la riga sul contenuto viene la nota di chi ha segnalato.
+            let note = text
+                .lines()
+                .skip_while(|l| !l.trim().is_empty())
+                .map(str::trim)
+                .find(|l| !l.is_empty())
+                .unwrap_or_default()
+                .to_string();
+            Some(SavedReport {
+                dir,
+                name,
+                shots,
+                note,
+            })
+        })
+        .collect();
+    list.sort_by(|a, b| b.name.cmp(&a.name));
+    list
+}
+
+/// Cancella una segnalazione di `root`, solo se ha il nome giusto e sta proprio lì.
+pub fn delete_report(root: &std::path::Path, dir: &std::path::Path) -> bool {
+    let named = dir
+        .file_name()
+        .and_then(|n| n.to_str())
+        .is_some_and(is_report_name);
+    if !named || dir.parent() != Some(root) || !dir.is_dir() {
+        return false;
+    }
+    match std::fs::remove_dir_all(dir) {
+        Ok(()) => {
+            info!("[BUG] segnalazione cancellata: {}", dir.display());
+            true
+        }
+        Err(e) => {
+            warn!("[BUG] {} non cancellata: {e}", dir.display());
+            false
+        }
+    }
+}
+
 fn new_report_dir() -> Option<std::path::PathBuf> {
     let (y, m, d, h, mi, s) = crate::localtime::now();
-    let dir = crate::ai::tts::data_dir()
-        .join("segnalazioni")
-        .join(format!("{y:04}-{m:02}-{d:02}_{h:02}-{mi:02}-{s:02}"));
+    let dir = reports_root().join(format!("{y:04}-{m:02}-{d:02}_{h:02}-{mi:02}-{s:02}"));
     match std::fs::create_dir_all(&dir) {
         Ok(()) => Some(dir),
         Err(e) => {
@@ -189,6 +303,8 @@ pub fn report_bug(
         if report.wait == 0 {
             report.back = Some(state.get().clone());
             report.text.clear();
+            report.saved = None;
+            report.confirm = None;
             next.set(crate::AppState::BugNote);
         }
         return;
@@ -452,6 +568,8 @@ pub fn bug_note_window(
                     choice = Some(NoteChoice::Cancel);
                 }
             });
+            ui.add_space(8.0);
+            saved_list(ui, &mut report, &mut session);
         });
     let Some(choice) = choice else {
         return;
@@ -460,9 +578,108 @@ pub fn bug_note_window(
     next.set(report.back.take().unwrap_or(crate::AppState::Playing));
 }
 
+/// L'elenco delle segnalazioni salvate, dentro la casella: «Cancella» chiede conferma. Quella in
+/// corso non si cancella da qui (c'è «Annulla»).
+fn saved_list(
+    ui: &mut bevy_egui::egui::Ui,
+    report: &mut BugReport,
+    session: &mut crate::save::Session,
+) {
+    use bevy_egui::egui;
+    let root = reports_root();
+    let list = report
+        .saved
+        .get_or_insert_with(|| saved_reports(&root))
+        .clone();
+    egui::CollapsingHeader::new(format!(
+        "Segnalazioni salvate su questo PC ({})",
+        list.len()
+    ))
+    .default_open(true)
+    .show(ui, |ui| {
+        if list.is_empty() {
+            ui.label("Nessuna.");
+            return;
+        }
+        egui::ScrollArea::vertical()
+            .max_height(220.0)
+            .show(ui, |ui| {
+                for item in &list {
+                    ui.horizontal(|ui| {
+                        let current = report.dir.as_deref() == Some(item.dir.as_path());
+                        let note = if item.note.is_empty() {
+                            "(senza nota)".to_string()
+                        } else {
+                            item.note.chars().take(60).collect::<String>()
+                        };
+                        ui.label(format!("{} · {} foto · {note}", item.when(), item.shots));
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if current {
+                                ui.weak("questa");
+                            } else if report.confirm.as_deref() == Some(item.dir.as_path()) {
+                                if ui.button("No").clicked() {
+                                    report.confirm = None;
+                                }
+                                if ui.button("Sì, cancella").clicked() {
+                                    report.confirm = None;
+                                    if delete_report(&root, &item.dir) {
+                                        session.notify(format!(
+                                            "Segnalazione del {} cancellata",
+                                            item.when()
+                                        ));
+                                    }
+                                    report.saved = None;
+                                }
+                            } else if ui
+                                .button("Cancella")
+                                .on_hover_text("La cartella si cancella da questo PC")
+                                .clicked()
+                            {
+                                report.confirm = Some(item.dir.clone());
+                            }
+                        });
+                    });
+                }
+            });
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn saved_reports_are_listed_newest_first_and_only_those_are_deleted() {
+        let root =
+            std::env::temp_dir().join(format!("planet-one-test-elenco-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        for name in ["2026-11-18_22-53-59", "2026-11-19_22-41-00", "altro"] {
+            std::fs::create_dir_all(root.join(name)).unwrap();
+        }
+        std::fs::write(
+            root.join("2026-11-19_22-41-00/nota.txt"),
+            format!("Versione: v0\n{CONTENTS}\n\nmanca l'elenco\n"),
+        )
+        .unwrap();
+        std::fs::write(root.join("2026-11-19_22-41-00/schermo.png"), "x").unwrap();
+        std::fs::write(root.join("2026-11-19_22-41-00/schermo-2.png"), "x").unwrap();
+        let list = saved_reports(&root);
+        assert_eq!(list.len(), 2, "«altro» non è una segnalazione");
+        assert_eq!(list[0].name, "2026-11-19_22-41-00");
+        assert_eq!(list[0].shots, 2);
+        assert_eq!(list[0].note, "manca l'elenco");
+        assert_eq!(list[0].when(), "19/11 22:41");
+        assert_eq!(list[1].note, "");
+        assert!(!delete_report(&root, &root.join("altro")));
+        assert!(!delete_report(
+            &root.join("altro"),
+            &root.join("2026-11-18_22-53-59")
+        ));
+        assert!(delete_report(&root, &list[1].dir));
+        assert_eq!(saved_reports(&root).len(), 1);
+        assert!(root.join("altro").is_dir());
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     /// Una segnalazione finta in una cartella temporanea, con la foto `n` appena «fatta».
     fn fake(name: &str, n: u32) -> (BugReport, std::path::PathBuf) {

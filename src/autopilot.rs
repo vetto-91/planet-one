@@ -1584,6 +1584,9 @@ pub fn snapshot(world: &mut World) -> Value {
         .filter(|(h, m)| h.current > 0.0 && m.chase)
         .count();
     state["guardie"] = json!({ "allarme": alarm, "arresto": arrest, "inseguono": chasing });
+    // Segnalazioni F12 salvate su questo PC (beta 067: l'elenco per cancellarle).
+    state["segnalazioni"] =
+        json!(crate::bugreport::saved_reports(&crate::bugreport::reports_root()).len());
     // Mucche e pecore (segnalazione 2026-11-28_20-20-02): quanto è fuori dal pascolo la più lontana.
     if let Some(g) = world.get_resource::<crate::animals::GrazerSummary>() {
         state["animali"] = json!({

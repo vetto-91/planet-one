@@ -160,7 +160,7 @@ condivisa col gioco.
 | F2 (tenuto, in chat) | Parla al personaggio col microfono |
 | F5 / F9 | Salvataggio rapido / ricarica |
 | F11 | Schermo intero sì/no (a schermo intero il cursore è catturato) |
-| F12 | Segnala bug: schermo, stato, log e nota in una cartella |
+| F12 | Segnala bug: schermo, stato, log e nota in una cartella; nella casella l'elenco delle segnalazioni salvate, da cancellare |
 | Esc | Menu: salvataggi, impostazioni, grafica, audio, IA |
 | \\ | Shell dei trucchi (vedi «Per sviluppatori») |
 
@@ -493,7 +493,9 @@ fallimento. Per ogni bug riprodotto si scrive un copione nuovo.
 del gioco, le ultime righe del log, `prestazioni.txt` (scheda video, impostazioni e lo storico delle righe
 `[PERF]`, `[EVENTO]` e `[DIAGNOSI]` della partita) e una `nota.txt` da compilare. Percorsi della cartella
 utente, nome del personaggio e chat con la IA vengono tolti (ADR 0065). La cartella resta sul PC: basta
-mandarla. Se gli FPS calano, prima `diagnosi` nella shell e poi F12.
+mandarla. Se gli FPS calano, prima `diagnosi` nella shell e poi F12. Nella casella della nota c'è anche
+l'elenco delle segnalazioni già salvate, con «Cancella» (chiede conferma) per quelle sbagliate;
+nella shell, `segnalazioni` le elenca e `segnalazioni cancella <n>|tutte` le cancella.
 
 ### Rilasci
 

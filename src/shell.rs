@@ -54,6 +54,10 @@ const HELP: &[(&str, &str)] = &[
         "controlla che gli oggetti poggino sul terreno (resoconto nel log)",
     ),
     (
+        "segnalazioni [cancella <n>|tutte]",
+        "elenca le segnalazioni F12 salvate su questo PC, o ne cancella una (o tutte)",
+    ),
+    (
         "diagnosi",
         "misura quanto costa ogni parte del gioco (circa un minuto, resta fermo)",
     ),
@@ -293,6 +297,9 @@ pub enum Cmd {
     Diagnose,
     /// Controlla che gli oggetti poggino sul terreno (`props::audit`).
     Grounds,
+    /// Elenco delle segnalazioni F12; con un numero, cancella quella (da 1, dalla più recente);
+    /// con 0, tutte.
+    Reports(Option<usize>),
     Weather(Option<crate::weather::Kind>),
     Ai(AiCmd),
     Tts(TtsCmd),
@@ -504,6 +511,19 @@ pub fn parse(line: &str) -> Result<Cmd, String> {
         }
         "diagnosi" | "diagnose" => Ok(Cmd::Diagnose),
         "appoggi" | "grounds" => Ok(Cmd::Grounds),
+        "segnalazioni" | "reports" => match args {
+            [] => Ok(Cmd::Reports(None)),
+            [verb, all] if matches!(*verb, "cancella" | "delete") && matches!(*all, "tutte" | "all") => {
+                Ok(Cmd::Reports(Some(0)))
+            }
+            [verb, n] if matches!(*verb, "cancella" | "delete") => n
+                .parse::<usize>()
+                .ok()
+                .filter(|n| *n > 0)
+                .map(|n| Cmd::Reports(Some(n)))
+                .ok_or_else(|| "uso: segnalazioni cancella <numero dell'elenco>".to_string()),
+            _ => Err("uso: segnalazioni [cancella <n>]".into()),
+        },
         "salta" | "skip" => {
             let hours: f32 = args
                 .first()
@@ -1223,6 +1243,38 @@ fn run(cmd: Cmd, shell: &mut Shell, ctx: &mut ShellCtx) {
         Cmd::Grounds => {
             ctx.audit.0 = true;
             shell.say("appoggi: resoconto nel log, righe [APPOGGI]".to_string());
+        }
+        Cmd::Reports(which) => {
+            let root = crate::bugreport::reports_root();
+            let list = crate::bugreport::saved_reports(&root);
+            match which {
+                None if list.is_empty() => shell.say("nessuna segnalazione salvata".to_string()),
+                None => {
+                    for (i, r) in list.iter().enumerate() {
+                        shell.say(format!(
+                            "{}. {} · {} foto · {}",
+                            i + 1,
+                            r.when(),
+                            r.shots,
+                            r.note
+                        ));
+                    }
+                }
+                Some(0) => {
+                    let gone = list
+                        .iter()
+                        .filter(|r| crate::bugreport::delete_report(&root, &r.dir))
+                        .count();
+                    shell.say(format!("{gone} segnalazioni cancellate"));
+                }
+                Some(n) => match list.get(n - 1) {
+                    Some(r) if crate::bugreport::delete_report(&root, &r.dir) => {
+                        shell.say(format!("segnalazione del {} cancellata", r.when()));
+                    }
+                    Some(_) => shell.say("non cancellata (vedi il log)".to_string()),
+                    None => shell.say(format!("l'elenco ne ha {}", list.len())),
+                },
+            }
         }
         Cmd::Diagnose => {
             ctx.diagnosis.start();
