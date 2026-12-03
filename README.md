@@ -154,7 +154,7 @@ condivisa col gioco.
 | K | Personaggio: statistiche, abilità, talenti |
 | J | Diario: missioni da fare e completate, «Volti e segreti» |
 | Tab (tenuto) | Obiettivi della missione seguita |
-| M | Mappa: rotella o +/- = zoom, frecce/WASD = sposta, C = su di te, clic su un luogo noto = viaggio veloce |
+| M | Mappa: rotella o +/- = zoom, frecce/WASD = sposta, C = su di te, clic su un luogo noto = viaggio veloce; sottoterra si apre sul sotterraneo, Tab passa alla mappa dell'isola e ritorno |
 | T | Aspetta: fa passare ore o giorni |
 | H | Nasconde / mostra l'interfaccia |
 | F2 (tenuto, in chat) | Parla al personaggio col microfono |

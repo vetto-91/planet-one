@@ -1584,6 +1584,14 @@ pub fn snapshot(world: &mut World) -> Value {
         .filter(|(h, m)| h.current > 0.0 && m.chase)
         .count();
     state["guardie"] = json!({ "allarme": alarm, "arresto": arrest, "inseguono": chasing });
+    // La mappa (beta 067): sottoterra si apre sul sotterraneo, Tab passa all'isola.
+    if let Some(view) = world.get_resource::<crate::map::MapView>() {
+        state["mappa"] = json!({
+            "sotterraneo": view.under.is_some(),
+            "sottoterra": view.under.is_some() && view.showing_under,
+            "quota_camera": (view.camera_height() * 10.0).round() / 10.0,
+        });
+    }
     // Segnalazioni F12 salvate su questo PC (beta 067: l'elenco per cancellarle).
     state["segnalazioni"] =
         json!(crate::bugreport::saved_reports(&crate::bugreport::reports_root()).len());

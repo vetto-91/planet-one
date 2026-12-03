@@ -9,6 +9,10 @@
 //! Lo zoom è predisposto in `MapView` (`zoom_in`/`zoom_out`, rotella e +/-).
 //! La vista si sposta con frecce/WASD o trascinando (tasto centrale; il sinistro
 //! quando il debug F4 è spento); C la ricentra sul giocatore.
+//!
+//! Sottoterra (beta 067, segnalazione 2026-11-19_22-12-47) la mappa si apre sul sotterraneo: la
+//! camera scende appena sopra il giocatore, sotto la volta, e si vedono i pavimenti delle gallerie
+//! invece della superficie; Tab passa alla mappa dell'isola, col segnalino dove sei, e ritorno.
 
 use bevy::camera::{ClearColorConfig, ScalingMode};
 use bevy::input::mouse::{MouseMotion, MouseWheel};
@@ -32,6 +36,33 @@ pub struct MapView {
     pub max: f32,
     /// Centro della vista (x, z) in metri.
     pub center: Vec2,
+    /// Quota della camera per la mappa del sotterraneo, se la mappa è stata aperta sottoterra.
+    pub under: Option<f32>,
+    /// Si sta guardando la mappa del sotterraneo (non quella dell'isola).
+    pub showing_under: bool,
+}
+
+/// Zoom iniziale della mappa di un sotterraneo (m di mondo in altezza).
+const UNDER_ZOOM: f32 = 45.0;
+/// Sopra la testa almeno tanto terreno (m) perché si sia sottoterra.
+const UNDER_DEPTH: f32 = 2.5;
+/// Quota della camera del sotterraneo sopra i piedi: sotto la volta delle gallerie.
+const UNDER_CAM: f32 = 2.2;
+
+/// Il giocatore in `p` è sottoterra (terreno o fondale ben sopra la testa)? Restituisce la quota a
+/// cui mettere la camera della mappa del sotterraneo.
+pub fn underground_camera(field: &crate::terrain::TerrainField, p: Vec3) -> Option<f32> {
+    (field.height_at(p.x, p.z) > p.y + UNDER_DEPTH).then_some(p.y + UNDER_CAM)
+}
+
+impl MapView {
+    /// Quota della camera: sopra l'isola o sotto la volta del sotterraneo.
+    pub fn camera_height(&self) -> f32 {
+        match self.under {
+            Some(h) if self.showing_under => h,
+            _ => MAP_CAM_HEIGHT,
+        }
+    }
 }
 
 impl Default for MapView {
@@ -41,6 +72,8 @@ impl Default for MapView {
             min: 20.0,
             max: crate::terrain::size() * 1.3,
             center: Vec2::ZERO,
+            under: None,
+            showing_under: false,
         }
     }
 }
@@ -82,6 +115,7 @@ pub fn enter_map(
         With<Camera3d>,
     >,
     players: Query<&GlobalTransform, (With<crate::player::Player>, Without<Camera>)>,
+    field: Option<Res<crate::terrain::TerrainField>>,
 ) {
     let Ok((entity, mut tf, mut proj, mut cam, skybox)) = cameras.single_mut() else {
         return;
@@ -103,12 +137,26 @@ pub fn enter_map(
         skybox: skybox.cloned(),
     });
     view.center = start;
-    *tf = Transform::from_xyz(start.x, MAP_CAM_HEIGHT, start.y)
-        .looking_at(Vec3::new(start.x, 0.0, start.y), Vec3::NEG_Z);
+    // Sottoterra la mappa si apre sul sotterraneo, stretta attorno al giocatore.
+    let me = players.single().ok().map(|p| p.translation());
+    view.under = field
+        .as_deref()
+        .zip(me)
+        .and_then(|(f, p)| underground_camera(f, p));
+    view.showing_under = view.under.is_some();
+    if let (true, Some(p)) = (view.showing_under, me) {
+        view.center = p.xz();
+        view.zoom = UNDER_ZOOM;
+        info!("[MAP] mappa del sotterraneo a quota {:.1}", p.y);
+    }
+    let c = view.center;
+    *tf = Transform::from_xyz(c.x, view.camera_height(), c.y)
+        .looking_at(Vec3::new(c.x, -1000.0, c.y), Vec3::NEG_Z);
     *proj = Projection::Orthographic(OrthographicProjection {
         scaling_mode: ScalingMode::FixedVertical {
             viewport_height: view.zoom,
         },
+        near: 0.0,
         far: 2000.0,
         ..OrthographicProjection::default_3d()
     });
@@ -170,6 +218,31 @@ pub fn map_zoom(
     let (egui_kb, egui_ptr) = contexts.ctx_mut().map_or((false, false), |c| {
         (c.egui_wants_keyboard_input(), c.is_pointer_over_egui())
     });
+    // Tab: dal sotterraneo alla mappa dell'isola (col segnalino dove sei) e ritorno.
+    if keys.just_pressed(KeyCode::Tab) && !egui_kb && view.under.is_some() {
+        view.showing_under = !view.showing_under;
+        let me = players.single().map(|p| p.translation().xz()).ok();
+        if view.showing_under {
+            view.zoom = UNDER_ZOOM;
+            view.center = me.unwrap_or(view.center);
+        } else {
+            let big = crate::terrain::size() > 400.0;
+            view.zoom = if big { 420.0 } else { 180.0 };
+            view.center = if big {
+                me.unwrap_or_default()
+            } else {
+                Vec2::ZERO
+            };
+        }
+        info!(
+            "[MAP] {}",
+            if view.showing_under {
+                "mappa del sotterraneo"
+            } else {
+                "mappa dell'isola"
+            }
+        );
+    }
     // Spostamento da tastiera (la velocità cresce con lo zoom).
     let mut dir = Vec2::ZERO;
     if !egui_kb {
@@ -217,8 +290,52 @@ pub fn map_zoom(
             };
         }
         let c = view.center;
-        *tf = Transform::from_xyz(c.x, MAP_CAM_HEIGHT, c.y)
-            .looking_at(Vec3::new(c.x, 0.0, c.y), Vec3::NEG_Z);
+        *tf = Transform::from_xyz(c.x, view.camera_height(), c.y)
+            .looking_at(Vec3::new(c.x, -1000.0, c.y), Vec3::NEG_Z);
+    }
+}
+
+/// Superficie nascosta nella mappa del sotterraneo, con la visibilità da rimettere.
+#[derive(Resource, Default)]
+pub struct HiddenSurface(Vec<(Entity, Visibility)>);
+
+/// Superficie del mondo: terreno, fondale, mare, ruscello, schiuma, boschi a riquadri.
+type Surface = Or<(
+    With<crate::terrain::TerrainMesh>,
+    With<crate::terrain::TerrainExtra>,
+    With<crate::water::SeaSurface>,
+    With<crate::water::StreamSurface>,
+    With<crate::water::ShoreFoam>,
+    With<crate::nature::NatureChunk>,
+)>;
+
+/// Sistema (in mappa): nella mappa del sotterraneo la superficie alla stessa quota delle gallerie
+/// (prato, spiaggia, mare) si nasconde, così restano solo pavimenti e muri di sotto; tornando alla
+/// mappa dell'isola, o chiudendo, si rimette com'era.
+pub fn map_hide_surface(
+    view: Res<MapView>,
+    state: Res<State<crate::AppState>>,
+    mut hidden: ResMut<HiddenSurface>,
+    mut surface: Query<(Entity, &mut Visibility), Surface>,
+) {
+    let want = view.showing_under && view.under.is_some() && *state.get() == crate::AppState::Map;
+    if want {
+        // A ogni fotogramma: la schiuma della riva la riaccendono le onde (`animate_water`).
+        let first = hidden.0.is_empty();
+        for (e, mut vis) in &mut surface {
+            if first {
+                hidden.0.push((e, *vis));
+            }
+            if *vis != Visibility::Hidden {
+                *vis = Visibility::Hidden;
+            }
+        }
+    } else if !hidden.0.is_empty() {
+        for (e, vis) in hidden.0.drain(..) {
+            if let Ok((_, mut v)) = surface.get_mut(e) {
+                *v = vis;
+            }
+        }
     }
 }
 
@@ -232,7 +349,9 @@ pub fn map_lighting(mut ambient: ResMut<GlobalAmbientLight>) {
 
 pub fn plugin(app: &mut App) {
     app.init_resource::<MapView>()
-        .init_resource::<SavedCamera>();
+        .init_resource::<SavedCamera>()
+        .init_resource::<HiddenSurface>()
+        .add_systems(Update, map_hide_surface.after(crate::water::animate_water));
 }
 
 /// Overlay egui della mappa: titolo, bussola in alto a sinistra, segnalino del
@@ -248,6 +367,7 @@ pub fn draw_map_overlay(
     zoom: f32,
     known: &crate::places::Known,
     exploration: &crate::places::Exploration,
+    under: Option<bool>,
 ) -> Option<(String, Vec3)> {
     // Luogo scoperto su cui si è fatto clic: lì porta il viaggio veloce.
     let mut picked = None;
@@ -267,7 +387,11 @@ pub fn draw_map_overlay(
     crate::ui_style::plate(
         &painter,
         egui::pos2(size.x / 2.0, 52.0),
-        "Mappa",
+        if under == Some(true) {
+            "Sottoterra"
+        } else {
+            "Mappa"
+        },
         26.0,
         gold,
     );
@@ -403,6 +527,19 @@ pub fn draw_map_overlay(
     }
 
     // Legenda comandi.
+    if let Some(showing) = under {
+        painter.text(
+            egui::pos2(size.x / 2.0, size.y - 48.0),
+            egui::Align2::CENTER_CENTER,
+            if showing {
+                "Tab = mappa dell'isola"
+            } else {
+                "Tab = torna alla mappa del sotterraneo"
+            },
+            egui::FontId::proportional(18.0),
+            gold,
+        );
+    }
     painter.text(
         egui::pos2(size.x / 2.0, size.y - 22.0),
         egui::Align2::CENTER_CENTER,

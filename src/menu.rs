@@ -513,6 +513,7 @@ pub fn ui(
                     q.map_view.zoom,
                     &q.known,
                     &q.exploration,
+                    q.map_view.under.map(|_| q.map_view.showing_under),
                 );
                 if picked.is_some() {
                     q.fast_travel.0 = picked;

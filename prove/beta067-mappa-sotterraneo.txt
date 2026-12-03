@@ -1,0 +1,45 @@
+# Beta 067 (segnalazione 2026-11-19_22-12-47): sottoterra la mappa era tutta grigia. Ora si apre sul
+# sotterraneo (la camera sotto la volta: si vedono pavimenti e passaggi) e Tab passa alla mappa
+# dell'isola col segnalino dove sei, e ritorno. In superficie la mappa è quella di sempre.
+god on
+ia off
+meteo sereno
+ora 12
+# Il laghetto sotterraneo sotto l'Arco dei Sei Gradoni, dove cantano le stele.
+tp 96.5 2.0 33.2
+aspetta 3
+premi m
+aspetta 2
+verifica app = Map
+verifica /mappa/sottoterra = true
+foto sotterraneo
+premi tab
+aspetta 1
+verifica /mappa/sottoterra = false
+verifica /mappa/sotterraneo = true
+foto isola-da-sotto
+premi tab
+aspetta 1
+verifica /mappa/sottoterra = true
+premi m
+aspetta 1
+verifica app = Playing
+# Il cunicolo della Porta Sommersa.
+tp 85.2 1.5 42.0
+aspetta 3
+premi m
+aspetta 2
+verifica /mappa/sottoterra = true
+foto cunicolo
+premi m
+aspetta 1
+# In paese: la mappa di sempre, senza Tab.
+tp -1.2 3 18
+aspetta 3
+premi m
+aspetta 2
+verifica /mappa/sotterraneo = false
+foto paese
+premi m
+aspetta 1
+esci
