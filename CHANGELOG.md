@@ -2,6 +2,22 @@
 
 Formato versione: `vMAJOR.MINOR.FEATURE.BUGFIX` (vedi [docs/VERSIONING.md](docs/VERSIONING.md)).
 
+## In sviluppo
+
+Le funzioni chieste nella beta 067 (ADR 0075):
+- **Pugni:** a mani nude il tasto sinistro tira il pugno sinistro e il destro il pugno destro. La
+  prima persona finché lo tieni passa al tasto centrale.
+- **Il faro rifatto:** più alto (sette fasce), con la luce più in alto. Dalla balconata una scala di
+  pietra sale sul retro fino al terrazzo, e la cabina di vetro ha una porta. Dentro, un grande
+  riflettore concavo gira attorno al braciere su una corona dentata mossa da un pignone.
+- **Le mappe dei sotterranei:** sottoterra la mappa si apre sulle gallerie (pavimenti e muri, non più
+  la superficie grigia); Tab passa alla mappa dell'isola col segnalino, e ritorno.
+- **Isola e continente in una mappa sola:** il continente sta a nord, a circa 400 m di mare. Da una
+  regione si vede l'altra al suo posto, col nome e i luoghi già noti. Il viaggio veloce resta dentro
+  la regione.
+- **F12:** nella casella della nota c'è l'elenco delle segnalazioni salvate, con «Cancella» (chiede
+  conferma); nella shell `segnalazioni [cancella <n>|tutte]`.
+
 ## v0.0.94.1 — Giro dei copioni e misure sulla RTX (2026-12-03)
 
 - Giro completo dei 119 copioni del pilota: i sei che fallivano aspettavano Gaspare ed Ettore al molo e

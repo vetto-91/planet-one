@@ -125,12 +125,6 @@ Strategia: **vertical slice prima**. Una demo giocabile (1 quest, 1 NPC, 1 nemic
 
 ## Backlog (fasi future, non ancora pianificate nel dettaglio)
 
-- **Funzioni nuove chieste nella beta 067** (dopo le correzioni):
-  - pugni sinistro e destro con i due tasti del mouse, prima persona veloce col tasto centrale;
-  - faro rifatto: più alto, scala esterna, riflettore su ingranaggi;
-  - mappe dei sotterranei;
-  - isola e continente in un'unica mappa con coordinate comuni;
-  - F12 con l'elenco delle segnalazioni da cancellare e un tasto «Annulla».
 - **Continente del Nord**: missioni ed eventi (oggi è esplorabile, con abitanti e negozi).
 - **Game over / schermata di vittoria**: non ancora implementate.
 - **Input gamepad**: opzionale.
