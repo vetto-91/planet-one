@@ -55,6 +55,8 @@ aspetta 2
 tp gaspare
 aspetta 1
 attendi npc:gaspare:modo = Ready 90
+# Dopo il risveglio torna dalla spiaggia al suo posto (ADR 0074): si aspetta che sia arrivato.
+attendi npc:gaspare:anim contiene Idle 150
 tp gaspare
 aspetta 1
 guarda gaspare

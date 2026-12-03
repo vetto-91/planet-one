@@ -13,8 +13,9 @@ aspetta 2
 tp gaspare
 aspetta 1
 attendi npc:gaspare:modo = Ready 90
-tp gaspare
-aspetta 1
+# Ci si arriva a piedi: col teletrasporto si finisce dietro a chi gli sta accanto.
+vai gaspare
+attendi npc:gaspare:dist < 2.6 120
 guarda gaspare
 aspetta 1
 premi e

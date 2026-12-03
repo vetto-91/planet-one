@@ -1,5 +1,5 @@
 # Età, Ettore, talenti e casa (ADR 0047, 0042, 0049, aggiornamento): Gaspare parla secondo l'età,
-# Ettore scende dal faro al molo e torna su, la Controparata di Atena, le Dita di Mercurio
+# Ettore scende dal faro in spiaggia e torna su, la Controparata di Atena, le Dita di Mercurio
 # (la chiave di casa di Beppe) e l'interruttore della luce di casa.
 # Il nome comincia per z perché un copione nuovo non sposti le risoluzioni degli altri.
 god on
@@ -9,8 +9,8 @@ missioni on
 ora 9
 risveglio eta giovane
 missione mp01 3
-# Ettore scende dal faro e aspetta accanto a Gaspare.
-tp 8.5 3 97
+# Ettore scende dal faro e aspetta sulla spiaggia accanto a Gaspare (ADR 0074).
+tp 23.5 2 87.5
 aspetta 2
 verifica /personaggio/eta = giovane
 attendi npc:ettore:dist < 6 150

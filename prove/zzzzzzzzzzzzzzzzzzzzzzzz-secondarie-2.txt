@@ -29,8 +29,10 @@ aspetta 1
 # dopo le dieci di sera, alla fine.
 ora 18
 aspetta 2
-tp ettore
-aspetta 1
+# Dopo il risveglio torna dalla spiaggia al faro (ADR 0074): lo si aspetta lì.
+tp -8.5 2 90.5
+attendi npc:ettore:dist < 4 90
+attendi npc:ettore:anim contiene Idle 60
 attendi npc:ettore:modo = Ready 90
 tp ettore
 aspetta 1
@@ -167,12 +169,14 @@ verifica /missioni/qs08 = 4
 camera 200 15 7
 aspetta 1
 foto laghetto-della-gemma
-tp agnese
-aspetta 1
+# A quest'ora può essere ancora per strada fra casa e il banco: la si aspetta al banco.
+tp -5.5 1.5 9.5
+attendi npc:agnese:dist < 3 150
+attendi npc:agnese:anim contiene Idle 60
 attendi npc:agnese:modo = Ready 90
 tp agnese
 aspetta 1
-guarda agnese
+guarda agnese 3
 aspetta 1
 premi e
 aspetta 1
