@@ -4,6 +4,8 @@ Formato versione: `vMAJOR.MINOR.FEATURE.BUGFIX` (vedi [docs/VERSIONING.md](docs/
 
 ## In sviluppo
 
+## v0.0.97.0 — Atto I, i segreti di Fontebruma (2026-12-04)
+
 I segreti di Fontebruma e della Piana delle Brume (ADR 0077):
 - **Tutti i 22 abitanti stabili della piana** hanno un segreto da confidare quando diventi loro
   amico, con la voce. Ada regala la Cera d'Oro delle Querce, Barnaba l'amuleto di rame.

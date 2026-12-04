@@ -124,6 +124,7 @@ Strategia: **vertical slice prima**. Una demo giocabile (1 quest, 1 NPC, 1 nemic
 | Giro dei copioni e RTX | Tutti i 119 copioni di nuovo verdi (soccorritori aspettati dove si fermano); Fase 5 rimisurata sulla RTX: ombre del Medio invariate, luci puntiformi di giorno senza costo (ADR 0073) | `v0.0.94.1` |
 | Richieste beta 067 | Pugno destro col tasto destro e prima persona sul centrale; faro più alto con scala, cabina con porta e riflettore a ingranaggi; mappa dei sotterranei; isola e continente in una mappa comune; elenco delle segnalazioni F12 (ADR 0075) | `v0.0.95.0` |
 | Atto I, trama principale | Cinque missioni sul Continente del Nord dall'Approdo delle Brume all'Arco di Pietra, personaggi nuovi e bivi, la nebbia che si apre al centro, sagome all'orizzonte; strade di Fontebruma corrette (ADR 0076) | `v0.0.96.0` |
+| Atto I, segreti di Fontebruma | Tutti i 22 abitanti stabili della piana con il loro segreto e la voce; sette indizi nei mobili, quattro carte da sfilare di tasca, quattro pedinamenti serali; indizi legati alla regione (ADR 0077) | `v0.0.97.0` |
 
 ## Backlog (fasi future, non ancora pianificate nel dettaglio)
 
