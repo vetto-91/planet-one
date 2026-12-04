@@ -11,7 +11,7 @@ use super::{ObjState, QuestEntry, QuestStatus};
 use bevy::prelude::*;
 
 /// File delle missioni: la storia principale, poi le secondarie (ADR 0036).
-const FILES: [(&str, &str); 4] = [
+const FILES: [(&str, &str); 5] = [
     (
         "assets/quests/prologo/missioni.txt",
         include_str!("../../assets/quests/prologo/missioni.txt"),
@@ -23,6 +23,10 @@ const FILES: [(&str, &str); 4] = [
     (
         "assets/quests/prologo/secondarie.txt",
         include_str!("../../assets/quests/prologo/secondarie.txt"),
+    ),
+    (
+        "assets/quests/atto1/secondarie.txt",
+        include_str!("../../assets/quests/atto1/secondarie.txt"),
     ),
     (
         "assets/quests/prologo/eventi.txt",
@@ -1582,6 +1586,8 @@ mod tests {
             include_str!("../../assets/quests/prologo/missioni.txt"),
             include_str!("../../assets/quests/prologo/secondarie.txt"),
             include_str!("../../assets/quests/prologo/eventi.txt"),
+            include_str!("../../assets/quests/atto1/missioni.txt"),
+            include_str!("../../assets/quests/atto1/secondarie.txt"),
         ] {
             for line in file.lines().map(str::trim) {
                 let mut wanted: Vec<&str> = Vec::new();
@@ -1766,7 +1772,8 @@ mod tests {
             m.list[9..].iter().all(|x| x.side),
             "le altre sono secondarie"
         );
-        assert_eq!(m.list.iter().filter(|x| x.side && !x.event).count(), 18);
+        // 18 secondarie del Prologo e 7 dell'Atto I (ADR 0078).
+        assert_eq!(m.list.iter().filter(|x| x.side && !x.event).count(), 25);
         assert_eq!(m.list.iter().filter(|x| x.event).count(), 12);
         for mission in &m.list {
             assert!(!mission.title.is_empty() && !mission.summary.is_empty());
@@ -2089,6 +2096,24 @@ mod tests {
         assert_eq!(again.journal(true).len(), 4);
         again.reset();
         assert!(!again.done("mp03"));
+    }
+
+    #[test]
+    fn the_first_act_side_quests_live_in_the_north_after_the_arrival() {
+        // Il primo giro delle secondarie dell'Atto I (ADR 0078).
+        let m = all();
+        for id in [
+            "qsa104", "qsa108", "qsa111", "qsa116", "qsa117", "qsa118", "qsa119",
+        ] {
+            let q = m
+                .list
+                .iter()
+                .find(|q| q.id == id)
+                .unwrap_or_else(|| panic!("manca {id}"));
+            assert!(q.side && !q.event, "{id} è una secondaria");
+            assert_eq!(q.region, crate::region::Region::Nord, "{id}");
+            assert_eq!(q.after, "mpa101", "{id} comincia dopo l'arrivo");
+        }
     }
 
     #[test]

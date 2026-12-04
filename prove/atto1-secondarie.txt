@@ -1,0 +1,539 @@
+# Atto I, secondarie del primo giro (ADR 0078): Lauro e Rosa, il Corriere in Rosso, la Corazza di
+# Ferro Bruno, Rocco e Brenno, la Cera d'Oro, la Bussola Gemella dei genitori di Pietro e Barnaba.
+# timeout: 1200
+god on
+ia off
+missioni on
+missione mp01 30
+missione mp03 30
+missione mp04 30
+missione mp05 30
+missione mpa101 30
+# Sull'isola Pietro, Rosa e Beppe hanno prima le secondarie del Prologo: già fatte.
+missione qs07 30
+missione qs10 30
+missione qs17 30
+regione nord
+attendi regione = nord 120
+attendi app = Playing 90
+meteo sereno
+ora 11
+aspetta 3
+# QS-A1-04: Luce racconta della cassetta di Lauro; la si prende nel baule della Lanterna Spezzata.
+tp luce
+aspetta 1
+attendi npc:luce:modo = Ready 90
+davanti luce
+aspetta 0.5
+guarda luce
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Luce
+avanza
+aspetta 1
+attendi /missioni/qsa104 = 2 40
+tp 20 3 246
+aspetta 3
+mira 65:0:0
+aspetta 1
+premi e
+aspetta 1
+verifica app = Container
+prendi
+aspetta 0.5
+chiudi
+aspetta 1.5
+verifica Relic(CedarBox) = 1
+attendi /missioni/qsa104 = 3 40
+# QS-A1-19: Barnaba, l'indovinello, il nido della gazza, le tre aste e il fulmine.
+tp barnaba
+aspetta 1
+attendi npc:barnaba:modo = Ready 90
+davanti barnaba
+aspetta 0.5
+guarda barnaba
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Barnaba
+avanza
+aspetta 1
+dump scelte
+scegli goccia che diventa lago
+aspetta 2
+attendi /missioni/qsa119 = 2 40
+tp barnaba
+aspetta 1
+attendi npc:barnaba:modo = Ready 90
+davanti barnaba
+aspetta 0.5
+guarda barnaba
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Barnaba
+avanza
+aspetta 1
+attendi /missioni/qsa119 = 3 40
+tp 303 3 42.4
+aspetta 3
+mira atto1:gazza
+aspetta 1
+foto nido-gazza
+premi e
+aspetta 1
+verifica app = Container
+prendi
+aspetta 0.5
+chiudi
+aspetta 1.5
+attendi /missioni/qsa119 = 4 40
+tp 373.8 3 38
+aspetta 2
+attendi /missioni/qsa119 = 5 40
+foto sasso-severo
+tp 345.8 3 30
+aspetta 2
+attendi /missioni/qsa119 = 6 40
+tp 365.8 3 58
+aspetta 2
+attendi /missioni/qsa119 = 7 40
+# Il temporale arriva col salto di tempo della tappa: niente meteo forzato.
+meteo auto
+tp barnaba
+aspetta 1
+attendi npc:barnaba:modo = Ready 90
+davanti barnaba
+aspetta 0.5
+guarda barnaba
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Barnaba
+avanza
+aspetta 1
+attendi /missioni/qsa119 >= 8 40
+attendi /missioni/qsa119 = 9 40
+tp barnaba
+aspetta 1
+attendi npc:barnaba:modo = Ready 90
+davanti barnaba
+aspetta 0.5
+guarda barnaba
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Barnaba
+avanza
+aspetta 1
+attendi /missioni/qsa119 = 10 40
+verifica Relic(BarnabaMap) = 1
+verifica Relic(BarnabaAmulet) = 1
+foto sassi-parlanti
+meteo sereno
+ora 11
+# QS-A1-11: Sereno e il bauletto alla foce del Rio (i cercatori del Velo escono).
+tp sereno
+aspetta 1
+attendi npc:sereno:modo = Ready 90
+davanti sereno
+aspetta 0.5
+guarda sereno
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Sereno
+avanza
+aspetta 1
+# Ha una bottega: dopo le battute si saluta.
+scegli Arrivederci
+aspetta 1
+attendi /missioni/qsa111 = 2 40
+tp 293.5 3 405
+aspetta 3
+foto bauletto
+# Il bauletto è chiuso a chiave: si scassina.
+dai grimaldello 2
+mira atto1:bauletto
+aspetta 1
+premi e
+aspetta 1
+verifica app = Lockpick
+scassina
+attendi app = Container 40
+prendi
+aspetta 0.5
+chiudi
+aspetta 1.5
+attendi /missioni/qsa111 = 3 40
+tp sereno
+aspetta 1
+attendi npc:sereno:modo = Ready 90
+davanti sereno
+aspetta 0.5
+guarda sereno
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Sereno
+avanza
+aspetta 1
+dump scelte
+scegli lettera
+aspetta 2
+attendi /missioni/qsa111 = 4 40
+# QS-A1-17 e QS-A1-08: i fratelli carbonai, la campana, poi la corazza col carbone in regalo.
+tp rocco
+aspetta 1
+attendi npc:rocco:modo = Ready 90
+davanti rocco
+aspetta 0.5
+guarda rocco
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Rocco
+avanza
+aspetta 1
+attendi /missioni/qsa117 = 2 40
+tp brenno
+aspetta 1
+attendi npc:brenno:modo = Ready 90
+davanti brenno
+aspetta 0.5
+guarda brenno
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Brenno
+avanza
+aspetta 1
+attendi /missioni/qsa117 = 3 40
+tp mirta
+aspetta 1
+attendi npc:mirta:modo = Ready 90
+davanti mirta
+aspetta 0.5
+guarda mirta
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Mirta
+avanza
+aspetta 1
+# Ha una bottega: dopo le battute si saluta.
+scegli Arrivederci
+aspetta 1
+attendi /missioni/qsa117 = 4 40
+tp brenno
+aspetta 1
+attendi npc:brenno:modo = Ready 90
+davanti brenno
+aspetta 0.5
+guarda brenno
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Brenno
+avanza
+aspetta 1
+attendi /missioni/qsa117 = 5 40
+tp rocco
+aspetta 1
+attendi npc:rocco:modo = Ready 90
+davanti rocco
+aspetta 0.5
+guarda rocco
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Rocco
+avanza
+aspetta 1
+dump scelte
+scegli Corrado
+aspetta 2
+attendi /missioni/qsa117 = 6 40
+# Corrado ha due incarichi: al primo dialogo propone la corazza, al secondo dà la sbarra.
+tp corrado
+aspetta 1
+attendi npc:corrado:modo = Ready 90
+davanti corrado
+aspetta 0.5
+guarda corrado
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Corrado
+avanza
+aspetta 1
+# Ha una bottega: dopo le battute si saluta.
+scegli Arrivederci
+aspetta 1
+attendi /missioni/qsa108 = 2 40
+tp corrado
+aspetta 1
+attendi npc:corrado:modo = Ready 90
+davanti corrado
+aspetta 0.5
+guarda corrado
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Corrado
+avanza
+aspetta 1
+# Ha una bottega: dopo le battute si saluta.
+scegli Arrivederci
+aspetta 1
+attendi /missioni/qsa117 = 7 40
+tp 337.8 3 318
+aspetta 2
+attendi /missioni/qsa117 = 8 40
+verifica Relic(ElectrumBell) = 1
+tp brenno
+aspetta 1
+attendi npc:brenno:modo = Ready 90
+davanti brenno
+aspetta 0.5
+guarda brenno
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Brenno
+avanza
+aspetta 1
+attendi /missioni/qsa117 = 9 40
+tp -110 3 238
+aspetta 3
+foto ferro-lacustre
+dai ferro lacustre 3
+attendi /missioni/qsa108 = 3 40
+tp rocco
+aspetta 1
+attendi npc:rocco:modo = Ready 90
+davanti rocco
+aspetta 0.5
+guarda rocco
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Rocco
+avanza
+aspetta 1
+attendi /missioni/qsa108 = 4 40
+tp corrado
+aspetta 1
+attendi npc:corrado:modo = Ready 90
+davanti corrado
+aspetta 0.5
+guarda corrado
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Corrado
+avanza
+aspetta 1
+# Ha una bottega: dopo le battute si saluta.
+scegli Arrivederci
+aspetta 1
+attendi /missioni/qsa108 = 5 40
+tp -10.5 3 -281.5
+aspetta 2
+attendi /missioni/qsa108 = 6 40
+tp corrado
+aspetta 1
+attendi npc:corrado:modo = Ready 90
+davanti corrado
+aspetta 0.5
+guarda corrado
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Corrado
+avanza
+aspetta 1
+# Ha una bottega: dopo le battute si saluta.
+scegli Arrivederci
+aspetta 1
+attendi /missioni/qsa108 = 7 40
+verifica BrownIronArmor = 1
+# QS-A1-18: Tullio, i cunei sotto la palafitta, la cassa stagna, Sira e il mantello.
+tp tullio
+aspetta 1
+attendi npc:tullio:modo = Ready 90
+davanti tullio
+aspetta 0.5
+guarda tullio
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Tullio
+avanza
+aspetta 1
+attendi /missioni/qsa118 = 2 40
+abilita nuoto 30
+tp -187 0 115
+aspetta 3
+tieni ctrl 6
+aspetta 4
+verifica /giocatore/sott_acqua = true
+attendi /missioni/qsa118 = 3 40
+aspetta 1
+foto palafitta-fondale
+mira atto1:palafitta
+aspetta 0.5
+premi e
+aspetta 1
+verifica app = Container
+prendi
+aspetta 1
+chiudi
+aspetta 1.5
+attendi /missioni/qsa118 = 4 40
+tp sira
+aspetta 1
+attendi npc:sira:modo = Ready 90
+davanti sira
+aspetta 0.5
+guarda sira
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Sira
+avanza
+aspetta 1
+attendi /missioni/qsa118 = 5 40
+verifica Relic(ReedCloak) = 1
+# QS-A1-16: Mirta, Ada, Giona, Milo, i predoni del miele di sera, la cera.
+tp mirta
+aspetta 1
+attendi npc:mirta:modo = Ready 90
+davanti mirta
+aspetta 0.5
+guarda mirta
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Mirta
+avanza
+aspetta 1
+# Ha una bottega: dopo le battute si saluta.
+scegli Arrivederci
+aspetta 1
+attendi /missioni/qsa116 = 2 40
+tp ada
+aspetta 1
+attendi npc:ada:modo = Ready 90
+davanti ada
+aspetta 0.5
+guarda ada
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Ada
+avanza
+aspetta 1
+attendi /missioni/qsa116 = 3 40
+tp giona
+aspetta 1
+attendi npc:giona:modo = Ready 90
+davanti giona
+aspetta 0.5
+guarda giona
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Giona
+avanza
+aspetta 1
+attendi /missioni/qsa116 = 4 40
+tp milo
+aspetta 1
+attendi npc:milo:modo = Ready 90
+davanti milo
+aspetta 0.5
+guarda milo
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Milo
+avanza
+aspetta 1
+dump scelte
+scegli bosco
+aspetta 2
+attendi /missioni/qsa116 = 5 40
+ora 19.5
+tp -366 3 330
+aspetta 4
+uccidi
+aspetta 1
+uccidi
+aspetta 3
+attendi /missioni/qsa116 = 6 40
+ora 20
+tp giona
+aspetta 1
+attendi npc:giona:modo = Ready 90
+davanti giona
+aspetta 0.5
+guarda giona
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Giona
+avanza
+aspetta 1
+attendi /missioni/qsa116 = 7 40
+# Sull'isola: Rosa riceve le lettere di Lauro, Beppe e Pietro la bussola.
+regione isola
+attendi regione = isola 120
+attendi app = Playing 90
+meteo sereno
+ora 11
+aspetta 3
+tp rosa
+aspetta 1
+attendi npc:rosa:modo = Ready 90
+# Rosa sta accanto alla panchina: ci si arriva a piedi (il tp la mette addosso al giocatore).
+tp -2 3 4
+aspetta 1
+vai rosa
+attendi npc:rosa:dist < 2.6 60
+guarda rosa
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Rosa
+avanza
+aspetta 1
+attendi /missioni/qsa104 = 4 40
+tp beppe
+aspetta 1
+attendi npc:beppe:modo = Ready 90
+davanti beppe
+aspetta 0.5
+guarda beppe
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Beppe
+avanza
+aspetta 1
+attendi /missioni/qsa118 = 6 40
+tp pietro
+aspetta 1
+attendi npc:pietro:modo = Ready 90
+davanti pietro
+aspetta 0.5
+guarda pietro
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Pietro
+avanza
+aspetta 1
+attendi /missioni/qsa118 = 7 40
+esci

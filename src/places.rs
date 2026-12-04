@@ -1651,6 +1651,38 @@ pub fn hear_rumors(
     }
 }
 
+/// Sistema: la mappa a carboncino di Barnaba (QS-A1-19, o il suo segreto; ADR 0078) annota con un
+/// «?» tutti i luoghi della piana che non hai ancora scoperto.
+pub fn barnaba_map(
+    time: Res<Time>,
+    mut timer: Local<f32>,
+    village: Res<crate::village::VillageInfo>,
+    missions: Res<crate::quests::missions::Missions>,
+    karma: Res<crate::karma::Karma>,
+    mut known: ResMut<Known>,
+    mut session: ResMut<crate::save::Session>,
+) {
+    *timer -= time.delta_secs();
+    if *timer > 0.0 || crate::region::current() != crate::region::Region::Nord {
+        return;
+    }
+    *timer = 1.0;
+    const MAP: &str = "mappa-sentieri-barnaba";
+    if !missions.unlocked(MAP) && !karma.unlocks.contains(MAP) {
+        return;
+    }
+    let mut added = 0;
+    for (name, _) in all_places(&village) {
+        if known.rumor(&name) {
+            added += 1;
+        }
+    }
+    if added > 0 {
+        info!("[LUOGHI] la mappa di Barnaba annota {added} luoghi");
+        session.notify(format!("La mappa di Barnaba: {added} luoghi annotati"));
+    }
+}
+
 /// Sistema: quanto è esplorato ogni luogo scoperto (mobili aperti e nemici rimasti).
 #[allow(clippy::too_many_arguments)]
 pub fn update_exploration(
@@ -1786,7 +1818,7 @@ pub fn plugin(app: &mut App) {
     app.init_resource::<Known>()
         .init_resource::<FastTravel>()
         .init_resource::<Exploration>()
-        .add_systems(Update, (hear_rumors, update_exploration))
+        .add_systems(Update, (hear_rumors, barnaba_map, update_exploration))
         .add_systems(
             Update,
             (

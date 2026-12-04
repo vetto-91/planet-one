@@ -4,6 +4,27 @@ Formato versione: `vMAJOR.MINOR.FEATURE.BUGFIX` (vedi [docs/VERSIONING.md](docs/
 
 ## In sviluppo
 
+Atto I, le secondarie del primo giro (ADR 0078):
+- **Sette missioni secondarie** sulla Piana delle Brume, in `assets/quests/atto1/secondarie.txt`:
+  - **Il Diario nella Stazione Abbandonata:** la cassetta di Lauro, da Luce fino a Rosa sull'isola.
+  - **Il Debito del Corriere in Rosso:** il bauletto di Renzo e Sereno alla foce del Rio, conteso a
+    due cercatori del Velo Spezzato. Sereno ricorda la sorte di Renzo.
+  - **La Corazza di Ferro Bruno:** ferro del lago, carbone delle carbonaie e il mantice di Corrado.
+  - **Due Fuochi nella Stessa Cenere:** Rocco e Brenno si riparlano dopo tre anni, con la Campana
+    d'Elettro tirata fuori dalla cenere.
+  - **Il Canto Cieco e la Cera d'Oro:** il collirio di Mirta per Giona, le domande di Milo, le arnie
+    difese di sera.
+  - **Le Case sull'Acqua che Non Affonda:** i cunei sotto la palafitta, la cassa stagna e la Bussola
+    Gemella dei genitori di Pietro, da portare a Beppe e Pietro.
+  - **Il Cucchiaio di Barnaba e i Sassi che Parlano:** l'indovinello, il nido della gazza, le tre aste
+    di rame e il fulmine sulla collina.
+- **Ricompense nuove:** la Corazza di Ferro Bruno (35% di danno in meno, 7 kg), il mantello di
+  giunchi (6 secondi di fiato in più sott'acqua), la mappa di Barnaba (segna con un «?» i luoghi
+  della piana non ancora scoperti) e la Campana d'Elettro.
+- **Nel mondo:** il bauletto, i mucchietti di ferro sulla riva, la cassa stagna sul fondale, il nido
+  della gazza e i tre sassi parlanti di Barnaba con le aste di rame.
+- 92 battute nuove con la voce.
+
 ## v0.0.97.0 — Atto I, i segreti di Fontebruma (2026-12-04)
 
 I segreti di Fontebruma e della Piana delle Brume (ADR 0077):

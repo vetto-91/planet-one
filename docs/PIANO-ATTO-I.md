@@ -60,6 +60,13 @@ In due o tre giri, partendo da quelle che legano l'isola al continente (Rosa e L
 Bussola Gemella, la Fonte Grigia col pozzo di Fontevivo, il debito del Corriere in Rosso) e dalle
 ricompense uniche (Corazza di Ferro Bruno, Cera d'Oro, Amuleto di Barnaba, la seconda casa).
 
+- **Primo giro — fatto, ADR 0078:** QS-A1-04 (Lauro e Rosa), 08 (Corazza di Ferro Bruno), 11
+  (Corriere in Rosso), 16 (Cera d'Oro), 17 (Rocco e Brenno), 18 (Bussola Gemella), 19 (Barnaba).
+- **Secondo giro:** 01 (Dalia ed Elia), 02 (la segheria di Brando), 05 (il Ponte Coperto), 06
+  (l'ambra), 07 (l'Acquedotto), 14 (la Fonte Grigia, dopo la 07) e 15 (la seconda casa, dopo la 02).
+- **Terzo giro:** 03 (la lanterna di Olmo), 09 (le prove di Nereo), 10 (l'arco di Greta), 12 (i
+  bracieri di Vespero), 13 (la corsa di Luce).
+
 ### A1.4 — I 12 eventi casuali (EC-A1-01 … 12)
 
 Come gli eventi del Prologo (`eventi.txt`, ADR 0037 e 0053).

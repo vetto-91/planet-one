@@ -31,11 +31,30 @@ static BREATH: AtomicU32 = AtomicU32::new(0);
 static UNDER: AtomicBool = AtomicBool::new(false);
 static GASPING: AtomicBool = AtomicBool::new(false);
 
-/// Fiato massimo con i ranghi del talento del Nuoto.
+/// Secondi in più con il Mantello di giunchi di Sira (QS-A1-18, ADR 0078).
+pub const BREATH_CLOAK: f32 = 6.0;
+static CLOAK: AtomicBool = AtomicBool::new(false);
+
+/// Fiato massimo con i ranghi del talento del Nuoto (e il Mantello di giunchi).
 pub fn breath_max() -> f32 {
     BREATH_BASE
         + BREATH_PER_RANK * crate::skills::rank(Skill::Swimming)
         + if talent() { BREATH_TALENT } else { 0.0 }
+        + if CLOAK.load(Ordering::Relaxed) {
+            BREATH_CLOAK
+        } else {
+            0.0
+        }
+}
+
+/// Sistema: chi porta il Mantello di giunchi tiene il fiato più a lungo.
+fn reed_cloak(inventory: Res<crate::inventory::Inventory>) {
+    if inventory.is_changed() {
+        let has = inventory.qty(crate::inventory::ItemKind::Relic(
+            crate::inventory::Relic::ReedCloak,
+        )) > 0;
+        CLOAK.store(has, Ordering::Relaxed);
+    }
 }
 
 /// Fattore sulla velocità a nuoto: i ranghi del Nuoto, e il talento sott'acqua ancora di più.
@@ -215,7 +234,7 @@ pub fn sunken_chest(
 pub fn plugin(app: &mut App) {
     app.add_systems(
         Update,
-        (breathe, sunken_chest).run_if(in_state(crate::AppState::Playing)),
+        (breathe, sunken_chest, reed_cloak).run_if(in_state(crate::AppState::Playing)),
     );
 }
 

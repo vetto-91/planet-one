@@ -9,28 +9,86 @@ use crate::region::Region;
 use crate::terrain::TerrainField;
 use bevy::prelude::*;
 
-/// Le casse della trama: chiave del contenuto, punto, sul fondale?, da quale tappa ci sono.
-const CHESTS: [(&str, Vec2, bool, &str, usize); 4] = [
+/// Come si presenta una cassa della trama.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Look {
+    /// Una cassa di legno cerchiata di rame.
+    Chest,
+    /// La stessa, verde di alghe, sul fondale.
+    Sunken,
+    /// Un nido di rametti ai piedi di un albero (la gazza di Barnaba).
+    Nest,
+    /// Un mucchietto di noduli rossicci sulla riva (il ferro lacustre).
+    Ore,
+}
+
+/// Le casse della trama: chiave del contenuto, punto, aspetto, da quale tappa di quale missione.
+const CHESTS: [(&str, Vec2, Look, &str, usize); 10] = [
     // MP-A1-03: il primo nodo fra i pilastri dell'Acquedotto Sommerso.
     (
         "atto1:acquedotto",
         Vec2::new(-106.5, 258.0),
-        false,
+        Look::Chest,
         "mpa103",
         2,
     ),
     // MP-A1-03: il secondo sul fondale fra il pontile di Olmo e il centro del lago.
-    ("atto1:lago", Vec2::new(-50.0, 160.0), true, "mpa103", 2),
+    (
+        "atto1:lago",
+        Vec2::new(-50.0, 160.0),
+        Look::Sunken,
+        "mpa103",
+        2,
+    ),
     // MP-A1-03: il terzo nelle casse dell'isolotto, dove discutono Freydis e Vago.
     (
         "atto1:isolotto",
         Vec2::new(-108.0, 154.5),
-        false,
+        Look::Chest,
         "mpa103",
         4,
     ),
     // MP-A1-05: il forziere del capitano al Bivacco del Nord, con gli Ordini Sigillati.
-    ("atto1:bivacco", Vec2::new(33.5, -493.0), false, "mpa105", 0),
+    (
+        "atto1:bivacco",
+        Vec2::new(33.5, -493.0),
+        Look::Chest,
+        "mpa105",
+        0,
+    ),
+    // QS-A1-11: il bauletto di Renzo e Sereno sulla riva del Rio, vicino alla foce.
+    ("atto1:bauletto", BAULETTO, Look::Chest, "qsa111", 1),
+    // QS-A1-08: tre mucchietti di ferro lacustre sulla riva sud del Grande Lago.
+    ("atto1:ferro-1", LAKE_IRON[0], Look::Ore, "qsa108", 1),
+    ("atto1:ferro-2", LAKE_IRON[1], Look::Ore, "qsa108", 1),
+    ("atto1:ferro-3", LAKE_IRON[2], Look::Ore, "qsa108", 1),
+    // QS-A1-18: la cassa stagna dei genitori di Pietro, accanto alla prua spezzata.
+    ("atto1:palafitta", STILT_CHEST, Look::Sunken, "qsa118", 2),
+    // QS-A1-19: il nido della gazza che ha rubato il cucchiaio di Barnaba.
+    ("atto1:gazza", MAGPIE_NEST, Look::Nest, "qsa119", 2),
+];
+
+/// Il bauletto del Corriere in Rosso (QS-A1-11).
+const BAULETTO: Vec2 = Vec2::new(292.0, 405.0);
+/// I mucchietti di ferro lacustre (QS-A1-08).
+const LAKE_IRON: [Vec2; 3] = [
+    Vec2::new(-128.0, 233.0),
+    Vec2::new(-110.0, 236.0),
+    Vec2::new(-92.0, 233.0),
+];
+/// La cassa stagna sotto la palafitta grande (QS-A1-18).
+const STILT_CHEST: Vec2 = Vec2::new(-186.0, 116.0);
+/// Il nido della gazza, ai piedi della grande quercia a ovest della collina (QS-A1-19).
+const MAGPIE_NEST: Vec2 = Vec2::new(303.0, 44.0);
+
+/// L'«edificio» della cassa stagna sotto la palafitta: aperta, perché si apre in apnea.
+pub const OPEN_SUNKEN: &str = "atto1-fondale";
+
+/// I sassi parlanti di Barnaba (QS-A1-19): nome, punto, e la tappa che ne raddrizza l'asta.
+pub const TALKING_STONES: [(&str, Vec2, usize); 3] = [
+    ("Sasso Severo", Vec2::new(372.0, 38.0), 3),
+    ("Zio Muschio", Vec2::new(344.0, 30.0), 4),
+    ("Sasso Muto", Vec2::new(364.0, 58.0), 5),
 ];
 
 /// Il contenuto delle casse della trama (`containers::initial`).
@@ -41,6 +99,10 @@ pub fn chest_contents(key: &str) -> Option<Vec<(crate::inventory::ItemKind, u32)
         "atto1:lago" => vec![(Relic(Relic::ResonanceNode), 1), (HealthPotion, 1)],
         "atto1:isolotto" => vec![(Relic(Relic::ResonanceNode), 1), (Arrow, 6)],
         "atto1:bivacco" => vec![(Relic(Relic::SealedOrders), 1), (Coin, 30)],
+        "atto1:bauletto" => vec![(Relic(Relic::CipherCasket), 1)],
+        "atto1:ferro-1" | "atto1:ferro-2" | "atto1:ferro-3" => vec![(Relic(Relic::LakeIron), 1)],
+        "atto1:palafitta" => vec![(Relic(Relic::TwinCompass), 1), (Coin, 6)],
+        "atto1:gazza" => vec![(Relic(Relic::SilverSpoon), 1), (Coin, 3)],
         _ => return None,
     })
 }
@@ -195,27 +257,20 @@ fn story_chests(
     let Some(field) = field.filter(|f| f.is_current()) else {
         return;
     };
-    for (key, at, sunken, id, step) in CHESTS {
+    for (key, at, look, id, step) in CHESTS {
         if chests.iter().any(|c| c.0 == key) || !(reached(&missions, id, step) || !missions.enabled)
         {
             continue;
         }
         let ground = field.height_at(at.x, at.y);
-        let wood = materials.add(StandardMaterial {
-            base_color: if sunken {
-                Color::srgb(0.28, 0.32, 0.26)
-            } else {
-                Color::srgb(0.42, 0.29, 0.17)
-            },
-            perceptual_roughness: 0.9,
-            ..default()
-        });
-        let copper = materials.add(StandardMaterial {
-            base_color: Color::srgb(0.62, 0.38, 0.2),
-            metallic: 0.7,
-            perceptual_roughness: 0.45,
-            ..default()
-        });
+        let mat = |materials: &mut Assets<StandardMaterial>, c: Color, metal: f32| {
+            materials.add(StandardMaterial {
+                base_color: c,
+                metallic: metal,
+                perceptual_roughness: if metal > 0.0 { 0.45 } else { 0.9 },
+                ..default()
+            })
+        };
         let root = commands
             .spawn((
                 StoryChest(key),
@@ -223,31 +278,194 @@ fn story_chests(
                 Transform::from_xyz(at.x, ground, at.y).with_rotation(Quat::from_rotation_y(0.4)),
                 Visibility::default(),
             ))
-            .with_children(|c| {
-                c.spawn((
-                    Mesh3d(meshes.add(Cuboid::new(0.9, 0.5, 0.6))),
-                    MeshMaterial3d(wood),
-                    Transform::from_xyz(0.0, 0.25, 0.0),
-                ));
+            .id();
+        let mut parts = Vec::new();
+        let kind = match look {
+            Look::Chest | Look::Sunken => {
+                let wood = mat(
+                    &mut materials,
+                    if look == Look::Sunken {
+                        Color::srgb(0.28, 0.32, 0.26)
+                    } else {
+                        Color::srgb(0.42, 0.29, 0.17)
+                    },
+                    0.0,
+                );
+                let copper = mat(&mut materials, Color::srgb(0.62, 0.38, 0.2), 0.7);
+                parts.push(
+                    commands
+                        .spawn((
+                            Mesh3d(meshes.add(Cuboid::new(0.9, 0.5, 0.6))),
+                            MeshMaterial3d(wood),
+                            Transform::from_xyz(0.0, 0.25, 0.0),
+                        ))
+                        .id(),
+                );
                 for x in [-0.28f32, 0.28] {
-                    c.spawn((
-                        Mesh3d(meshes.add(Cuboid::new(0.06, 0.53, 0.63))),
-                        MeshMaterial3d(copper.clone()),
-                        Transform::from_xyz(x, 0.25, 0.0),
-                    ));
+                    parts.push(
+                        commands
+                            .spawn((
+                                Mesh3d(meshes.add(Cuboid::new(0.06, 0.53, 0.63))),
+                                MeshMaterial3d(copper.clone()),
+                                Transform::from_xyz(x, 0.25, 0.0),
+                            ))
+                            .id(),
+                    );
                 }
-            })
-            .id();
-        let e = commands
-            .spawn(crate::containers::bundle(
-                crate::containers::ContainerKind::Chest,
-                Vec3::new(0.0, 0.4, 0.0),
-                key.to_string(),
-                "atto1",
-            ))
-            .id();
-        commands.entity(root).add_child(e);
+                crate::containers::ContainerKind::Chest
+            }
+            Look::Nest => {
+                // Un cerchio di rametti schiacciato, con la conca scura al centro.
+                let twigs = mat(&mut materials, Color::srgb(0.36, 0.27, 0.17), 0.0);
+                let dark = mat(&mut materials, Color::srgb(0.16, 0.12, 0.08), 0.0);
+                parts.push(
+                    commands
+                        .spawn((
+                            Mesh3d(meshes.add(Torus::new(0.14, 0.3))),
+                            MeshMaterial3d(twigs),
+                            Transform::from_xyz(0.0, 0.1, 0.0).with_scale(Vec3::new(1.0, 0.8, 1.0)),
+                        ))
+                        .id(),
+                );
+                parts.push(
+                    commands
+                        .spawn((
+                            Mesh3d(meshes.add(Cylinder::new(0.2, 0.06))),
+                            MeshMaterial3d(dark),
+                            Transform::from_xyz(0.0, 0.05, 0.0),
+                        ))
+                        .id(),
+                );
+                crate::containers::ContainerKind::Nest
+            }
+            Look::Ore => {
+                // Tre o quattro noduli rossicci mezzo affondati nella sabbia.
+                let rust = mat(&mut materials, Color::srgb(0.45, 0.22, 0.12), 0.3);
+                for (k, (x, z, r)) in [(0.0, 0.0, 0.16), (0.22, 0.1, 0.11), (-0.15, 0.16, 0.12)]
+                    .into_iter()
+                    .enumerate()
+                {
+                    parts.push(
+                        commands
+                            .spawn((
+                                Mesh3d(meshes.add(Sphere::new(r).mesh().ico(1).unwrap())),
+                                MeshMaterial3d(rust.clone()),
+                                Transform::from_xyz(x, r * 0.5, z)
+                                    .with_rotation(Quat::from_rotation_y(k as f32)),
+                            ))
+                            .id(),
+                    );
+                }
+                crate::containers::ContainerKind::Heap
+            }
+        };
+        parts.push(
+            commands
+                .spawn(crate::containers::bundle(
+                    kind,
+                    Vec3::new(0.0, if look == Look::Ore { 0.2 } else { 0.4 }, 0.0),
+                    key.to_string(),
+                    if key == "atto1:palafitta" {
+                        OPEN_SUNKEN
+                    } else {
+                        "atto1"
+                    },
+                ))
+                .id(),
+        );
+        commands.entity(root).add_children(&parts);
         info!("[ATTO I] cassa {key} a {:.1} {:.1}", at.x, at.y);
+    }
+}
+
+#[derive(Component)]
+struct TalkingStone(usize);
+
+/// Sistema: i sassi parlanti di Barnaba sulla collina (QS-A1-19), con l'asta di rame piegata dalla
+/// burrasca finché la sua tappa non la raddrizza.
+#[allow(clippy::too_many_arguments)]
+fn talking_stones(
+    mut commands: Commands,
+    missions: Res<Missions>,
+    field: Option<Res<TerrainField>>,
+    stones: Query<(Entity, &TalkingStone, &Children)>,
+    mut rods: Query<&mut Transform>,
+    pbr: Option<Res<crate::pbr::PbrMaterials>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    if crate::region::current() != Region::Nord {
+        return;
+    }
+    let Some(field) = field.filter(|f| f.is_current()) else {
+        return;
+    };
+    let straight = |step: usize| missions.done("qsa119") || reached(&missions, "qsa119", step + 1);
+    // L'asta: 2,4 m di rame, piegata di 50° finché non è raddrizzata.
+    let rod = |straight: bool| {
+        let tilt = if straight { 0.0 } else { 0.9 };
+        Transform::from_xyz(0.0, 0.8, 0.0).with_rotation(Quat::from_rotation_z(tilt))
+            * Transform::from_xyz(0.0, 1.2, 0.0)
+    };
+    if stones.is_empty() {
+        // La pietra degli edifici (PBR); prima che sia pronta, un grigio scuro qualunque.
+        let rock = pbr.map_or_else(
+            || {
+                materials.add(StandardMaterial {
+                    base_color: Color::srgb(0.36, 0.37, 0.34),
+                    perceptual_roughness: 0.95,
+                    ..default()
+                })
+            },
+            |p| p.get(crate::pbr::Mat::Stone),
+        );
+        let copper = materials.add(StandardMaterial {
+            base_color: Color::srgb(0.62, 0.38, 0.2),
+            metallic: 0.8,
+            perceptual_roughness: 0.4,
+            ..default()
+        });
+        for (i, (name, at, step)) in TALKING_STONES.into_iter().enumerate() {
+            let ground = field.height_at(at.x, at.y);
+            let stone = commands
+                .spawn((
+                    TalkingStone(i),
+                    Name::new(name),
+                    crate::scene::SceneNode,
+                    Transform::from_xyz(at.x, ground, at.y)
+                        .with_rotation(Quat::from_rotation_y(i as f32 * 1.7)),
+                    Visibility::default(),
+                    avian3d::prelude::RigidBody::Static,
+                    avian3d::prelude::Collider::sphere(0.7),
+                ))
+                .id();
+            let body = commands
+                .spawn((
+                    Mesh3d(meshes.add(crate::nature::rock(1.3 + i as f32 * 2.1))),
+                    MeshMaterial3d(rock.clone()),
+                    Transform::from_xyz(0.0, 0.15, 0.0).with_scale(Vec3::new(1.0, 1.1, 0.85)),
+                ))
+                .id();
+            let bar = commands
+                .spawn((
+                    Mesh3d(meshes.add(Cylinder::new(0.035, 2.4))),
+                    MeshMaterial3d(copper.clone()),
+                    rod(straight(step)),
+                ))
+                .id();
+            commands.entity(stone).add_children(&[body, bar]);
+        }
+        info!("[ATTO I] i sassi parlanti di Barnaba sono sulla collina");
+        return;
+    }
+    for (_, stone, children) in &stones {
+        let (_, _, step) = TALKING_STONES[stone.0];
+        if let Some(mut t) = children.get(1).and_then(|c| rods.get_mut(*c).ok()) {
+            let want = rod(straight(step));
+            if t.rotation != want.rotation {
+                *t = want;
+            }
+        }
     }
 }
 
@@ -340,7 +558,55 @@ fn bivouac_changes_hands(
 pub fn plugin(app: &mut App) {
     app.add_systems(
         Update,
-        (story_chests, story_marks, bivouac_changes_hands, horizon)
+        (
+            story_chests,
+            story_marks,
+            talking_stones,
+            bivouac_changes_hands,
+            horizon,
+        )
             .run_if(in_state(crate::AppState::Playing)),
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::inventory::{ItemKind, Relic};
+
+    #[test]
+    fn every_story_chest_has_its_contents() {
+        for (key, ..) in CHESTS {
+            assert!(chest_contents(key).is_some(), "{key} senza contenuto");
+        }
+        // Corrado chiede tre noduli di ferro lacustre (QS-A1-08): sulla riva ce ne sono tre.
+        let iron: u32 = CHESTS
+            .iter()
+            .filter_map(|(key, ..)| chest_contents(key))
+            .flatten()
+            .filter(|(k, _)| *k == ItemKind::Relic(Relic::LakeIron))
+            .map(|(_, n)| n)
+            .sum();
+        assert_eq!(iron, 3);
+    }
+
+    #[test]
+    fn the_talking_stones_follow_the_steps_of_barnaba() {
+        let steps: Vec<usize> = TALKING_STONES.iter().map(|(_, _, s)| *s).collect();
+        assert_eq!(steps, [3, 4, 5]);
+        let m = crate::quests::missions::Missions::default();
+        let q = m.list.iter().find(|q| q.id == "qsa119").expect("qsa119");
+        for (name, at, step) in TALKING_STONES {
+            assert!(
+                q.steps[step].goal.contains(name),
+                "la tappa {step} raddrizza {name}"
+            );
+            assert!(
+                q.steps[step]
+                    .when
+                    .contains(&crate::quests::missions::When::Near(at, 2.5)),
+                "{name} è dove dice la tappa"
+            );
+        }
+    }
 }

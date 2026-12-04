@@ -43,6 +43,8 @@ pub enum ItemKind {
     LeatherArmor,
     MailArmor,
     PlateArmor,
+    /// La Corazza di Ferro Bruno di Corrado (QS-A1-08): leggera, e la pioggia non la arrugginisce.
+    BrownIronArmor,
     /// L'Arco Maestro di Silvia (QS-14): frecce più forti e più tese.
     MasterBow,
     /// Lo Scudo dell'Orlo ricomposto da Ferruccio (QS-03): il miglior scudo dell'isola, più leggero.
@@ -137,12 +139,25 @@ pub enum Relic {
     WineskinNote,
     GoldenWax,
     BarnabaAmulet,
+    /// Atto I, secondarie del primo giro (ADR 0078).
+    TwinCompass,
+    OakWedges,
+    ReedCloak,
+    CipherCasket,
+    LakeIron,
+    OakCharcoal,
+    CopperBar,
+    MossSalve,
+    ElectrumBell,
+    EyeDrops,
+    SilverSpoon,
+    BarnabaMap,
 }
 
 impl Relic {
     /// Tutti gli oggetti di trama (serve ai test).
     #[cfg(test)]
-    pub const ALL: [Relic; 52] = [
+    pub const ALL: [Relic; 64] = [
         Relic::Tablet,
         Relic::MotherCoin,
         Relic::Quipu,
@@ -195,6 +210,18 @@ impl Relic {
         Relic::WineskinNote,
         Relic::GoldenWax,
         Relic::BarnabaAmulet,
+        Relic::TwinCompass,
+        Relic::OakWedges,
+        Relic::ReedCloak,
+        Relic::CipherCasket,
+        Relic::LakeIron,
+        Relic::OakCharcoal,
+        Relic::CopperBar,
+        Relic::MossSalve,
+        Relic::ElectrumBell,
+        Relic::EyeDrops,
+        Relic::SilverSpoon,
+        Relic::BarnabaMap,
     ];
 
     fn name(self) -> &'static str {
@@ -251,6 +278,18 @@ impl Relic {
             Relic::WineskinNote => "Biglietto dell'otre",
             Relic::GoldenWax => "Cera d'Oro delle Querce",
             Relic::BarnabaAmulet => "Amuleto di Barnaba",
+            Relic::TwinCompass => "Bussola Gemella",
+            Relic::OakWedges => "Cunei di quercia",
+            Relic::ReedCloak => "Mantello di giunchi",
+            Relic::CipherCasket => "Bauletto cifrato",
+            Relic::LakeIron => "Ferro lacustre",
+            Relic::OakCharcoal => "Carbone vivo di quercia",
+            Relic::CopperBar => "Sbarra di rame",
+            Relic::MossSalve => "Unguento di muschio bianco",
+            Relic::ElectrumBell => "Campana d'Elettro",
+            Relic::EyeDrops => "Collirio di eufrasia",
+            Relic::SilverSpoon => "Cucchiaio d'argento fenicio",
+            Relic::BarnabaMap => "Mappa a carboncino di Barnaba",
         }
     }
 
@@ -308,6 +347,18 @@ impl Relic {
             Relic::WineskinNote => "lettera",
             Relic::GoldenWax => "scatola-semi",
             Relic::BarnabaAmulet => "amuleto",
+            Relic::TwinCompass => "bussola",
+            Relic::OakWedges => "legname",
+            Relic::ReedCloak => "mantello",
+            Relic::CipherCasket => "scatola-semi",
+            Relic::LakeIron => "pietra",
+            Relic::OakCharcoal => "sacco-farina",
+            Relic::CopperBar => "chiave-rame",
+            Relic::MossSalve => "pozione",
+            Relic::ElectrumBell => "campanaccio",
+            Relic::EyeDrops => "pozione",
+            Relic::SilverSpoon => "medaglione",
+            Relic::BarnabaMap => "mappa-correnti",
         }
     }
 
@@ -429,6 +480,42 @@ impl Relic {
             Relic::BarnabaAmulet => {
                 "Un anello di rame intrecciato: con questo addosso, dice Barnaba, il temporale fa solo il solletico."
             }
+            Relic::TwinCompass => {
+                "Ottone del continente, gemella del mezzo astrolabio di Beppe: «Per nostro figlio Pietro: aspettaci a terra finché il mare non sarà quieto. Siamo vivi.»"
+            }
+            Relic::OakWedges => {
+                "Tre cunei di quercia stagionata di Tullio, per rinsaldare i pali della palafitta sott'acqua."
+            }
+            Relic::ReedCloak => {
+                "Intrecciato da Sira: l'acqua ci scivola sopra, e sott'acqua il fiato dura qualche secondo in più."
+            }
+            Relic::CipherCasket => {
+                "Il bauletto sepolto da Renzo e Sereno: dodici monete antiche e una lettera firmata da tre allievi del Viandante."
+            }
+            Relic::LakeIron => {
+                "Noduli rossicci raccolti sulla riva del Grande Lago: il ferro che la nebbia non mangia."
+            }
+            Relic::OakCharcoal => {
+                "Un sacco di carbone delle carbonaie del Fumo Nero: brucia caldo e senza fumo, buono per la forgia."
+            }
+            Relic::CopperBar => {
+                "Una sbarra di rame di Corrado: piantata in terra, scarica la corrente prima che arrivi alle mani."
+            }
+            Relic::MossSalve => {
+                "L'unguento di Mirta per le mani ustionate di Brenno, con un rametto di muschio bianco in più."
+            }
+            Relic::ElectrumBell => {
+                "Oro pallido e argento: la campana che tre anni fa divise Rocco e Brenno. Suonata, fa rizzare i capelli."
+            }
+            Relic::EyeDrops => {
+                "Gocce di eufrasia distillate da Mirta per gli occhi velati del vecchio Giona."
+            }
+            Relic::SilverSpoon => {
+                "Sul manico: «Mastro Barnaba — Primo Ingegnere dei Condotti di Luce Viva»."
+            }
+            Relic::BarnabaMap => {
+                "La piana disegnata a carbone da Barnaba: ogni luogo nascosto ha il suo punto di domanda."
+            }
         }
     }
 
@@ -486,7 +573,7 @@ impl Category {
 
 impl ItemKind {
     /// Tutti i tipi di oggetto.
-    pub const ALL: [ItemKind; 77] = [
+    pub const ALL: [ItemKind; 90] = [
         ItemKind::HealthPotion,
         ItemKind::Coin,
         ItemKind::ShortSword,
@@ -510,6 +597,7 @@ impl ItemKind {
         ItemKind::LeatherArmor,
         ItemKind::MailArmor,
         ItemKind::PlateArmor,
+        ItemKind::BrownIronArmor,
         ItemKind::MasterBow,
         ItemKind::RimShield,
         ItemKind::Relic(Relic::Tablet),
@@ -564,6 +652,18 @@ impl ItemKind {
         ItemKind::Relic(Relic::WineskinNote),
         ItemKind::Relic(Relic::GoldenWax),
         ItemKind::Relic(Relic::BarnabaAmulet),
+        ItemKind::Relic(Relic::TwinCompass),
+        ItemKind::Relic(Relic::OakWedges),
+        ItemKind::Relic(Relic::ReedCloak),
+        ItemKind::Relic(Relic::CipherCasket),
+        ItemKind::Relic(Relic::LakeIron),
+        ItemKind::Relic(Relic::OakCharcoal),
+        ItemKind::Relic(Relic::CopperBar),
+        ItemKind::Relic(Relic::MossSalve),
+        ItemKind::Relic(Relic::ElectrumBell),
+        ItemKind::Relic(Relic::EyeDrops),
+        ItemKind::Relic(Relic::SilverSpoon),
+        ItemKind::Relic(Relic::BarnabaMap),
     ];
 
     /// Peso reale di un'unità (kg). Monete e munizioni non pesano.
@@ -590,6 +690,10 @@ impl ItemKind {
             ItemKind::LeatherArmor => Some(5.0),
             ItemKind::MailArmor => Some(11.0),
             ItemKind::PlateArmor => Some(18.0),
+            ItemKind::BrownIronArmor => Some(7.0),
+            ItemKind::Relic(Relic::ReedCloak) => Some(1.0),
+            ItemKind::Relic(Relic::LakeIron) => Some(1.5),
+            ItemKind::Relic(Relic::OakCharcoal) => Some(4.0),
             ItemKind::MasterBow => Some(1.0),
             ItemKind::RimShield => Some(2.5),
             ItemKind::Relic(Relic::Focaccia) => Some(0.3),
@@ -614,7 +718,8 @@ impl ItemKind {
             | ItemKind::RimShield
             | ItemKind::LeatherArmor
             | ItemKind::MailArmor
-            | ItemKind::PlateArmor => Category::Defense,
+            | ItemKind::PlateArmor
+            | ItemKind::BrownIronArmor => Category::Defense,
             ItemKind::Arrow => Category::Ammo,
             ItemKind::HealthPotion | ItemKind::Apple | ItemKind::Fish | ItemKind::MulePotion => {
                 Category::Food
@@ -630,7 +735,11 @@ impl ItemKind {
             ItemKind::Coin | ItemKind::MasterKey => Category::Valuables,
             ItemKind::Relic(Relic::Focaccia) => Category::Food,
             ItemKind::Relic(
-                Relic::TyreLantern | Relic::NavigatorCloak | Relic::CopperGloves | Relic::FlourSack,
+                Relic::TyreLantern
+                | Relic::NavigatorCloak
+                | Relic::CopperGloves
+                | Relic::FlourSack
+                | Relic::ReedCloak,
             ) => Category::Gear,
             ItemKind::Relic(_) => Category::Keepsakes,
         }
@@ -662,6 +771,7 @@ impl ItemKind {
             ItemKind::LeatherArmor => "armatura-cuoio",
             ItemKind::MailArmor => "armatura-maglia",
             ItemKind::PlateArmor => "armatura-piastre",
+            ItemKind::BrownIronArmor => "armatura-maglia",
             ItemKind::MasterBow => "arco-maestro",
             ItemKind::RimShield => "scudo-orlo",
             ItemKind::Relic(r) => r.icon(),
@@ -706,6 +816,7 @@ impl ItemKind {
             ItemKind::LeatherArmor => "Armatura di cuoio",
             ItemKind::MailArmor => "Cotta di maglia",
             ItemKind::PlateArmor => "Armatura a piastre",
+            ItemKind::BrownIronArmor => "Corazza di Ferro Bruno",
             ItemKind::MasterBow => "Arco Maestro",
             ItemKind::RimShield => "Scudo dell'Orlo",
             ItemKind::Relic(r) => r.name(),
@@ -738,6 +849,9 @@ impl ItemKind {
             ItemKind::LeatherArmor => "Subisci il 15% di danno in meno. Leggera.",
             ItemKind::MailArmor => "Subisci il 30% di danno in meno.",
             ItemKind::PlateArmor => "Subisci il 45% di danno in meno. Pesante: corri meno.",
+            ItemKind::BrownIronArmor => {
+                "La corazza dei guardaboschi: il 35% di danno in meno, leggera, e la pioggia non la arrugginisce."
+            }
             ItemKind::MasterBow => "L'arco di Silvia: frecce più forti del 40% e più tese.",
             ItemKind::RimShield => {
                 "Due città, le stagioni e l'Oceano: riduce il danno del 70%, più leggero."
@@ -798,6 +912,7 @@ impl ItemKind {
             ItemKind::LeatherArmor => Some(0.85),
             ItemKind::MailArmor => Some(0.7),
             ItemKind::PlateArmor => Some(0.55),
+            ItemKind::BrownIronArmor => Some(0.65),
             _ => None,
         }
     }
@@ -856,6 +971,7 @@ impl ItemKind {
             ItemKind::LeatherArmor => Color::srgb(0.55, 0.35, 0.2),
             ItemKind::MailArmor => Color::srgb(0.6, 0.62, 0.66),
             ItemKind::PlateArmor => Color::srgb(0.75, 0.77, 0.8),
+            ItemKind::BrownIronArmor => Color::srgb(0.45, 0.32, 0.22),
             ItemKind::MasterBow => Color::srgb(0.45, 0.28, 0.12),
             ItemKind::RimShield => Color::srgb(0.7, 0.5, 0.25),
             ItemKind::Relic(r) => r.color(),
@@ -1413,7 +1529,8 @@ mod tests {
             assert!(ItemKind::ALL.contains(&k));
             // I ricordi pesano poco; l'equipaggiamento della trama (lanterna, mantello) un po' di più.
             let max = match r {
-                Relic::FlourSack => 5.5,
+                Relic::FlourSack | Relic::OakCharcoal => 5.5,
+                Relic::LakeIron => 2.0,
                 _ if k.category() == Category::Gear => 1.5,
                 _ => 0.5,
             };

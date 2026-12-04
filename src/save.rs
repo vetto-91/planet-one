@@ -293,6 +293,8 @@ fn read_container(text: &str) -> Option<ContainerKind> {
         ContainerKind::Barrel,
         ContainerKind::Chest,
         ContainerKind::Wardrobe,
+        ContainerKind::Nest,
+        ContainerKind::Heap,
     ]
     .into_iter()
     .find(|k| k.name() == text)

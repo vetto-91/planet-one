@@ -1,0 +1,425 @@
+# Missioni secondarie dell'Atto I, la Piana delle Brume (ADR 0078). Stesso formato di
+# prologo/secondarie.txt e atto1/missioni.txt. Fonte: Trama-Planet-One, documento 13 (QS-A1-01 … 19);
+# piano in docs/PIANO-ATTO-I.md. Primo giro: le secondarie che legano l'isola al continente e quelle
+# con le ricompense uniche. Si fanno in qualsiasi ordine, dopo l'arrivo a Fontebruma (mpa101).
+# Le casse e i sassi di queste missioni stanno in src/act_one.rs. Dopo aver cambiato le battute,
+# rigenerare le voci: scripts/gen_voci_prologo.py
+
+[missione qsa104]
+titolo: Il Diario nella Stazione Abbandonata
+sommario: Alla Lanterna Spezzata, a metà della piana, c'è una cassetta di cedro con un nome inciso che a Fontebruma nessuno conosce. Luce pensa che venga dall'isola.
+tipo: secondaria
+regione: nord
+dopo: mpa101
+
+[tappa]
+obiettivo: Parla con Luce, la staffetta, in piazza
+quando: parla Luce
+> Tu vieni dall'isola, vero? Allora forse sai leggere un nome che qui non dice niente a nessuno.
+> Alla Lanterna Spezzata, la vecchia stazione di posta a metà del sentiero, c'è una cassetta di cedro nel baule. Sul coperchio è inciso un nome: Lauro.
+> [se cassa-di-lauro] Le lettere sono per quella Rosa di cui ti ho parlato. Io non ho avuto il coraggio di portarle via: mi sembrava di rubare a un morto.
+> Prendila tu. Tu sai dov'è Fontevivo, e magari sai anche a chi spetta.
+
+[tappa]
+obiettivo: Prendi la cassetta di cedro nel baule della Lanterna Spezzata
+dove: 20 244
+quando: ha cassetta di cedro di lauro 1
+pensiero: Lettere legate con lo spago, una per ogni equinozio, tutte per Rosa di Fontevivo. Lauro non riattraversò mai lo Stretto: curò le lanterne del sentiero e quella della Torre Muschiosa, sperando che lei vedesse la luce da sud. In fondo alla cassetta, un anello di vetro azzurro.
+
+[tappa]
+obiettivo: Torna sull'isola di Fontevivo e porta le lettere di Lauro a Rosa
+dove: Rosa
+quando: parla Rosa
+prendi: cassetta di cedro di lauro 1
+> È la sua calligrafia, {nome}… Quarant'anni di equinozi, e non ne ha dimenticato nemmeno uno.
+> Allora quella luce che vedevo certe notti oltre la nebbia era davvero la sua mano. Non era la mia vecchia testa.
+> L'anello lo porto io, da oggi. Le lettere le leggerò piano, una per sera, finché bastano.
+> Grazie. Adesso posso guardare il mare senza più aspettare invano. E di' a quella ragazza che corre, lassù, che Rosa la ringrazia.
+karma: 5 #pieta hai portato a Rosa le lettere di Lauro dopo quarant'anni
+fiducia: Rosa 15
+fiducia: Luce 10
+monete: 25
+sblocca: lettere-di-lauro
+
+[missione qsa111]
+titolo: Il Debito del Corriere in Rosso
+sommario: Una squadra del Velo Spezzato cerca sulla costa sud il bauletto che Renzo e Sereno seppellirono prima di separarsi. Sereno vuole arrivarci prima di loro.
+tipo: secondaria
+regione: nord
+dopo: mpa101
+
+[tappa]
+obiettivo: Parla con Sereno, il mercante, in piazza
+quando: parla Sereno
+> Non qui in mezzo, {nome}. Vieni più vicino e fa' finta di guardare le lenti.
+> [se ladro-ucciso] Sull'isola un uomo col mantello rosso non è più tornato a casa. Si chiamava Renzo, ed era mio fratello di strada. Non ti chiedo conto: lo so com'era fatto.
+> [se ladro-risparmiato] Sull'isola hai lasciato vivere un uomo col mantello rosso. Si chiama Renzo, ed era mio fratello di strada. Te ne devo una, e adesso te ne chiedo un'altra.
+> [se ladro-patto] Hai stretto un patto con Renzo, sull'isola. Allora sai già che di lui ci si può fidare, a modo suo. Io e lui eravamo corrieri insieme.
+> Prima di separarci seppellimmo un bauletto sulla riva del Rio delle Betulle, vicino alla foce. Ora il Velo Spezzato manda due cercatori in mantello porpora a scavare proprio lì.
+> Arrivaci prima tu. Puoi passare piano, tra i giunchi, o mandarli via a modo tuo. Ma quel bauletto non deve finire nelle loro mani.
+
+[tappa]
+obiettivo: Recupera il bauletto sulla riva del Rio, vicino alla foce
+dove: 292 405
+nemici: 2 295 402 cercatori-velo
+quando: ha bauletto cifrato 1
+pensiero: Dentro il bauletto: dodici monete antiche, identiche a quelle del Viandante, e una lettera ingiallita firmata da tre ragazzi, Renzo, Sereno e Cassia, quando erano ancora i suoi allievi.
+
+[tappa]
+obiettivo: Riporta il bauletto a Sereno
+dove: Sereno
+quando: parla Sereno
+> Lo hai trovato. Fammi vedere… Dodici, come le sue. Le avevamo contate cento volte, quella notte.
+> E questa lettera. «Noi tre, Renzo, Sereno e Cassia, promettiamo al maestro di non usare mai quello che sappiamo per comprare un uomo.» L'avevo dimenticata.
+> Cassia è salita a sud, con la Compagnia. Renzo è rimasto sull'isola. E io vendo lenti in una piazza dove piove sempre.
+> L'oro è tuo, se lo vuoi: te lo sei guadagnato. Ma la lettera… quella vorrei che tornasse a chi ce l'ha insegnata.
+scegli: Tieni tu la lettera, e porta un saluto di pace al Viandante => prendi bauletto cifrato 1; karma 4 #pieta hai ricomposto la memoria dei tre allievi; fiducia Sereno 8; sblocca lettera-tre-allievi; monete 12
+scegli: Le monete antiche le tengo io => prendi bauletto cifrato 1; monete 24; karma -3 hai tenuto per te l'oro dei tre allievi; fiducia Sereno -4
+monete: 10
+
+[missione qsa108]
+titolo: La Corazza di Ferro Bruno
+sommario: L'umidità della piana mangia il ferro comune. Corrado vuole forgiarti la corazza dei vecchi guardaboschi, ma gli mancano il ferro del lago e il carbone buono.
+tipo: secondaria
+regione: nord
+dopo: mpa101
+
+[tappa]
+obiettivo: Parla con Corrado, il fabbro
+quando: parla Corrado
+> Guarda qua: una cotta nuova, un mese di nebbia, e già fiorisce di ruggine. Il ferro della piana non regge questa umidità.
+> I guardaboschi di una volta portavano la corazza di ferro bruno. Si fa col ferro lacustre, quei noduli rossicci che il Grande Lago lascia sulla riva sud, vicino all'Acquedotto.
+> Portamene tre. E un sacco di carbone vivo di quercia dalle carbonaie del Fumo Nero, a est: quello brucia caldo e non sporca il metallo.
+> Rocco e Brenno lo fanno. Se ci parli, parlaci uno alla volta: insieme non si parlano da anni.
+
+[tappa]
+obiettivo: Raccogli tre noduli di ferro lacustre sulla riva sud del Grande Lago
+dove: -110 236
+quando: ha ferro lacustre 3
+pensiero: Tre noduli pesanti, rossi di ruggine fuori e scuri dentro. Il ferro che la nebbia non mangia.
+
+[tappa]
+obiettivo: Chiedi un sacco di carbone vivo di quercia alle carbonaie del Fumo Nero
+dove: Rocco
+quando: parla Rocco
+> Carbone per Corrado? Per la corazza bruna? Allora vuole fare le cose per bene, quel testone.
+> [se fratelli-riconciliati] E per te, che hai rimesso pace fra me e mio fratello, il carbone è un regalo. Oggi e tutte le volte che vorrai.
+> [se non fratelli-riconciliati] Di solito sono dodici monete il sacco. Ma sei venuto fin qui nel fumo a piedi: lo segno sul conto di Corrado, che tanto paga sempre in ritardo.
+> Tienilo asciutto. Il carbone bagnato è come un uomo stanco: fa fumo e niente fuoco.
+dai: carbone vivo di quercia 1
+
+[tappa]
+obiettivo: Porta il ferro e il carbone a Corrado
+dove: Corrado
+quando: parla Corrado
+prendi: ferro lacustre 3
+prendi: carbone vivo di quercia 1
+> Bel ferro, e carbone di quello vero. Accendo la forgia.
+> Adesso mi servono due braccia al mantice: piano e fondo, come un respiro. Mettiti alla forgia e non mollare finché il ferro non canta.
+
+[tappa]
+obiettivo: Tieni vivo il fuoco al mantice della forgia di Corrado
+dove: -10.5 -280
+quando: vicino -10.5 -280 2.8
+pensiero: Tiri il mantice piano e fondo. Il carbone di quercia si fa bianco, il ferro lacustre diventa arancio e poi giallo, e Corrado lo batte a lungo, senza dire una parola.
+
+[tappa]
+obiettivo: Ritira la corazza da Corrado
+dove: Corrado
+quando: parla Corrado
+> Eccola. Ferro bruno, battuto e temprato nell'acqua del lago. Leggera come il cuoio, e la pioggia ci scivola sopra.
+> Non è roba da negozio: la porterai solo tu. Trattala bene, e lei tratterà bene te.
+dai: corazza di ferro bruno 1
+fiducia: Corrado 6
+
+[missione qsa117]
+titolo: Due Fuochi nella Stessa Cenere
+sommario: Alle carbonaie del Fumo Nero due fratelli vivono a diciotto metri l'uno dall'altro e da tre anni si parlano solo per interposta persona.
+tipo: secondaria
+regione: nord
+dopo: mpa101
+
+[tappa]
+obiettivo: Parla con Rocco, alle carbonaie del Fumo Nero
+dove: Rocco
+quando: parla Rocco
+> Sei venuto per il carbone o per curiosare? Se ti manda quello là, nella capanna di fronte, digli che il fumo va dove vuole lui.
+> Tre anni che non mi rivolge la parola. E ha ragione, a non farlo. Ma questo non glielo dire.
+> Vai, vai pure da lui. Tanto qui ci passano tutti, a fare la spola.
+
+[tappa]
+obiettivo: Parla con Brenno, nella capanna di fronte
+dove: Brenno
+quando: parla Brenno
+> Ti ha mandato lui? No, eh. Lui non manda nessuno: aspetta che il mondo capisca da solo.
+> Vedi questi guanti? Non me li tolgo mai. Sotto ci sono le mani che avevo, prima della campana.
+> Fanno male, la sera, con l'umido. A Fontebruma c'è un'erborista, Mirta… lei saprebbe cosa metterci. Ma io in piazza non ci scendo più.
+
+[tappa]
+obiettivo: Chiedi a Mirta un unguento per le mani ustionate di Brenno
+dove: Mirta
+quando: parla Mirta
+> Per Brenno? Brenno delle carbonaie? … Non guardarmi così, è il caldo del bollitore.
+> Muschio, cera e olio di betulla: per le ustioni vecchie non c'è niente di meglio. E ci metto questo rametto di muschio bianco. Lui sa perché.
+> Digli di metterlo la sera, prima del fuoco. E digli… niente. Digli solo di metterlo.
+dai: unguento di muschio bianco 1
+
+[tappa]
+obiettivo: Porta l'unguento a Brenno
+dove: Brenno
+quando: parla Brenno
+prendi: unguento di muschio bianco 1
+> Muschio bianco… Se l'è ricordato. Dopo tre anni.
+> Te lo dico, perché tanto mio fratello non lo dirà mai. Non è colpa sua. La campana sotto la carbonaia grande era legata a un cavo vivo: io ho toccato il filo per primo perché lui aveva gli stivali bagnati.
+> Se l'avesse preso lui, sarebbe rimasto secco. Io le mani le rifarei bruciare domani. Ma lui si è murato nella vergogna, e la campana è ancora là sotto.
+
+[tappa]
+obiettivo: Torna da Rocco e parlagli della campana
+dove: Rocco
+quando: parla Rocco
+> Te l'ha detto, allora. E ti ha detto anche che ha preso il filo per me? Lo sapevo. Lo so da tre anni.
+> La Campana d'Elettro è sotto la carbonaia grande, a nord. L'ho seppellita io, perché nessuno ci mettesse più le mani. Ma finché sta là sotto, sta anche fra noi due.
+> Tirarla fuori vuol dire toccare di nuovo quel cavo. Come pensi di fare?
+scegli: [ha guanti isolanti 1] Infilo i Guanti Isolanti di rame e la tiro fuori io => sblocca campana-guanti; fiducia Rocco 3
+scegli: [intelligenza 13] Piantiamo un palo di metallo nella terra bagnata: la corrente scende lì e non nelle mani => sblocca campana-palo; fiducia Rocco 3
+scegli: Chiederò a Corrado qualcosa per scaricare la corrente a terra => fiducia Rocco 1
+
+[tappa]
+obiettivo: A Fontebruma, chiedi a Corrado una sbarra di rame per scaricare la corrente
+dove: Corrado
+quando: parla Corrado
+> La campana sotto la carbonaia di Rocco? Quella che ha bruciato le mani a Brenno? Allora ci vuole rame, non coraggio.
+> [se campana-guanti] Hai i guanti di Ferruccio, bene. Ma un fabbro non si fida mai di una cosa sola: prendi anche questa.
+> [se campana-palo] Il palo nella terra bagnata è un'idea giusta. Il palo giusto è questo.
+> Una sbarra di rame: la pianti accanto alla campana, ci leghi il cavo, e la scossa va giù in terra invece che su per le braccia.
+> E se quei due testoni si riparlano, digli che mi devono ancora tre sacchi di carbone.
+dai: sbarra di rame 1
+
+[tappa]
+obiettivo: Dissotterra la Campana d'Elettro sotto la carbonaia grande
+dove: 336 318
+quando: vicino 336 318 3.5
+pensiero: Scavi nella cenere tiepida. Il cavo sfrigola e si scarica a terra in una scintilla azzurra, e la campana viene fuori pulita, oro pallido e argento. Rocco e Brenno attraversano lo spiazzo di cenere, piano, e si abbracciano senza dire niente.
+dai: campana d'elettro 1
+sblocca: fratelli-riconciliati
+
+[tappa]
+obiettivo: Saluta Brenno, alle carbonaie
+dove: Brenno
+quando: parla Brenno
+> Tre anni. Tre anni a guardarci attraverso il fumo come due cani alla catena.
+> Tieni la campana: da noi ha fatto già abbastanza danno, da te magari fa del bene. E il carbone per Corrado, da oggi, è regalo.
+> Domani scendo in piazza. Con le mani unte di muschio bianco, e i guanti in tasca.
+monete: 25
+karma: 5 #aiuto hai riconciliato i fratelli Rocco e Brenno
+fiducia: Rocco 8
+fiducia: Brenno 8
+
+[missione qsa116]
+titolo: Il Canto Cieco e la Cera d'Oro
+sommario: Nel bosco a sud-ovest, al Podere delle Querce Cave, il vecchio Giona ha gli occhi che bruciano per l'umidità, e di notte qualcuno saccheggia le arnie nei tronchi cavi.
+tipo: secondaria
+regione: nord
+dopo: mpa101
+
+[tappa]
+obiettivo: Parla con Mirta, l'erborista, in piazza
+dove: Mirta
+quando: parla Mirta
+> Vai verso sud-ovest? Allora fammi un favore. Al Podere delle Querce Cave c'è il vecchio Giona: ha gli occhi velati, e con quest'umido gli bruciano come braci.
+> Questo è collirio di eufrasia: due gocce la sera. Portaglielo tu, che io laggiù non ci arrivo.
+> E un consiglio: arriva con le armi nel fodero. Ada ha un figlio da proteggere, e il ferro sguainato lo vede prima ancora di vederti in faccia.
+dai: collirio di eufrasia 1
+
+[tappa]
+obiettivo: Al Podere delle Querce Cave, presentati ad Ada
+dove: Ada
+quando: parla Ada
+> Fermo lì. Chi ti manda, e cosa porti?
+> … Mirta? Il collirio per mio padre? Allora puoi entrare nell'orto. Ma tieni le mani lontane dall'elsa, e il ragazzo lontano dalle tue storie di guerra.
+> Mio padre è sotto il portico, vicino alle arnie. Parla piano: le api sentono la fretta.
+
+[tappa]
+obiettivo: Porta il collirio a Giona
+dove: Giona
+quando: parla Giona
+prendi: collirio di eufrasia 1
+> Eufrasia… Mirta non sbaglia mai le dosi. Ecco: brucia, e poi passa. Come quasi tutto.
+> Non vedo il tuo viso, {nome}, ma sento che cammini piano. Le api ti hanno già lasciato passare.
+> Mio nipote Milo muore dalla voglia di farti domande. Lasciagliene fare qualcuna: qui non passa mai nessuno.
+
+[tappa]
+obiettivo: Rispondi alle domande di Milo
+dove: Milo
+quando: parla Milo
+> Vieni dal mare? Dal mare vero, quello salato? È vero che non si vede la fine?
+> E che i pesci là sono grandi come una barca? E che l'acqua ti tiene a galla da sola, senza nuotare?
+scegli: Il mare si vede finire, ma poi ricomincia: dietro c'è sempre un'altra terra => fiducia Milo 5; fiducia Ada 3
+scegli: Il mare tiene a galla chi non ha paura. Un giorno lo vedrai => fiducia Milo 6
+scegli: Il mare è grande e pericoloso: meglio il bosco, per ora => fiducia Ada 6; fiducia Milo 2
+
+[tappa]
+obiettivo: Di sera, scaccia i saccheggiatori dalle arnie, senza fuoco vicino ai tronchi cavi
+dove: -366 338
+quando: ora 19 5
+nemici: 2 -366 338 predoni-miele
+quando: sbloccato predoni-miele-vinti
+pensiero: Le arnie nei tronchi cavi tornano a ronzare tranquille. Nessuna fiamma vicino alle querce: Ada, dalla porta, abbassa la forca.
+
+[tappa]
+obiettivo: Torna da Giona
+dove: Giona
+quando: parla Giona
+> Ada dice che le hai tenute lontane senza una scintilla vicino alle querce. Allora sei uno di cui ci si può fidare.
+> Dietro la casa c'è la Quercia Madre: dentro il tronco tengo la lira a sette corde di Leandro, il padre di Milo. Ascolta.
+> Questo è il Canto delle Acque. Leandro lo suonava al timone. Se un giorno lo sentirai nei fiordi oltre l'Arco, o nei porti del Sud, saprai che il ragazzo ha ancora un padre vivo.
+> E prendi la cera delle nostre arnie, e un po' di miele: tiene asciutti l'arco e la lanterna, e anche il cuore, quando piove.
+dai-se-manca: cera d'oro delle querce 1
+dai: pozione di cura 2
+karma: 4 #pieta hai curato Giona e difeso le arnie del Podere
+fiducia: Giona 8
+fiducia: Ada 8
+sblocca: canzone-di-leandro
+
+[missione qsa118]
+titolo: Le Case sull'Acqua che Non Affonda
+sommario: Alle Palafitte dei Giunchi le correnti del Grande Lago hanno scalzato due pali della casa grande. Sotto l'acqua c'è anche qualcosa che riguarda l'isola.
+tipo: secondaria
+regione: nord
+dopo: mpa101
+
+[tappa]
+obiettivo: Alle Palafitte dei Giunchi, sulla sponda nord-ovest del lago, parla con Tullio
+dove: Tullio
+quando: parla Tullio
+> Arrivato a nuoto o per la boscaglia? Tutt'e due le strade ti fanno onore, qui non ci viene nessuno per caso.
+> Le correnti di fondo hanno scalzato due pali della palafitta grande. Io ho le spalle buone ma il fiato corto, ormai. Tu sai stare sott'acqua?
+> Prendi questi cunei di quercia. Immergiti sotto la palafitta, dalla parte del lago, e battili fra i pali e la pietra del fondo.
+dai: cunei di quercia 1
+
+[tappa]
+obiettivo: Immergiti sotto la palafitta grande e incastra i cunei fra i pali
+dove: -190 112
+quando: vicino -190 112 7
+quando: sotto -2.0
+prendi: cunei di quercia 1
+pensiero: Batti i cunei fra i pali e la pietra, uno dopo l'altro. Sul fondale, fra le alghe, c'è la prua spezzata di una barca: la vernice azzurra e bianca delle barche di Fontevivo. Accanto, una cassa stagna cerchiata di bronzo.
+
+[tappa]
+obiettivo: Apri la cassa stagna sul fondale, accanto alla prua spezzata
+dove: -186 116
+quando: ha bussola gemella 1
+pensiero: Una bussola d'ottone, gemella del mezzo astrolabio che Beppe tiene sotto il letto a Fontevivo. Sul coperchio: «Per nostro figlio Pietro: aspettaci a terra finché il mare non sarà quieto. Siamo vivi.»
+
+[tappa]
+obiettivo: Mostra la bussola a Sira, alle palafitte
+dove: Sira
+quando: parla Sira
+> Allora l'hai trovata. Tullio non ha mai avuto il cuore di tirarla su.
+> Sette estati fa una barca dell'isola arrivò in pezzi alla bocca del Rio. Sopra c'erano un uomo e una donna mezzi assiderati, e non parlavano d'altro che del loro bambino rimasto con lo zio.
+> Li abbiamo curati qui, nella casa grande. Quando lo Stretto si richiuse, salirono oltre l'Arco, verso i cantieri dei fiordi, a cercare un legno d'alto mare per tornare. Quella cassa la lasciarono per lui.
+> Tienilo asciutto, questo: un mantello di giunchi intrecciati. L'acqua ci scivola sopra, e sotto il lago il fiato ti dura di più.
+dai: mantello di giunchi 1
+fiducia: Sira 6
+fiducia: Tullio 6
+
+[tappa]
+obiettivo: Torna a Fontevivo e porta la Bussola Gemella a Beppe
+dove: Beppe
+quando: parla Beppe
+> Questa… questa è la bussola di mio fratello. La riconoscerei fra mille: l'altra metà è nella scatola, sotto il mio letto.
+> «Siamo vivi.» Sette anni. Sette anni che li piango, e loro erano là, oltre lo Stretto, a scaldarsi nelle case dei pescatori.
+> Non so se ridere o piangere, {nome}. Faccio tutt'e due, ecco. Va' da Pietro. Diglielo tu: io adesso non ci riesco.
+
+[tappa]
+obiettivo: Porta la notizia a Pietro
+dove: Pietro
+quando: parla Pietro
+prendi: bussola gemella 1
+> Vivi? La mamma e il papà… sono vivi davvero?
+> Lo sapevo! Lo zio diceva che il mare non restituisce niente, ma io lo sapevo!
+> Va bene. Li aspetto a terra, come c'è scritto. Ma tu, quando salirai oltre l'Arco, cercali per me. Promesso?
+karma: 5 #onesta hai portato a Pietro e Beppe la prova che i suoi genitori sono vivi
+fiducia: Pietro 12
+fiducia: Beppe 10
+monete: 15
+sblocca: genitori-pietro-vivi
+
+[missione qsa119]
+titolo: Il Cucchiaio di Barnaba e i Sassi che Parlano
+sommario: Sull'unica collina della piana, a est, l'eremita Barnaba agita un mestolo: qualcuno gli ha rubato il cucchiaio buono, e la burrasca ha piegato le aste di rame dei suoi sassi.
+tipo: secondaria
+regione: nord
+dopo: mpa101
+
+[tappa]
+obiettivo: Sali sulla Collina di Barnaba, a est, e parla con l'eremita
+dove: Barnaba
+quando: parla Barnaba
+> Alt! Chi sale sulla collina deve rispondere all'indovinello dell'acqua. Regola antica, l'ho inventata ieri.
+> È la goccia che diventa lago, o il lago che si allarga per salutare la goccia?
+scegli: È la goccia che diventa lago, ma solo se il lago la aspetta => fiducia Barnaba 6
+scegli: È il lago che saluta: la goccia arriva e lui si fa più grande per farle posto => fiducia Barnaba 6
+scegli: Ma che domanda è? Sei proprio matto => fiducia Barnaba -5
+
+[tappa]
+obiettivo: Ascolta che cosa è successo a Barnaba
+dove: Barnaba
+quando: parla Barnaba
+> Bene, bene. Adesso la faccenda seria. Mi hanno rubato il cucchiaio buono. Quello d'argento, quello che parla.
+> È stata la gazza. Ha il nido nella grande quercia giù a ovest, verso il bivio. Ruba tutto quello che luccica, come certi esattori.
+> E poi la burrasca della settimana scorsa mi ha piegato le aste di rame attorno a Sasso Severo, a Zio Muschio e a Sasso Muto. Se arriva il temporale con le aste storte, i sassi non possono rispondere.
+
+[tappa]
+obiettivo: Trova il nido della gazza, caduto ai piedi della grande quercia a ovest della collina
+dove: 303 44
+quando: ha cucchiaio d'argento fenicio 1
+pensiero: Nel nido buttato giù dalla burrasca, fra un bottone e due chiodi: un cucchiaio d'argento. Sul manico, inciso con cura: «Mastro Barnaba — Primo Ingegnere dei Condotti di Luce Viva».
+
+[tappa]
+obiettivo: Raddrizza l'asta di rame di Sasso Severo, a est della casa
+dove: 372 38
+quando: vicino 372 38 2.5
+pensiero: Sasso Severo. L'asta di rame era piegata come un giunco: la raddrizzi e la ripianti dritta nella pietra.
+
+[tappa]
+obiettivo: Raddrizza l'asta di rame di Zio Muschio, a ovest
+dove: 344 30
+quando: vicino 344 30 2.5
+pensiero: Zio Muschio, coperto di licheni. Raddrizzi l'asta, e il filo di rame che la lega agli altri sassi torna teso.
+
+[tappa]
+obiettivo: Raddrizza l'asta di rame di Sasso Muto, a sud della casa
+dove: 364 58
+quando: vicino 364 58 2.5
+pensiero: Sasso Muto. L'ultima asta torna dritta. Da ovest arriva un vento freddo che sa di pioggia.
+
+[tappa]
+obiettivo: Riporta il cucchiaio a Barnaba
+dove: Barnaba
+quando: parla Barnaba
+prendi: cucchiaio d'argento fenicio 1
+> Il cucchiaio! E le aste dritte! Senti il vento? Ecco, arriva. Arriva proprio adesso.
+> Non scappare. Resta qui con me, in mezzo ai sassi. Guarda bene.
+tempo: 18 0 temporale
+
+[tappa]
+obiettivo: Resta sulla collina durante il temporale
+dove: 360 40
+quando: meteo temporale
+quando: vicino 360 40 22
+pensiero: Un lampo bianco cade dritto sulla collina. La rete di rame dei sassi lo beve in un sibilo, senza bruciare un filo d'erba. Barnaba ride piano, poi smette di ridere.
+
+[tappa]
+obiettivo: Parla con Barnaba, dopo il fulmine
+dove: Barnaba
+quando: parla Barnaba
+> Dieci anni fa il cavo della Luce Viva si spezzò sotto la piana, in una notte come questa. Il bosco cominciò a bruciare dal basso, e il fuoco andava verso Fontebruma.
+> Io ero il primo ingegnere dei condotti. Ho tenuto i due capi del cavo con queste mani finché non ho chiuso il giro. La scossa mi è passata dentro, e un po' della mia testa è rimasta là.
+> Ma i sassi li avevo già piantati. Da allora nessun fulmine ha più bruciato la piana. Nessuno lo sa, e va bene così: un matto non deve niente a nessuno.
+> Tieni questo anello di rame: con lui addosso il temporale fa solo il solletico. E la mia mappa: ci ho segnato tutti i posti della piana. Anche quelli che non dovrei.
+dai-se-manca: amuleto di barnaba 1
+dai: mappa a carboncino di barnaba 1
+karma: 4 #pieta hai ascoltato il segreto di Barnaba
+fiducia: Barnaba 10
+sblocca: mappa-sentieri-barnaba

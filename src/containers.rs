@@ -50,6 +50,9 @@ pub enum ContainerKind {
     Barrel,
     Chest,
     Wardrobe,
+    /// Fuori dalle case (Atto I, ADR 0078): il nido di una gazza e un mucchietto sulla riva.
+    Nest,
+    Heap,
 }
 
 impl ContainerKind {
@@ -60,6 +63,8 @@ impl ContainerKind {
             ContainerKind::Barrel => "botte",
             ContainerKind::Chest => "baule",
             ContainerKind::Wardrobe => "armadio",
+            ContainerKind::Nest => "nido",
+            ContainerKind::Heap => "mucchio",
         }
     }
 
@@ -71,6 +76,7 @@ impl ContainerKind {
             ContainerKind::Barrel => 7.0,
             ContainerKind::Chest => 8.0,
             ContainerKind::Wardrobe => 10.0,
+            ContainerKind::Nest | ContainerKind::Heap => 5.0,
         }
     }
 
@@ -319,6 +325,7 @@ pub fn starting_items(
                 out.push((Coin, n(2, 1, 6)));
             }
         }
+        (K::Nest | K::Heap, _) => {}
     }
     out.extend(clue);
     out

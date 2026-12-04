@@ -102,3 +102,4 @@ Pro, contro, impatto sul codice e sulla roadmap.
 | 0075 | Le funzioni chieste nella beta 067 | accettato |
 | 0076 | Atto I: la trama principale della Piana delle Brume | accettato |
 | 0077 | Atto I: i segreti di Fontebruma e della piana | accettato |
+| 0078 | Atto I: le secondarie del primo giro | accettato |
