@@ -2,6 +2,7 @@
 
 - Stato: accettato
 - Data: 2026-12-04
+- Versione: v0.0.99.0
 
 ## Contesto
 

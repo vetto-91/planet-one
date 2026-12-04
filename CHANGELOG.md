@@ -4,6 +4,8 @@ Formato versione: `vMAJOR.MINOR.FEATURE.BUGFIX` (vedi [docs/VERSIONING.md](docs/
 
 ## In sviluppo
 
+## v0.0.99.0 — Atto I, i dodici eventi della piana (2026-12-04)
+
 Atto I, i dodici eventi della Piana delle Brume (ADR 0079):
 - **Dodici incontri** che capitano passando dal posto giusto all'ora e col meteo giusti: Martino
   smarrito nella nebbia, le voci sotto la tettoia quando piove, il cervo bianco all'alba, la barca
