@@ -77,7 +77,8 @@ domattina».
 - All'orizzonte compaiono due sagome:
   - a sud l'isola col faro, nella direzione giusta della mappa comune ma più vicina del vero e ridotta
     in proporzione, perché la camera vede fino a 1 km;
-  - a nord la muraglia di basalto, neve e ghiacciai dell'Altopiano.
+  - a nord la muraglia di basalto e neve dell'Altopiano, senza la nebbia di distanza del
+    motore (colori già velati), altrimenti la neve non si vedrebbe.
 
 **I bivi.**
 - **Nereo:** tre risposte (equilibrio, luce aperta, velo selettivo).
@@ -109,6 +110,6 @@ domattina».
 ## Conseguenze
 
 - I copioni `atto1-a`, `atto1-b` e `atto1-c` giocano le cinque missioni dall'approdo all'Arco;
-  `nord-mattino` controlla Fontebruma all'alba.
+  `nord-mattino` controlla Fontebruma all'alba, `atto1-orizzonte` le sagome dalla torre.
 - Con l'Atto II la tappa dell'Arco diventerà un viaggio (`viaggio`) invece di un racconto.
 - `scripts/assign_voci.py` aveva perso il profilo del Giocatore: ora è fra i personaggi extra.

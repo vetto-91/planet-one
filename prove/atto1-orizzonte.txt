@@ -1,0 +1,27 @@
+# Atto I (ADR 0076): a cielo aperto, dalla cima della Torre Muschiosa, l'isola col faro a sud e la
+# muraglia dell'Altopiano a nord.
+god on
+ia off
+missioni on
+missione mp01 30
+missione mp03 30
+missione mp04 30
+missione mp05 30
+missione mpa101 30
+missione mpa102 30
+missione mpa103 30
+missione mpa104 30
+regione nord
+attendi regione = nord 120
+attendi app = Playing 90
+meteo sereno
+ora 9
+tp -235 40 20
+aspetta 6
+camera 0 4 8
+aspetta 2
+foto nord
+camera 180 4 8
+aspetta 2
+foto sud
+esci

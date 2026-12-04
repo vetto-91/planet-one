@@ -109,7 +109,6 @@ fn horizon(
     let red = mat(&mut materials, Color::srgb(0.66, 0.3, 0.3));
     let basalt = mat(&mut materials, Color::srgb(0.3, 0.33, 0.4));
     let snow = mat(&mut materials, Color::srgb(0.88, 0.92, 0.98));
-    let ice = mat(&mut materials, Color::srgb(0.66, 0.78, 0.9));
     let root = commands
         .spawn((
             Horizon,
@@ -142,7 +141,7 @@ fn horizon(
                 .id(),
         );
     }
-    // La muraglia: picchi di basalto con la neve in cima e lingue di ghiacciaio fra l'uno e l'altro.
+    // La muraglia: picchi di basalto con la neve in cima.
     for k in 0..34 {
         let x = -1250.0 + k as f32 * 76.0;
         let h01 = crate::world_props::hash01(Vec2::new(x, RIDGE_Z), 3.0);
@@ -163,23 +162,12 @@ fn horizon(
         parts.push(
             commands
                 .spawn((
-                    Mesh3d(meshes.add(Cone::new(radius * 0.4, cap))),
+                    Mesh3d(meshes.add(Cone::new(radius * 0.355, cap))),
                     MeshMaterial3d(snow.clone()),
                     Transform::from_xyz(x, height - 10.0 - cap / 2.0 + 1.0, z),
                 ))
                 .id(),
         );
-        if k % 3 == 1 {
-            parts.push(
-                commands
-                    .spawn((
-                        Mesh3d(meshes.add(Cuboid::new(46.0, height * 0.55, 30.0))),
-                        MeshMaterial3d(ice.clone()),
-                        Transform::from_xyz(x + 38.0, height * 0.27 - 10.0, z + radius * 0.55),
-                    ))
-                    .id(),
-            );
-        }
     }
     commands.entity(root).add_children(&parts);
     info!("[ATTO I] all'orizzonte: l'isola a sud, l'Altopiano a nord");
