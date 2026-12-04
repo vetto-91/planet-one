@@ -122,12 +122,27 @@ pub enum Relic {
     SealedOrders,
     RunicHorn,
     PassMaps,
+    /// Atto I, segreti di Fontebruma (ADR 0077): sette indizi nei mobili, quattro carte in tasca,
+    /// la cera di Ada e l'amuleto di Barnaba.
+    FoundersDiary,
+    HiddenRations,
+    FalseBottomPlan,
+    SigurdLetter,
+    CedarBox,
+    NorthStarNotes,
+    CharcoalSchema,
+    PurpleCipher,
+    DriedFlower,
+    ShieldNote,
+    WineskinNote,
+    GoldenWax,
+    BarnabaAmulet,
 }
 
 impl Relic {
     /// Tutti gli oggetti di trama (serve ai test).
     #[cfg(test)]
-    pub const ALL: [Relic; 39] = [
+    pub const ALL: [Relic; 52] = [
         Relic::Tablet,
         Relic::MotherCoin,
         Relic::Quipu,
@@ -167,6 +182,19 @@ impl Relic {
         Relic::SealedOrders,
         Relic::RunicHorn,
         Relic::PassMaps,
+        Relic::FoundersDiary,
+        Relic::HiddenRations,
+        Relic::FalseBottomPlan,
+        Relic::SigurdLetter,
+        Relic::CedarBox,
+        Relic::NorthStarNotes,
+        Relic::CharcoalSchema,
+        Relic::PurpleCipher,
+        Relic::DriedFlower,
+        Relic::ShieldNote,
+        Relic::WineskinNote,
+        Relic::GoldenWax,
+        Relic::BarnabaAmulet,
     ];
 
     fn name(self) -> &'static str {
@@ -210,6 +238,19 @@ impl Relic {
             Relic::SealedOrders => "Ordini Sigillati",
             Relic::RunicHorn => "Corno Runico di Passo",
             Relic::PassMaps => "Mappe dei passi glaciali",
+            Relic::FoundersDiary => "Diario dei primi fondatori",
+            Relic::HiddenRations => "Bende e razioni nascoste",
+            Relic::FalseBottomPlan => "Disegno del doppio fondo",
+            Relic::SigurdLetter => "Lettera allo Jarl Sigurd",
+            Relic::CedarBox => "Cassetta di cedro di Lauro",
+            Relic::NorthStarNotes => "Taccuino delle stelle del Nord",
+            Relic::CharcoalSchema => "Schema elettrico a carboncino",
+            Relic::PurpleCipher => "Cifrario su pergamena porpora",
+            Relic::DriedFlower => "Fiore secco di muschio bianco",
+            Relic::ShieldNote => "Nota di consegna degli scudi",
+            Relic::WineskinNote => "Biglietto dell'otre",
+            Relic::GoldenWax => "Cera d'Oro delle Querce",
+            Relic::BarnabaAmulet => "Amuleto di Barnaba",
         }
     }
 
@@ -254,6 +295,19 @@ impl Relic {
             Relic::SealedOrders => "ordini",
             Relic::RunicHorn => "corno",
             Relic::PassMaps => "mappe-passi",
+            Relic::FoundersDiary => "pagine-antiche",
+            Relic::HiddenRations => "sacco-farina",
+            Relic::FalseBottomPlan => "mappa-correnti",
+            Relic::SigurdLetter => "lettera",
+            Relic::CedarBox => "scatola-semi",
+            Relic::NorthStarNotes => "taccuino",
+            Relic::CharcoalSchema => "mappa-secche",
+            Relic::PurpleCipher => "pagine-antiche",
+            Relic::DriedFlower => "scatola-semi",
+            Relic::ShieldNote => "lettera",
+            Relic::WineskinNote => "lettera",
+            Relic::GoldenWax => "scatola-semi",
+            Relic::BarnabaAmulet => "amuleto",
         }
     }
 
@@ -336,6 +390,45 @@ impl Relic {
             Relic::PassMaps => {
                 "I sentieri dell'Altopiano, segnati a carbone da un soldato che li ha percorsi."
             }
+            Relic::FoundersDiary => {
+                "Le pagine di Vieri, Don Anselmo e un terzo compagno: «Sotto le otto lastre della Fonte, una stanza asciutta»."
+            }
+            Relic::HiddenRations => {
+                "Pane secco, bende pulite e una ciotola: qualcuno, in soffitta, ne ha bisogno ogni giorno."
+            }
+            Relic::FalseBottomPlan => {
+                "Il Ponte Coperto disegnato da Brando: sotto la terza asse a monte, un anello e un passaggio."
+            }
+            Relic::SigurdLetter => {
+                "Sigillata da Dario: «I contadini di Fontebruma non sono pedine da lasciare ai lupi»."
+            }
+            Relic::CedarBox => {
+                "Lettere mai spedite a una certa Rosa, e un anello: le ha scritte Lauro, il guardiano della torre."
+            }
+            Relic::NorthStarNotes => {
+                "Le aurore dell'Altopiano annotate con la Völva Astrid, e un nome: Kematef."
+            }
+            Relic::CharcoalSchema => {
+                "I «sassi parlanti» di Barnaba disegnati da un ingegnere: una gabbia contro i fulmini."
+            }
+            Relic::PurpleCipher => {
+                "Segni del Velo Spezzato su porpora di Tiro: in un angolo, il nome di Renzo."
+            }
+            Relic::DriedFlower => {
+                "Un fiore della bruma, tenuto con cura da tre anni: viene dalla bancarella di Mirta."
+            }
+            Relic::ShieldNote => {
+                "«Tre scudi ribattuti, dietro il ceppo fuori Porta Nord.» Senza firma, con la mano di Corrado."
+            }
+            Relic::WineskinNote => {
+                "«La chiave della torre: sotto il fondo della panca, nell'otre vuoto. Non dirlo a Dario.»"
+            }
+            Relic::GoldenWax => {
+                "La cera delle arnie di Giona e Ada: tiene asciutti l'arco e la lanterna sotto la pioggia."
+            }
+            Relic::BarnabaAmulet => {
+                "Un anello di rame intrecciato: con questo addosso, dice Barnaba, il temporale fa solo il solletico."
+            }
         }
     }
 
@@ -393,7 +486,7 @@ impl Category {
 
 impl ItemKind {
     /// Tutti i tipi di oggetto.
-    pub const ALL: [ItemKind; 64] = [
+    pub const ALL: [ItemKind; 77] = [
         ItemKind::HealthPotion,
         ItemKind::Coin,
         ItemKind::ShortSword,
@@ -458,6 +551,19 @@ impl ItemKind {
         ItemKind::Relic(Relic::SealedOrders),
         ItemKind::Relic(Relic::RunicHorn),
         ItemKind::Relic(Relic::PassMaps),
+        ItemKind::Relic(Relic::FoundersDiary),
+        ItemKind::Relic(Relic::HiddenRations),
+        ItemKind::Relic(Relic::FalseBottomPlan),
+        ItemKind::Relic(Relic::SigurdLetter),
+        ItemKind::Relic(Relic::CedarBox),
+        ItemKind::Relic(Relic::NorthStarNotes),
+        ItemKind::Relic(Relic::CharcoalSchema),
+        ItemKind::Relic(Relic::PurpleCipher),
+        ItemKind::Relic(Relic::DriedFlower),
+        ItemKind::Relic(Relic::ShieldNote),
+        ItemKind::Relic(Relic::WineskinNote),
+        ItemKind::Relic(Relic::GoldenWax),
+        ItemKind::Relic(Relic::BarnabaAmulet),
     ];
 
     /// Peso reale di un'unità (kg). Monete e munizioni non pesano.

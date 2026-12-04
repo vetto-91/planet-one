@@ -49,7 +49,7 @@ una data passata porta all'anno dopo.
 - I segreti di Dalia e Corrado che servono al Bivacco (dal documento 12).
 - Voci delle battute, voce narrante della scena finale, copioni del pilota per ogni missione.
 
-### A1.2 — Fontebruma: segreti, indizi e pedinamenti
+### A1.2 — Fontebruma: segreti, indizi e pedinamenti — fatta, ADR 0077
 
 Dal documento 12, §1 e §5: i segreti dei dodici abitanti, i sette indizi nei mobili, le quattro
 carte da sfilare in tasca, i quattro pedinamenti serali nella nebbia.

@@ -15,7 +15,8 @@ use std::sync::Mutex;
 
 use bevy::prelude::*;
 
-use crate::inventory::ItemKind;
+use crate::inventory::{ItemKind, Relic};
+use crate::region::Region;
 
 pub const ACQUAINTANCE: i32 = 10;
 pub const FRIEND: i32 = 30;
@@ -168,56 +169,90 @@ impl Secrets {
 }
 
 /// Indizi: oggetti che, letti, rivelano il segreto di qualcuno senza la sua confidenza
-/// (la «via degli indizi», ADR 0045). Chi è il proprietario del segreto, e in quale edificio si trova.
-pub const CLUES: [(crate::inventory::Relic, &str, &str); 7] = [
-    (crate::inventory::Relic::NightLog, "Ettore", "faro"),
-    (crate::inventory::Relic::SeedBox, "Gino", "mulino"),
+/// (la «via degli indizi», ADR 0045). Chi è il proprietario del segreto, in quale edificio si trova
+/// (per tipo, «faro», o una casa precisa come in `abitanti.txt`, «casa-media 0») e in quale regione:
+/// sull'isola e sul continente ci sono edifici con lo stesso nome (ADR 0077).
+pub const CLUES: [(Relic, &str, &str, Region); 14] = [
+    (Relic::NightLog, "Ettore", "faro", Region::Isola),
+    (Relic::SeedBox, "Gino", "mulino", Region::Isola),
     (
-        crate::inventory::Relic::GrandfatherLetter,
+        Relic::GrandfatherLetter,
         "Osvaldo",
         "locanda",
+        Region::Isola,
     ),
-    (crate::inventory::Relic::HuntingNotes, "Silvia", "arcere"),
-    // Una casa precisa si indica come in `abitanti.txt` («tipo n-esima»).
+    (Relic::HuntingNotes, "Silvia", "arcere", Region::Isola),
     (
-        crate::inventory::Relic::BrokenAstrolabe,
+        Relic::BrokenAstrolabe,
         "Beppe",
         "casa-media 0",
+        Region::Isola,
+    ),
+    (Relic::ApprodiPages, "Don Anselmo", "chiesa", Region::Isola),
+    (Relic::LauroMedallion, "Rosa", "torre-rovina", Region::Isola),
+    // Fontebruma e la piana (Trama-Planet-One/12, §5.1).
+    (
+        Relic::FoundersDiary,
+        "Anziano Vieri",
+        "casa-grande 0",
+        Region::Nord,
+    ),
+    (Relic::HiddenRations, "Dalia", "locanda", Region::Nord),
+    (
+        Relic::FalseBottomPlan,
+        "Brando",
+        "casa-grande 1",
+        Region::Nord,
     ),
     (
-        crate::inventory::Relic::ApprodiPages,
-        "Don Anselmo",
-        "chiesa",
+        Relic::SigurdLetter,
+        "Capitano Dario",
+        "caserma",
+        Region::Nord,
+    ),
+    // La Lanterna Spezzata è la terza casa media del continente.
+    (Relic::CedarBox, "Luce", "casa-media 2", Region::Nord),
+    (
+        Relic::NorthStarNotes,
+        "Nereo",
+        "casa-piccola 7",
+        Region::Nord,
     ),
     (
-        crate::inventory::Relic::LauroMedallion,
-        "Rosa",
-        "torre-rovina",
+        Relic::CharcoalSchema,
+        "Barnaba",
+        "casa-piccola 10",
+        Region::Nord,
     ),
 ];
 
 /// Indizi che si portano in tasca: con le Dita di Mercurio vengono via insieme alle monete (ADR 0055).
-pub const POCKET_CLUES: [(crate::inventory::Relic, &str); 3] = [
-    (crate::inventory::Relic::MartaNote, "Gino"),
-    (crate::inventory::Relic::LeatherProfile, "Guardia Gino"),
-    (crate::inventory::Relic::PoemBook, "Guardia Mario"),
+pub const POCKET_CLUES: [(Relic, &str); 7] = [
+    (Relic::MartaNote, "Gino"),
+    (Relic::LeatherProfile, "Guardia Gino"),
+    (Relic::PoemBook, "Guardia Mario"),
+    (Relic::PurpleCipher, "Sereno"),
+    (Relic::DriedFlower, "Brenno"),
+    (Relic::ShieldNote, "Corrado"),
+    (Relic::WineskinNote, "Guardia Tancredi"),
 ];
 
 /// L'indizio in tasca a `owner`, se ne ha uno.
-pub fn pocket_clue(owner: &str) -> Option<crate::inventory::Relic> {
+pub fn pocket_clue(owner: &str) -> Option<Relic> {
     POCKET_CLUES
         .iter()
         .find(|(_, o)| o.eq_ignore_ascii_case(owner))
         .map(|(r, _)| *r)
 }
 
-/// L'indizio che sta nel primo mobile di un edificio (se ce n'è uno): per tipo («faro») o per casa
-/// precisa («casa-media 0»).
-pub fn clue_in(building: &str) -> Option<crate::inventory::Relic> {
+/// L'indizio che sta nel primo mobile di un edificio della regione corrente (se ce n'è uno): per
+/// tipo («faro») o per casa precisa («casa-media 0»).
+pub fn clue_in(building: &str) -> Option<Relic> {
+    let region = crate::region::current();
     CLUES
         .iter()
-        .find(|(_, _, b)| *b == building)
-        .map(|(r, ..)| *r)
+        .find(|(_, _, b, r)| *b == building && *r == region)
+        .map(|(relic, ..)| *relic)
 }
 
 /// Karma del personaggio, fiducia degli abitanti e segreti scoperti.
@@ -610,7 +645,7 @@ pub fn read_clues(
     if !inventory.is_changed() {
         return;
     }
-    let clues = CLUES.iter().map(|(r, o, _)| (*r, *o)).chain(POCKET_CLUES);
+    let clues = CLUES.iter().map(|(r, o, ..)| (*r, *o)).chain(POCKET_CLUES);
     for (relic, owner) in clues {
         if inventory.qty(ItemKind::Relic(relic)) == 0
             || karma.knows_secret(owner)
@@ -726,8 +761,16 @@ mod tests {
     #[test]
     fn every_villager_has_a_complete_secret() {
         let secrets = Secrets::default();
-        // L'isola (26) e, dell'Atto I, Dalia e Corrado (ADR 0076).
-        assert_eq!(secrets.0.len(), 28);
+        // L'isola (26) e i 22 abitanti stabili della Piana delle Brume (ADR 0076 e 0077).
+        assert_eq!(secrets.0.len(), 48);
+        // Chi ha una casa sul continente ha un segreto (Gaspare è lo stesso dell'isola).
+        let nord = include_str!("../assets/world/nord/abitanti.txt");
+        for block in nord.split("\n[").skip(1) {
+            let name = block.split(']').next().unwrap_or_default();
+            if block.contains("\ncasa:") {
+                assert!(secrets.of(name).is_some(), "{name}: senza segreto");
+            }
+        }
         for s in &secrets.0 {
             assert!(!s.dear.is_empty(), "{}: manca «caro»", s.name);
             assert!(s.gift.is_some(), "{}: manca il dono", s.name);
@@ -786,7 +829,8 @@ mod tests {
     #[test]
     fn clues_lie_in_the_first_furniture_of_their_building() {
         use crate::containers::{ContainerKind, starting_items};
-        for (relic, owner, building) in CLUES {
+        for (relic, owner, building, region) in CLUES {
+            crate::region::set(region);
             assert!(Secrets::default().of(owner).is_some(), "{owner}");
             assert_eq!(clue_in(building), Some(relic));
             // Una casa precisa («casa-media 0») è il tipo più il numero della casa.
@@ -799,6 +843,11 @@ mod tests {
             let other = starting_items(ContainerKind::Chest, kind, home, "12:0:1");
             assert!(!other.contains(&(ItemKind::Relic(relic), 1)));
         }
+        // Gli edifici con lo stesso nome nelle due regioni hanno indizi diversi.
+        assert_eq!(clue_in("locanda"), Some(Relic::HiddenRations));
+        crate::region::set(Region::Isola);
+        assert_eq!(clue_in("locanda"), Some(Relic::GrandfatherLetter));
+        assert_eq!(clue_in("caserma"), None);
         assert_eq!(clue_in("casetta"), None);
         // Le altre case medie non hanno l'astrolabio di Beppe.
         let elsewhere =

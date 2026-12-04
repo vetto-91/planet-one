@@ -269,8 +269,8 @@ segreto: Scrive poesie su un taccuino. E ha notato che il giorno dell'equinozio 
 > Il ventuno di marzo, al tramonto, l'ombra del tetto del santuario cade sul pozzo. E se continui la riga, arrivi alla grotta.
 > Santuario, pozzo, grotta. In fila. Chi ha costruito quest'isola non metteva le cose a caso.
 
-# Atto I, la Piana delle Brume (ADR 0076; Trama-Planet-One/12). Gli altri abitanti di Fontebruma
-# arriveranno con la fase A1.2.
+# Atto I, la Piana delle Brume (ADR 0076 e 0077; Trama-Planet-One/12): Fontebruma, i solitari del lago,
+# i nuclei isolati e l'eremo della collina.
 
 [Dalia]
 caro: chi rinfodera le armi sulla soglia, un piatto caldo offerto a chi trema, le liti spente con le parole
@@ -291,3 +291,202 @@ segreto: Di notte ripara in segreto gli scudi spezzati dei soldati disertori del
 > Hai visto quelle tacche sugli scudi dietro l'incudine, {nome}? Non sono delle guardie di Dario.
 > Quei ragazzi accampati su a nord non sono briganti: hanno spezzato le lance contro gli ufficiali dell'Arconte pur di non bruciare i granai. Di notte lascio per loro qualche scudo ribattuto fuori Porta Nord.
 > Se Dario lo scopre mi mette ai ferri, ma il mio martello serve chi protegge i deboli, non chi porta i gradi.
+
+[Anziano Vieri]
+caro: la pace dentro le mura, la parola mantenuta, la cura per chi arriva stanco dalla nebbia
+dono: pozione di cura
+ama: pieta, onesta, quiete
+sblocca: sblocca camera-fonte-grigia
+segreto: Trent'anni fa passò lo Stretto insieme a Don Anselmo e al Viandante. Sotto la Fonte Grigia custodisce una camera asciutta con le prime carte dello Stretto e il diario dei fondatori di Fontebruma.
+> Avvicinati alla vasca, {nome}. Senti come il vapore sale dritto anche quando tira vento?
+> Trent'anni fa eravamo in tre su quella barca: Don Anselmo, l'uomo della casetta sulla collina, e io. Loro restarono sull'isola; io venni a preparare un fuoco da questa parte dell'acqua.
+> Sotto queste otto lastre c'è una stanza asciutta con le carte dei fondatori. Quando vorrai accordare le due fonti, la chiave è tua.
+
+[Brando]
+caro: il buon legno non sprecato, le mani callose che sanno costruire, i ponti tenuti liberi
+dono: mela
+ama: lavoro, aiuto
+sblocca: sblocca doppio-fondo-ponte; sblocca progetti-quercia
+segreto: Quando costruì il Ponte Coperto sul Rio delle Betulle lasciò sotto l'impalcato una passerella e un doppio fondo segreto per far passare sale e medicine senza pagare dazio a nessuno.
+> Sai perché rido quando dicono che i contrabbandieri sono i padroni del Ponte Coperto, {nome}?
+> Perché quel ponte l'ho tirato su io, trave per trave! Sotto la terza asse a monte c'è un anello di ferro: tira quello e ti si apre un passaggio asciutto proprio sotto i loro stivali.
+> L'avevo fatto per far passare il sale e le medicine nei mesi brutti. E già che hai buone mani, tieni i miei disegni: se vorrai tirarti su una casa in riva al lago, la quercia di qui dura tre vite.
+
+[Mirta]
+caro: le erbe colte con garbo, gli animali del bosco rispettati, il silenzio sotto la pioggia
+dono: pozione di cura
+ama: studio, quiete, pieta
+sblocca: sblocca formula-luce-bianca
+segreto: È in contatto segreto con Agnese di Fontevivo grazie agli uccelli migratori dello Stretto, e conosce l'antica distillazione della resina di betulla che crea l'Olio di Luce Bianca capace di fendere la nebbia.
+> Conosci Agnese, vero {nome}? L'ho capito da come tieni le ampolle nello zaino.
+> Ogni primavera e ogni autunno gli uccelli che passano lo Stretto portano semi legati con un filo rosso: così parliamo io e lei, da una riva all'altra.
+> Fu lei a insegnarmi che la corteccia bianca delle betulle, distillata con l'ambra, fa un olio che la nebbia non riesce a fermare. Non l'ho mai dato ai soldati: ma nelle tue mani farà luce senza bruciare.
+
+[Luce]
+caro: chi corre senza lamentarsi della pioggia, i luoghi lontani esplorati, la lealtà verso gli anziani
+dono: mela
+ama: esplorazione, coraggio, aiuto
+sblocca: sblocca cassa-di-lauro
+segreto: Nella vecchia stazione della Lanterna Spezzata ha scoperto sotto un asse del pavimento una cassetta con il diario e l'anello di Lauro, un marinaio venuto quarant'anni fa dall'isola di Fontevivo che curò il faro della Torre Muschiosa pensando ogni giorno a una donna di nome Rosa.
+> Prometti di non correre via prima che finisca, {nome}! Tu vieni da Fontevivo: conosci una signora che si chiama Rosa?
+> Alla Lanterna Spezzata, sotto l'asse vicino al camino spento, ho trovato una cassetta di cedro. Dentro ci sono lettere mai spedite e un anello: le ha scritte un certo Lauro!
+> Era arrivato qui quarant'anni fa, rimase bloccato dalla nebbia e passò la vita a tenere accesa la Torre Muschiosa sperando che lei vedesse la luce da sud… Se torni sull'isola, dobbiamo portargliele!
+
+[Sereno]
+caro: l'ingegno sottile, i commerci intelligenti, la pietà verso chi ha sbagliato strada
+dono: pesce
+ama: studio, pieta, esplorazione
+sblocca: sblocca cifrario-velo-spezzato
+segreto: Un tempo era corriere della Compagnia del Velo Spezzato e amico fraterno di Renzo, l'uomo dal mantello rosso sull'isola. Custodisce il cifrario con cui comunicano gli esploratori di Cassia.
+> Vedo come guardi l'orlo della mia manica, {nome}. Sì: è la stessa porpora di Tiro che portava sulle spalle Renzo, sull'isola.
+> Eravamo fratelli di strada, prima che lui prendesse il mare e io capissi che spezzare il mondo per vedere cosa c'è dietro è una follia.
+> Non giudicarlo troppo duramente, se puoi. E tieni a mente questo segno: se incontrerai gli uomini di Cassia a nord, ti basterà tracciarlo sul legno perché abbassino le lame.
+
+[Capitano Dario]
+caro: la disciplina senza crudeltà, i sentieri difesi dai predoni, la parola d'onore
+dono: freccia
+ama: coraggio, onesta, lavoro
+sblocca: sblocca lettera-sigurd
+segreto: Un tempo comandava il forte di confine ai piedi dell'Altopiano Glaciale (dopo aver combattuto in gioventù anche nei mari del Sud accanto al Comandante Diomede); quando gli emissari della Tavola Fissa ordinarono di abbandonare i villaggi della piana alla nebbia, scelse di restare a Fontebruma con tre volontari.
+> Tu sai tenere un segreto da soldato, {nome}. Vedi questa piastra senza stemma sulla mia cintura?
+> Comandavo la guardia dei passi sotto i ghiacciai di Hrimborg. Quando gli emissari venuti dal Sud ordinarono di ritirare gli uomini e chiudere l'Arco di Pietra nel gelo, dissi allo Jarl Sigurd che i contadini di Fontebruma non erano pedine da lasciare ai lupi.
+> Sigurd non mi fermò. Nel cassetto della caserma c'è una lettera per lui: quando varcherai l'Arco verso i ghiacci, portagliela da parte mia.
+
+[Guardia Greta]
+caro: il tiro pulito nella foschia, il saluto gentile a chi arriva dal molo, le storie di caccia
+dono: freccia
+ama: coraggio, aiuto, esplorazione
+sblocca: dai freccia 12; sblocca frecce-fischianti
+segreto: Intaglia punte d'osso forate che fischiano nella nebbia con tre note diverse, così da avvertire il paese o distrarre i predoni senza versare sangue.
+> Senti questa punta, {nome}: soffia piano nel foro… Hai sentito che fischio?
+> Nella nebbia non serve sempre uccidere: scocchi una di queste contro una quercia alle spalle dei predoni, quelli credono di essere accerchiati da dieci guardie e scappano a gambe levate!
+> Prendine un mazzo per il bosco. E se rivedi Silvia sull'isola, dille che a Porta Sud c'è un'arciera che l'aspetta per una gara vera!
+
+[Guardia Tancredi]
+caro: due chiacchiere durante il turno di pioggia, una mela croccante, chi non prende in giro Barnaba
+dono: mela
+ama: aiuto, pieta, esplorazione
+sblocca: sblocca chiave-torre-muschiosa
+segreto: Per paura di perderla durante la ronda, ha nascosto la chiave di bronzo della Torre Muschiosa dentro un otre vuoto in caserma senza dirlo al Capitano Dario.
+> Abbassa la voce, {nome}, che se mi sente il Capitano Dario mi fa pulire le mura con lo spazzolino fino a Natale!
+> La chiave del portello in cima alla Torre Muschiosa… beh, ce l'avevo io, e avevo il terrore che mi scivolasse nel fango del lago. Così l'ho infilata sotto il fondo della panca in caserma!
+> Se devi salire lassù a far luce sopra le betulle, prendila pure tu: basta che poi mi dici cosa si vede sopra le nuvole!
+
+[Guardia Vespero]
+caro: il silenzio notturno rispettato, una mano a tenere accesi i fuochi, il sangue freddo nel buio
+dono: pozione di cura
+ama: quiete, coraggio, lavoro
+sblocca: sblocca nascondiglio-contrabbandieri
+segreto: Nelle notti di nebbia fitta ha seguito le lanterne schermate dei contrabbandieri fino al Ponte Coperto, scoprendo il tronco cavo sulla riva del Rio dove nascondono la refurtiva.
+> Chi veglia dalle dieci all'alba vede cose che il giorno cancella, {nome}.
+> I contrabbandieri del Ponte Coperto credono che nessuno li veda nella foschia. Ma il riflesso delle loro lanterne sull'acqua del Rio tradisce ogni passo.
+> Venti braccia a valle del ponte, sotto una betulla piegata sull'acqua, nascondono le casse rubate ai viandanti. Io non posso lasciare Porta Sud sguarnita di notte… ma tu puoi andare a riprenderle.
+
+[Olmo]
+caro: chi cammina piano sul pontile, il nuoto nelle acque fredde, l'ascolto silenzioso
+dono: pesce
+ama: quiete, pieta, lavoro
+sblocca: sblocca camera-radici-isolotto
+segreto: Ogni sera accende una lanterna sul pontile per sua moglie Lidia, scomparsa sul lago cinque anni fa. Sotto le radici della quercia sull'Isolotto c'è la camera asciutta dove Lidia lasciò il suo ultimo diario prima di partire verso il Nord per proteggerlo.
+> Vedi quella lanterna in punta alle assi, {nome}? Non serve per i pesci. La accendo da cinque anni, tutte le sere.
+> Mia moglie si chiamava Lidia. Conosceva i segni sulle pietre sommerse meglio di Nereo. Una sera di nebbia remò fino all'isolotto… e al mattino trovai solo i remi sulla riva.
+> Io non ho il cuore di guardare sotto le radici della grande quercia là in mezzo. Ma se tu scendi laggiù e trovi qualcosa di suo… portamelo, qualunque sia la verità.
+
+[Nereo]
+caro: le domande pensate bene, l'arte dell'Accordo e della Magia, i nemici vinti senza uccidere
+dono: pozione di cura
+ama: studio, pieta, quiete
+sblocca: sblocca glifo-osservatorio
+segreto: Prima di ritirarsi tra le betulle studiava le rune dell'Aurora sull'Altopiano Glaciale con la Völva Astrid e conosceva da giovane l'Arconte Kematef del Sud; quando gli emissari tentarono di congelare i passi nel Fimbulvetr, Nereo creò la nebbia della piana per proteggere Fontebruma.
+> Tu non usi la magia come una clava, {nome}: la usi come chi accorda uno strumento. Per questo posso dirti chi ero prima di queste betulle.
+> Studiavo le luci dell'Aurora lassù sui ghiacciai insieme alla Völva Astrid, e da giovane conobbi Kematef nei templi del Sud… finché il dolore per la perdita di sua figlia non lo convinse che l'unico modo per non soffrire più fosse congelare il tempo su tutti i quattro continenti.
+> Quando salirai sull'Altopiano Glaciale cerca Astrid alla Fonte Calda, e se un giorno navigherai a sud davanti a Kematef ricordagli che un fiume ghiacciato non salva i pesci: li uccide.
+
+[Giona]
+caro: il passo leggero sull'erba, la voce sincera, il rispetto per le api e per i canti antichi
+dono: mela
+ama: quiete, pieta, studio
+sblocca: sblocca canto-delle-acque
+segreto: Dentro il tronco cavo della Quercia Madre dietro il podere custodisce la Lira a Sette Corde di Leandro, il marito di Ada portato via sette anni fa come timoniere e scaldo verso i fiordi dell'Altopiano Glaciale.
+> Non mi servono gli occhi per sapere che hai rinfoderato il ferro prima ancora di vedere il nostro orto, {nome}.
+> Dietro la casa c'è una quercia così vecchia che dentro ci stanno in piedi tre uomini. Non ci vivono le api: ci tengo all'asciutto la lira a sette corde di Leandro, il padre del piccolo Milo.
+> Conosceva le rotte sia del Sud sia dei ghiacci. Se un giorno sentirai cantare quest'accordo nei fiordi oltre l'Arco o nei porti meridionali, saprai che il ragazzo ha ancora un padre vivo.
+
+[Ada]
+caro: chi tiene lontane le armi da Milo, le mani che lavorano la terra e l'argilla, le cure per Giona
+dono: pozione di cura
+ama: lavoro, pieta, aiuto
+sblocca: dai cera d'oro delle querce 1; sblocca fiducia-podere
+segreto: La sua durezza nasce dal giuramento fatto sette anni fa quando le milizie del Nord portarono via suo marito: nascondere Milo nel folto del bosco finché le strade non torneranno libere.
+> Perdonami se ti ho accolto col volto scuro il primo giorno, {nome}. Quando sette anni fa gli uomini delle fortezze si presero Leandro, giurai che nessun soldato avrebbe mai saputo che avevo un figlio.
+> Ma Milo cresce, e non posso chiudergli il cielo in un recinto per tutta la vita. Tieni questa cera d'oro delle nostre arnie: protegge l'arco e la lanterna da qualunque pioggia.
+
+[Milo]
+caro: i racconti del mare salato, i salti sui tronchi, chi risponde alle sue cento domande
+dono: mela
+ama: esplorazione, coraggio
+sblocca: sblocca sentiero-cervo-bianco
+segreto: Senza dirlo alla mamma Ada, all'alba segue il Cervo Bianco tra le radici delle querce e ha trovato un vecchio baule nascosto dai primi custodi del bosco.
+> Ehi, {nome}, abbassati che la mamma ci sente! Prometti che non fai la spia?
+> Quando viene su la nebbia rosa del mattino, tra le betulle passa un cervo tutto bianco! Io l'ho seguito piano piano, facendo il verso della ghiandaia, e sotto una radice grossa così c'è un baule antico pieno di segni!
+> Io non riesco ad aprirlo… ma se ci vai tu, poi mi racconti cosa c'era dentro?!
+
+[Rocco]
+caro: la fatica onesta, la pazienza con chi ha il carattere duro, la protezione dei fratelli più giovani
+dono: pesce
+ama: lavoro, pieta
+sblocca: sblocca verita-rocco
+segreto: Non parla con Brenno da tre anni non per rabbia, ma per la vergogna e il rimorso: si incolpa dell'incidente in cui la Campana d'Elettro sotto la carbonaia ustionò le mani del fratello minore.
+> Credi che non senta quanto mi odia quel ragazzo nella capanna qui di fronte, {nome}? Ha ragione da vendere.
+> Aveva le mani più fini di tutta la valle, forgiava il vetro e il rame come un maestro antico. Tre anni fa trovammo una campana di metallo lucente collegata a un cavo vivo sotto la cenere: io gli dissi «tira pure», e la scarica gli bruciò tutte e due le palme.
+> L'ho seppellita là sotto e ho chiuso i ponti col paese per paura che venissero a portarmelo via. Ma ogni sera guardo la sua porta e non trovo una sola parola buona da dirgli.
+
+[Brenno]
+caro: le notizie da Fontebruma, l'arte dei metalli e delle erbe, chi fa da ponte senza giudicare
+dono: pozione di cura
+ama: studio, lavoro, aiuto
+sblocca: sblocca verita-brenno
+segreto: Non ha mai incolpato Rocco per le proprie mani bruciate: soffre solo perché il fratello maggiore si è murato nel senso di colpa, e custodisce sotto il cuscino un fiore secco donatogli da Mirta tre anni fa.
+> Guarda queste cicatrici sotto i guanti, {nome}. Quell'orso testardo di mio fratello pensa che io ce l'abbia con lui per quella maledetta campana sotto la cenere!
+> Non capisce che fui io a toccare il filo per primo perché lui aveva gli stivali bagnati e ci sarebbe rimasto secco sul colpo! Io le mani le rifarei bruciare domani, per salvarlo.
+> Vorrei solo che tornasse a sedersi alla stessa tavola con me… e poter scendere finalmente in piazza a portare il carbone a Corrado, e magari salutare Mirta senza nascondermi nel fumo.
+
+[Tullio]
+caro: chi arriva a nuoto o per sentieri selvaggi senza arroganza, la marineria onesta, una mano coi pali nell'acqua
+dono: pesce
+ama: lavoro, coraggio, onesta
+sblocca: sblocca prua-genitori-pietro
+segreto: Sotto i pali sommersi della palafitta principale conserva la prua spezzata dell'imbarcazione su cui naufragarono anni fa i genitori del piccolo Pietro di Fontevivo, che Tullio e Sira salvarono e videro salire verso i cantieri dei fiordi sull'Altopiano Glaciale per cercare una nave d'alto mare.
+> Vieni da Fontevivo e conosci un ragazzo di nome Pietro e un contadino di nome Beppe? Per tutte le stelle del timone, {nome}, siediti subito!
+> Sette estati fa una barca che aveva forzato lo Stretto arrivò in pezzi fino alla bocca del Rio. C'erano sopra un uomo e una donna mezzi assiderati: parlavano solo del loro bambino rimasto sull'isola con lo zio!
+> Lo Stretto si richiuse dietro di loro, così quando guarirono salirono oltre l'Arco verso i cantieri dei fiordi per imbarcarsi su un legno d'alto mare. Sotto la palafitta grande c'è ancora la cassa stagna che lasciarono per il figlio!
+
+[Sira]
+caro: la precisione, la pazienza, il legame con le terre delle montagne e dei nodi
+dono: mela
+ama: studio, quiete, aiuto
+sblocca: sblocca nodo-di-sira
+segreto: Discende dai maestri annodatori della Cordigliera dei Quipu nel Continente dell'Ovest (*Amaru Quipu-Kamayoc* è suo zio); nei giunchi sotto la tettoia ha registrato ogni variazione della corrente tra i mari.
+> Hai portato con te un Quipu dalla spiaggia e uno dalla grotta, {nome}… Le mie dita riconoscono quei nodi a occhi chiusi.
+> Mia madre arrivò per mare dalle alte montagne del Continente a Ovest: mio zio Amaru custodisce ancora il Ponte dei Mille Nodi lassù tra le nuvole.
+> Guarda questo filo azzurro intrecciato nei giunchi: ti insegno il segno di riconoscimento della mia famiglia. Quando un giorno farai vela verso Ovest, mostralo ad Amaru e nessuna porta ti sarà straniera.
+
+[Nonna Calliope]
+caro: le risposte pronte e spiritose, chi ascolta i vecchi senza impazienza, le mele dolci
+dono: mela
+ama: onesta, studio, pieta
+sblocca: sblocca memoria-calliope
+segreto: Da giovane viaggiò sui mercantili fino ai fiumi del Continente del Sud e conosce il nome della figlia perduta dell'Arconte Kematef (*Nefertari/Chiara*), la ferita segreta dietro l'ossessione dell'Ordine della Tavola Fissa.
+> Avvicina l'orecchio, {nome}, che a novant'anni il fiato lo spendo solo per le cose serie!
+> Tutti tremano quando gli emissari nominano l'Arconte Kematef e la sua Tavola Fissa. Ma io me lo ricordo quand'era un ragazzo gentile che portava sulle spalle la sua bambina lungo i canali del Grande Fiume del Sud!
+> Quando la piccola svanì in una burrasca dello Stretto, lui impazzì dal dolore e giurò che più nulla nel mondo avrebbe dovuto muoversi o cambiare. Ricordatelo, se mai navigherai a sud fino ai suoi Obelischi: dietro quella maschera di basalto c'è solo un padre che piange.
+
+[Barnaba]
+caro: chi sta al gioco con i suoi indovinelli senza deriderlo, il pane e le mele, la cura per le bestiole del bosco
+dono: mela
+ama: pieta, aiuto, esplorazione
+sblocca: dai amuleto di barnaba 1; sblocca mappa-sentieri-barnaba
+segreto: Prima che una scarica ad alta tensione gli scuotesse la mente nella notte in cui salvò a mani nude il bosco e Fontebruma da un incendio elettrico, era il capo-ingegnere dei condotti di Luce Viva. I suoi «sassi parlanti» sono una gabbia parafulmine che protegge ancora tutta la piana.
+> Ssst! Zio Muschio dice che di te ci si può fidare… e quando Zio Muschio dà il permesso, Barnaba si toglie il pentolino dalla testa.
+> Credono che io metta fili di rame attorno ai sassi perché ho perso il senno, {nome}. Un po' l'ho perso davvero, quella notte di dieci anni fa, quando il cavo grande si spezzò sulla collina e io lo tenni stretto con le mani finché la scintilla non scaricò nella roccia invece di bruciare Fontebruma nel sonno.
+> Ma la testa dimentica e il cuore ricorda: finché questi ferri stanno dritti sulla collina, nessun fulmine toccherà mai quei tetti laggiù. Tieni questo anello di rame intrecciato: con questo addosso, il temporale ti farà solo il solletico!

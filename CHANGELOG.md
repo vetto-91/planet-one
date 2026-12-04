@@ -4,6 +4,18 @@ Formato versione: `vMAJOR.MINOR.FEATURE.BUGFIX` (vedi [docs/VERSIONING.md](docs/
 
 ## In sviluppo
 
+I segreti di Fontebruma e della Piana delle Brume (ADR 0077):
+- **Tutti i 22 abitanti stabili della piana** hanno un segreto da confidare quando diventi loro
+  amico, con la voce. Ada regala la Cera d'Oro delle Querce, Barnaba l'amuleto di rame.
+- **Sette indizi nei mobili:** il diario di Vieri, le bende di Dalia, il disegno di Brando, la
+  lettera di Dario, la cassetta di Lauro alla Lanterna Spezzata, il taccuino di Nereo e lo schema
+  di Barnaba.
+- **Quattro carte da sfilare di tasca** con le Dita di Mercurio: Sereno, Brenno, Corrado e la
+  Guardia Tancredi.
+- **Quattro pedinamenti serali:** Mirta, Corrado e Luce fuori dalle porte, Barnaba giù dalla collina.
+- **Correzione:** gli indizi nei mobili guardano la regione. La locanda del Nord non ha più la
+  lettera del nonno di Osvaldo.
+
 ## v0.0.96.0 — Atto I, la trama principale (2026-12-04)
 
 L'Atto I, la trama principale della Piana delle Brume (ADR 0076):

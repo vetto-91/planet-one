@@ -1,0 +1,125 @@
+# Atto I, segreti di Fontebruma (ADR 0077): una confidenza con un dono, un indizio nel primo mobile
+# della locanda del Nord (non quello dell'isola), una carta sfilata di tasca, un pedinamento serale.
+god on
+ia off
+regione nord
+attendi regione = nord 120
+attendi app = Playing 90
+meteo sereno
+ora 11
+aspetta 2
+# Barnaba si fida: racconta la notte del cavo spezzato e regala l'amuleto di rame.
+fiducia barnaba 30
+tp barnaba
+aspetta 1
+attendi npc:barnaba:modo = Ready 90
+davanti barnaba
+aspetta 0.5
+guarda barnaba
+aspetta 1
+premi e
+aspetta 1
+verifica /segreti contiene barnaba
+foto barnaba-confida
+premi esc
+aspetta 1
+verifica Relic(BarnabaAmulet) = 1
+# Il primo mobile della locanda di Fontebruma: le bende e le razioni per la soffitta di Dalia.
+tp -9.5 3 -222
+aspetta 3
+mira 5:0:0
+aspetta 1
+premi e
+aspetta 1
+verifica app = Container
+prendi
+aspetta 0.5
+chiudi
+aspetta 1.5
+verifica Relic(HiddenRations) = 1
+verifica /segreti != osvaldo
+verifica /segreti contiene dalia
+# Le Dita di Mercurio: dietro Sereno, al mercato, viene via il cifrario porpora.
+abilita borseggio 100
+invisibile on
+tp sereno
+aspetta 1
+attendi npc:sereno:modo = Ready 90
+dietro sereno
+aspetta 0.3
+premi f
+aspetta 1
+verifica Relic(PurpleCipher) = 1
+verifica /segreti contiene sereno
+invisibile off
+# Luce, la sera, va al lampione fuori Porta Sud: standole dietro senza farsi vedere se ne scopre
+# il segreto.
+tp 0 3 -270
+ora 19.9
+aspetta 2
+attendi npc:luce:fase = Secret 60
+aspetta 2
+dietro luce 8
+aspetta 2
+dietro luce 8
+aspetta 2
+dietro luce 8
+aspetta 2
+dietro luce 8
+aspetta 2
+dietro luce 8
+aspetta 2
+dietro luce 8
+aspetta 2
+dietro luce 8
+aspetta 2
+dietro luce 8
+aspetta 2
+dietro luce 8
+aspetta 2
+dietro luce 8
+aspetta 2
+dietro luce 8
+aspetta 2
+dietro luce 8
+aspetta 2
+dietro luce 8
+aspetta 2
+dietro luce 8
+aspetta 2
+dietro luce 8
+aspetta 2
+dietro luce 8
+aspetta 2
+dietro luce 8
+aspetta 2
+dietro luce 8
+aspetta 2
+dietro luce 8
+aspetta 2
+dietro luce 8
+aspetta 2
+dietro luce 8
+aspetta 2
+dietro luce 8
+aspetta 2
+dietro luce 8
+aspetta 2
+dietro luce 8
+aspetta 2
+dietro luce 8
+aspetta 2
+dietro luce 8
+aspetta 2
+dietro luce 8
+aspetta 2
+dietro luce 8
+aspetta 2
+dietro luce 8
+aspetta 2
+dietro luce 8
+aspetta 2
+aspetta 4
+foto luce-al-lampione
+verifica /segreti contiene luce
+esci

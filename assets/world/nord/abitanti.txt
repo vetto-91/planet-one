@@ -40,6 +40,8 @@ modello: civile-f-viola
 negozio: erborista
 lavoro: -6 -257.4 0 1
 orari: 7 18 21
+# Fuori Porta Sud libera un uccello di passo con i semi legati al filo rosso, per Agnese (ADR 0077).
+pedina: 19.3 20.8 -12.5 -189.5 0 1
 
 [Corrado]
 casa: fabbro 0 0
@@ -48,6 +50,8 @@ modello: civile-m-rosso
 negozio: armaiolo
 lavoro: -4.6 -280 1 0
 orari: 7 19 22
+# Esce da Porta Nord col mantello scuro a lasciare uno scudo ribattuto per i disertori.
+pedina: 20.5 21.8 2.5 -314.0 0 -1
 
 [Luce]
 casa: casa 1 0
@@ -56,6 +60,8 @@ modello: arciera
 sera: -5.0 -253.0 1 0
 lavoro: -3.6 -244.5 1 0
 orari: 6 19 22
+# Al lampione fuori Porta Sud nasconde provviste per chi si perde sul sentiero dell'Approdo.
+pedina: 20.0 21.3 4.0 -188.0 0 1
 # MP-A1-04: corre ad aspettarti in piazza, vicino alla Fonte Grigia (ADR 0076).
 chiamata: mpa104 3 1.5 -238 0 1
 
@@ -180,6 +186,8 @@ ruolo: eremita della collina
 modello: civile-m-ocra
 lavoro: 351 41 -1 0
 orari: 6 21 23
+# Scende dalla collina con la lanterna schermata e una coperta, a cercare chi si è perso.
+pedina: 21.5 22.8 305.0 41.0 -1 0
 
 # Atto I (ADR 0076): chi c'è solo in un punto della storia (`presenza:`/`assenza:`, src/story.rs).
 # Orari continui: restano al loro posto anche di notte.

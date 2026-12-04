@@ -101,3 +101,4 @@ Pro, contro, impatto sul codice e sulla roadmap.
 | 0074 | Trama: la partenza il 1° giugno e i soccorritori in spiaggia | accettato |
 | 0075 | Le funzioni chieste nella beta 067 | accettato |
 | 0076 | Atto I: la trama principale della Piana delle Brume | accettato |
+| 0077 | Atto I: i segreti di Fontebruma e della piana | accettato |
