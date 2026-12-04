@@ -1,0 +1,115 @@
+# Atto I (ADR 0076), seconda parte: Lo Specchio Sommerso del Lago. Il solstizio, Olmo, i tre nodi
+# (Acquedotto, fondale del lago, isolotto con Freydis e Vago) e il cilindro accordato con la magia.
+god on
+ia off
+missioni on
+missione mp01 30
+missione mp03 30
+missione mp04 30
+missione mp05 30
+missione mpa101 30
+missione mpa102 3
+regione nord
+attendi regione = nord 120
+attendi app = Playing 90
+meteo sereno
+ora 10
+dai cilindro delle nove querce 1
+missione mpa102 30
+aspetta 3
+verifica /missioni/mpa103 = 1
+tp anziano vieri
+aspetta 1
+attendi npc:vieri:modo = Ready 90
+vai anziano vieri
+attendi npc:vieri:dist < 2.6 120
+guarda anziano vieri
+aspetta 1
+premi e
+aspetta 1
+avanza
+aspetta 2
+attendi /missioni/mpa103 = 2 10
+verifica ora < 8
+meteo sereno
+ora 9
+tp olmo
+aspetta 1
+attendi npc:olmo:modo = Ready 90
+vai olmo
+attendi npc:olmo:dist < 2.6 120
+guarda olmo
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Olmo
+avanza
+aspetta 1
+attendi /missioni/mpa103 = 3 10
+# Primo nodo: la cassa fra i pilastri dell'Acquedotto (i predoni del fango escono).
+tp -104 4 256
+aspetta 4
+foto acquedotto
+# Le casse si aprono a mano; qui il nodo arriva dalla shell (la cassa c'è: «[ATTO I] cassa» nel log).
+dai nodo di risonanza 1
+aspetta 2
+attendi /missioni/mpa103 = 4 20
+# Secondo nodo: la cassa sul fondale.
+tp -50 1 158.5
+aspetta 3
+foto lago-cassa
+# Le casse si aprono a mano; qui il nodo arriva dalla shell (la cassa c'è: «[ATTO I] cassa» nel log).
+dai nodo di risonanza 1
+aspetta 2
+attendi /missioni/mpa103 = 5 20
+# L'isolotto: Freydis e Vago.
+tp -104 3 150
+attendi /missioni/mpa103 = 6 20
+aspetta 3
+foto isolotto
+tp vago
+aspetta 1
+attendi npc:vago:modo = Ready 60
+vai vago
+attendi npc:vago:dist < 2.6 120
+guarda vago
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Vago
+avanza
+aspetta 1
+dump scelte
+scegli Sto con Freydis
+aspetta 2
+attendi /missioni/mpa103 = 7 10
+verifica Relic(SunStone) = 1
+# Il duello: gli esploratori del Velo escono; poi il nodo nella cassa.
+aspetta 4
+foto duello-isolotto
+dump duello
+dai nodo di risonanza 1
+attendi /missioni/mpa103 = 8 20
+tp nereo
+aspetta 1
+attendi npc:nereo:modo = Ready 90
+vai nereo
+attendi npc:nereo:dist < 2.6 120
+guarda nereo
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Nereo
+avanza
+aspetta 1
+attendi /missioni/mpa103 = 9 10
+# L'altare: la magia accorda il cilindro.
+tp -377 6 130
+aspetta 3
+premi q
+aspetta 2
+attendi /missioni/mpa103 = 10 10
+verifica /missioni/mpa104 = 1
+aspetta 3
+foto cilindro-altare
+esci

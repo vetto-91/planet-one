@@ -1,0 +1,121 @@
+# Atto I (ADR 0076), prima parte: Passi nella Bruma e Il Sussurro delle Nove Querce. Si parte col
+# Prologo finito, sbarcati all'Approdo delle Brume.
+god on
+ia off
+missioni on
+missione mp01 30
+missione mp03 30
+missione mp04 30
+missione mp05 30
+regione nord
+attendi regione = nord 120
+attendi app = Playing 90
+meteo sereno
+ora 8
+aspetta 4
+verifica /missioni/mpa101 = 1
+# Gaspare all'approdo.
+tp gaspare
+aspetta 1
+attendi npc:gaspare:modo = Ready 90
+vai gaspare
+attendi npc:gaspare:dist < 2.6 120
+guarda gaspare
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Gaspare
+foto gaspare-approdo
+avanza
+aspetta 1
+# Sul continente Gaspare offre anche il passaggio: si saluta.
+scegli Arrivederci
+aspetta 1
+attendi /missioni/mpa101 = 2 10
+# La Lanterna Spezzata e Porta Sud.
+tp 26 4 256
+attendi /missioni/mpa101 = 3 20
+tp 0 4 -186
+attendi /missioni/mpa101 = 4 20
+# Dalia alla locanda.
+ora 18.5
+aspetta 2
+tp dalia
+aspetta 1
+attendi npc:dalia:modo = Ready 90
+vai dalia
+attendi npc:dalia:dist < 2.6 120
+guarda dalia
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Dalia
+avanza
+aspetta 1
+attendi /missioni/mpa101 = 5 10
+# L'Anziano Vieri in piazza: dieci giorni dopo, la missione del santuario.
+tp anziano vieri
+aspetta 1
+attendi npc:vieri:modo = Ready 90
+vai anziano vieri
+attendi npc:vieri:dist < 2.6 120
+guarda anziano vieri
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Anziano Vieri
+foto vieri
+avanza
+aspetta 2
+attendi /missioni/mpa101 = 6 10
+verifica /missioni/mpa102 = 1
+dump dopo-mpa101
+# MP-A1-02: Vieri, Mirta, le Nove Querce e Nereo.
+meteo sereno
+premi e
+aspetta 1
+verifica parla = Anziano Vieri
+avanza
+aspetta 1
+attendi /missioni/mpa102 = 2 10
+tp mirta
+aspetta 1
+attendi npc:mirta:modo = Ready 90
+vai mirta
+attendi npc:mirta:dist < 2.6 120
+guarda mirta
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Mirta
+avanza
+aspetta 1
+scegli Arrivederci
+aspetta 1
+attendi /missioni/mpa102 = 3 10
+# Il santuario: arrivando escono i saccheggiatori, ma basta raggiungere l'altare.
+tp -372 6 132
+aspetta 4
+foto nove-querce
+tp -377 6 130
+attendi /missioni/mpa102 = 4 20
+tp nereo
+aspetta 1
+attendi npc:nereo:modo = Ready 90
+vai nereo
+attendi npc:nereo:dist < 2.6 120
+guarda nereo
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Nereo
+foto nereo
+avanza
+aspetta 1
+dump scelte
+scegli coperta
+aspetta 2
+attendi /missioni/mpa102 = 5 10
+verifica /missioni/mpa103 = 1
+verifica Relic(NineOaksCylinder) = 1
+esci

@@ -2,6 +2,28 @@
 
 Formato versione: `vMAJOR.MINOR.FEATURE.BUGFIX` (vedi [docs/VERSIONING.md](docs/VERSIONING.md)).
 
+## In sviluppo
+
+L'Atto I, la trama principale della Piana delle Brume (ADR 0076):
+- **Cinque missioni** dall'Approdo delle Brume all'Arco di Pietra:
+  - Passi nella Bruma;
+  - Il Sussurro delle Nove Querce;
+  - Lo Specchio Sommerso del Lago;
+  - Sopra il Tetto delle Betulle;
+  - Oltre l'Arco del Bosco.
+- **Personaggi nuovi:** Freydis «Vela-Bianca» e Vago del Velo Spezzato sull'isolotto; il Sergente
+  Valerio con i disertori al Bivacco del Nord.
+- **Bivi** con Nereo, sull'isolotto e al Bivacco. Contano la sorte di Renzo nel Prologo, la Moneta
+  Madre e i segreti di Dalia e Corrado.
+- **I tre Nodi di Risonanza:** uno all'Acquedotto, uno sul fondale del lago da prendere in apnea, uno
+  sull'isolotto. Poi il cilindro accordato con la magia sull'altare delle Nove Querce.
+- **La Torre Muschiosa** più alta, sopra le chiome. Accesa al tramonto, apre il cielo della piana;
+  all'orizzonte compaiono l'isola col suo faro e la muraglia dell'Altopiano.
+- **La soglia dell'Arco** con la scena raccontata: l'Altopiano arriverà con l'Atto II.
+- **Nessun game over né vittoria:** finita la trama si continua a giocare.
+- **Correzione:** a Fontebruma gli abitanti uscivano da Porta Sud invece di andare al lavoro (usavano le
+  strade dell'isola).
+
 ## v0.0.95.0 — Le richieste della beta 067 (2026-12-03)
 
 Le funzioni chieste nella beta 067 (ADR 0075):

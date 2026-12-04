@@ -49,8 +49,6 @@ pub fn chest_contents(key: &str) -> Option<Vec<(crate::inventory::ItemKind, u32)
 pub const NINE_OAKS: Vec2 = Vec2::new(-380.0, 130.0);
 /// La Torre Muschiosa (MP-A1-04).
 pub const MOSSY_TOWER: Vec2 = Vec2::new(-235.0, 20.0);
-/// Altezza della terrazza della torre in rovina sopra il suo piede (`places::ruined_tower`).
-pub const TOWER_TOP: f32 = 8.0;
 /// Il campo del Bivacco del Nord: dopo la torre ci stanno i disertori, non più i predoni.
 pub const BIVOUAC: Vec2 = Vec2::new(30.0, -490.0);
 
@@ -96,19 +94,22 @@ fn horizon(
     {
         return;
     }
+    // Lontane quasi un chilometro: la nebbia di distanza le farebbe tutte d'un grigio scuro, e la
+    // neve non si vedrebbe. Niente nebbia del motore, e colori già velati d'azzurro.
     let mat = |materials: &mut Assets<StandardMaterial>, c: Color| {
         materials.add(StandardMaterial {
             base_color: c,
             perceptual_roughness: 0.95,
+            fog_enabled: false,
             ..default()
         })
     };
-    let green = mat(&mut materials, Color::srgb(0.24, 0.32, 0.24));
-    let white = mat(&mut materials, Color::srgb(0.92, 0.92, 0.9));
-    let red = mat(&mut materials, Color::srgb(0.7, 0.16, 0.12));
-    let basalt = mat(&mut materials, Color::srgb(0.17, 0.18, 0.21));
-    let snow = mat(&mut materials, Color::srgb(0.9, 0.94, 1.0));
-    let ice = mat(&mut materials, Color::srgb(0.62, 0.78, 0.92));
+    let green = mat(&mut materials, Color::srgb(0.36, 0.45, 0.44));
+    let white = mat(&mut materials, Color::srgb(0.86, 0.88, 0.9));
+    let red = mat(&mut materials, Color::srgb(0.66, 0.3, 0.3));
+    let basalt = mat(&mut materials, Color::srgb(0.3, 0.33, 0.4));
+    let snow = mat(&mut materials, Color::srgb(0.88, 0.92, 0.98));
+    let ice = mat(&mut materials, Color::srgb(0.66, 0.78, 0.9));
     let root = commands
         .spawn((
             Horizon,
@@ -145,7 +146,7 @@ fn horizon(
     for k in 0..34 {
         let x = -1250.0 + k as f32 * 76.0;
         let h01 = crate::world_props::hash01(Vec2::new(x, RIDGE_Z), 3.0);
-        let height = 170.0 + h01 * 160.0;
+        let height = 120.0 + h01 * 110.0;
         let radius = 110.0 + h01 * 70.0;
         let z = RIDGE_Z - crate::world_props::hash01(Vec2::new(x, 1.0), 7.0) * 90.0;
         parts.push(
@@ -157,13 +158,14 @@ fn horizon(
                 ))
                 .id(),
         );
-        let cap = height * 0.32;
+        // La neve: un cono un po' più largo del basalto alla stessa quota, così lo copre.
+        let cap = height * 0.34;
         parts.push(
             commands
                 .spawn((
-                    Mesh3d(meshes.add(Cone::new(radius * 0.32, cap))),
+                    Mesh3d(meshes.add(Cone::new(radius * 0.4, cap))),
                     MeshMaterial3d(snow.clone()),
-                    Transform::from_xyz(x, height - 10.0 - cap / 2.0 + 0.5, z),
+                    Transform::from_xyz(x, height - 10.0 - cap / 2.0 + 1.0, z),
                 ))
                 .id(),
         );
@@ -294,14 +296,16 @@ fn story_marks(
         info!("[ATTO I] il cilindro è sull'altare delle Nove Querce");
     }
     if beacons.is_empty() && missions.unlocked("cielo-aperto") {
-        let y = field.height_at(MOSSY_TOWER.x, MOSSY_TOWER.y) + TOWER_TOP + 1.0;
+        let y = field.height_at(MOSSY_TOWER.x, MOSSY_TOWER.y)
+            + crate::places::ruined_tower_top(Region::Nord)
+            + 0.9;
         commands.spawn((
             TowerBeacon,
             crate::scene::SceneNode,
-            Mesh3d(meshes.add(Sphere::new(0.25))),
+            Mesh3d(meshes.add(Sphere::new(0.1))),
             MeshMaterial3d(materials.add(StandardMaterial {
-                base_color: Color::srgb(1.0, 0.97, 0.85),
-                emissive: LinearRgba::rgb(30.0, 28.0, 20.0),
+                base_color: Color::srgb(1.0, 0.75, 0.35),
+                emissive: LinearRgba::rgb(40.0, 22.0, 6.0),
                 unlit: true,
                 ..default()
             })),

@@ -62,10 +62,24 @@ pub fn story_presence(
     }
 }
 
+/// Oltre questa distanza dal posto della chiamata non si va a piedi: si compare lì, se il
+/// giocatore non vede né chi parte né dove arriva (Vieri dalla piazza all'Arco, 300 m).
+const CALL_WALK: f32 = 80.0;
+const CALL_UNSEEN: f32 = 40.0;
+
 /// Sistema: chi ha una `chiamata:` va al suo posto durante quella tappa, e poi torna alla sua
 /// giornata.
-pub fn story_calls(missions: Res<Missions>, mut villagers: Query<&mut Villager>) {
-    for mut v in &mut villagers {
+pub fn story_calls(
+    missions: Res<Missions>,
+    players: Query<&GlobalTransform, With<crate::player::Player>>,
+    mut villagers: Query<(&mut Villager, &GlobalTransform)>,
+) {
+    // Con le missioni spente (prove) le tappe sono ferme: niente chiamate.
+    if !missions.enabled {
+        return;
+    }
+    let player = players.single().ok().map(|p| p.translation().xz());
+    for (mut v, at) in &mut villagers {
         if v.def().calls.is_empty() {
             continue;
         }
@@ -80,9 +94,21 @@ pub fn story_calls(missions: Res<Missions>, mut villagers: Query<&mut Villager>)
             .calls
             .iter()
             .any(|(.., spot)| v.called() == Some(*spot));
-        if want.is_some() && v.called() != want {
+        if let Some(spot) = want
+            && v.called() != want
+        {
             info!("[STORIA] {} chiamato dalla storia", v.name());
             v.call_to(want);
+            let here = at.translation().xz();
+            let unseen = player.is_none_or(|p| {
+                p.distance(here) > CALL_UNSEEN && p.distance(spot.0) > CALL_UNSEEN * 0.6
+            });
+            if here.distance(spot.0) > CALL_WALK && unseen {
+                // Fuori e dentro il mondo: la routine lo rimette direttamente al posto chiamato.
+                v.set_away(true);
+                v.set_away(false);
+                info!("[STORIA] {} è già al suo posto", v.name());
+            }
         } else if want.is_none() && mine {
             v.call_to(None);
         }

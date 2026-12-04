@@ -1,0 +1,150 @@
+# Atto I (ADR 0076), terza parte: Sopra il Tetto delle Betulle e Oltre l'Arco del Bosco. L'olio di
+# Mirta, la chiave di Luce, la torre al tramonto e il cielo che si apre; il Bivacco con la via
+# dell'onore (carisma) e la soglia dell'Arco con la scena raccontata.
+god on
+ia off
+missioni on
+missione mp01 30
+missione mp03 30
+missione mp04 30
+missione mp05 30
+missione mpa101 30
+missione mpa102 30
+missione mpa103 30
+regione nord
+attendi regione = nord 120
+attendi app = Playing 90
+# Le prove prima possono aver lasciato un meteo forzato.
+meteo auto
+ora 10
+aspetta 3
+# Prima della torre la piana è sempre nella nebbia.
+verifica meteo = Fog
+verifica /missioni/mpa104 = 1
+tp mirta
+aspetta 1
+attendi npc:mirta:modo = Ready 90
+vai mirta
+attendi npc:mirta:dist < 2.6 120
+guarda mirta
+aspetta 1
+premi e
+aspetta 1
+avanza
+aspetta 1
+scegli Arrivederci
+aspetta 1
+attendi /missioni/mpa104 = 2 10
+verifica Relic(WhiteLightOil) = 1
+tp luce
+aspetta 1
+attendi npc:luce:modo = Ready 90
+vai luce
+attendi npc:luce:dist < 2.6 120
+guarda luce
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Luce
+avanza
+aspetta 1
+attendi /missioni/mpa104 = 3 10
+verifica Relic(TowerKey) = 1
+# La torre: in cima al tramonto.
+ora 18
+tp -238 6 24
+aspetta 4
+foto torre-base
+tp -235 40 20
+aspetta 4
+dump torre-cima
+attendi /missioni/mpa104 = 4 20
+aspetta 6
+camera 180 4 8
+aspetta 2
+foto alba-sud
+camera 0 4 8
+aspetta 2
+foto alba-nord
+verifica meteo != Fog
+# Luce corre ad aspettarti in piazza, vicino alla Fonte Grigia.
+ora 8
+tp 1.5 3 -235
+attendi npc:luce:dist < 8 180
+attendi npc:luce:anim contiene Idle 120
+attendi npc:luce:modo = Ready 60
+vai luce
+attendi npc:luce:dist < 2.6 60
+guarda luce
+aspetta 1
+premi e
+aspetta 1
+avanza
+aspetta 1
+attendi /missioni/mpa104 = 5 10
+verifica /missioni/mpa105 = 1
+# MP-A1-05: Dario, Vieri, Valerio.
+attendi npc:dario:dist < 6 180
+attendi npc:dario:anim contiene Idle 120
+attendi npc:dario:modo = Ready 60
+vai capitano dario
+attendi npc:dario:dist < 2.6 120
+guarda capitano dario
+aspetta 1
+premi e
+aspetta 1
+avanza
+aspetta 1
+attendi /missioni/mpa105 = 2 10
+tp 3.4 3 -245.5
+attendi npc:vieri:dist < 6 240
+attendi npc:vieri:anim contiene Idle 120
+attendi npc:vieri:modo = Ready 90
+vai anziano vieri
+attendi npc:vieri:dist < 2.6 120
+guarda anziano vieri
+aspetta 1
+premi e
+aspetta 1
+avanza
+aspetta 1
+attendi /missioni/mpa105 = 3 10
+stat carisma 14
+tp 26 4 -476
+aspetta 4
+foto bivacco
+attendi npc:valerio:modo = Ready 60
+vai sergente valerio
+attendi npc:valerio:dist < 2.6 120
+guarda sergente valerio
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Sergente Valerio
+avanza
+aspetta 1
+dump scelte-valerio
+scegli soldato a soldato
+aspetta 2
+attendi /missioni/mpa105 = 5 10
+verifica Relic(RunicHorn) = 1
+# Vieri arriva all'Arco.
+tp 4 4 -530
+attendi npc:vieri:dist < 12 240
+attendi npc:vieri:modo = Ready 120
+vai anziano vieri
+attendi npc:vieri:dist < 2.6 120
+guarda anziano vieri
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Anziano Vieri
+foto vieri-arco
+avanza
+aspetta 1
+attendi /missioni/mpa105 = 6 10
+vai 0 -549
+aspetta 3
+foto racconto-arco
+attendi /missioni/mpa105 = 7 30
+esci

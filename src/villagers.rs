@@ -1365,6 +1365,12 @@ pub fn villager_routine(
         floors: &floors,
         eye,
     };
+    // Il grafo è quello del paese della regione corrente: cambiando regione (o piazzamenti) si
+    // rifà. Prima restava quello dell'isola, e a Fontebruma ogni percorso partiva verso le strade di
+    // Fontevivo, fuori da Porta Sud (Atto I, ADR 0076).
+    if info.is_changed() || dbg.is_changed() {
+        *graph = None;
+    }
     if graph.is_none() && !info.spec.roads.is_empty() {
         *graph = Some(RoadGraph::build_around(
             &info.spec.roads,
@@ -2329,6 +2335,33 @@ mod tests {
         assert!(pts.len() >= 3);
         for w in pts.windows(2) {
             assert!(clear(w[0], w[1]), "{w:?}");
+        }
+    }
+
+    /// Fontebruma: chi va da una casa al suo posto dentro le mura non esce dalle porte (all'alba
+    /// Dario, Dalia e Luce uscivano da Porta Sud perché la strada grande cominciava fuori).
+    #[test]
+    fn fontebruma_routes_stay_inside_the_walls() {
+        let spec = crate::village::parse_spec(include_str!("../assets/world/nord/villaggio.txt"));
+        let wells = wells_in(include_str!("../debug/placements-nord.txt"));
+        let g = RoadGraph::build_around(&spec.roads, &wells);
+        let inside = |p: Vec2| p.x.abs() < 50.0 && (-305.0..-195.0).contains(&p.y);
+        let spots = [
+            Vec2::new(9.5, -208.0),
+            Vec2::new(3.6, -203.0),
+            Vec2::new(-9.5, -222.0),
+            Vec2::new(-4.4, -222.0),
+            Vec2::new(3.4, -248.6),
+            Vec2::new(-10.5, -280.0),
+            Vec2::new(-4.6, -280.0),
+            Vec2::new(9.0, -294.0),
+        ];
+        for a in spots {
+            for b in spots {
+                for p in g.route(a, b) {
+                    assert!(inside(p), "{a:?} → {b:?} passa da {p:?}");
+                }
+            }
         }
     }
 

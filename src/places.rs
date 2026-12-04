@@ -181,17 +181,26 @@ fn ruins(b: &mut B, int: &mut Interior) -> Vec<(Vec3, Vec3)> {
 }
 
 /// Torre in rovina: scala interna fino alla piattaforma, parapetto spezzato e un baule in cima.
+/// Altezza della terrazza della torre in rovina: sull'isola 8 m; sul continente la Torre Muschiosa
+/// svetta sopra le chiome di querce e betulle (Atto I, ADR 0076).
+pub fn ruined_tower_top(region: crate::region::Region) -> f32 {
+    match region {
+        crate::region::Region::Nord => 16.0,
+        _ => 8.0,
+    }
+}
+
 fn ruined_tower(b: &mut B, int: &mut Interior) -> f32 {
     const HW: f32 = 2.3;
     const INNER: f32 = 1.75;
     const FLOOR: f32 = 0.12;
-    const TOP: f32 = 8.0;
+    let top = ruined_tower_top(crate::region::current());
     let door = Some((0.55, FLOOR + 2.1));
-    crate::buildings::tower_shell(b, int, HW, INNER, 0.0, TOP, STONE_DARK, door);
+    crate::buildings::tower_shell(b, int, HW, INNER, 0.0, top, STONE_DARK, door);
     let rect = (-INNER, INNER, -INNER, INNER);
     rooms::slab(b, int, rect.0, rect.1, rect.2, rect.3, FLOOR);
-    let holes = rooms::square_helix(b, int, rect, FLOOR, TOP, 0.85);
-    rooms::slab_with_holes(b, int, (-HW, HW, -HW, HW), &holes, TOP);
+    let holes = rooms::square_helix(b, int, rect, FLOOR, top, 0.85);
+    rooms::slab_with_holes(b, int, (-HW, HW, -HW, HW), &holes, top);
     // Merli a tratti: il crollo ha portato via un lato.
     for (x0, z0, x1, z1, h) in [
         (-HW, -HW, HW, -HW + 0.4, 1.1),
@@ -199,13 +208,13 @@ fn ruined_tower(b: &mut B, int: &mut Interior) -> f32 {
         (HW - 0.4, -HW, HW, -0.9, 0.7),
         (-HW, 1.1, -HW + 0.4, HW, 0.5),
     ] {
-        let (min, max) = (Vec3::new(x0, TOP, z0), Vec3::new(x1, TOP + h, z1));
+        let (min, max) = (Vec3::new(x0, top, z0), Vec3::new(x1, top + h, z1));
         b.cuboid(min, max, STONE_DARK);
         int.walls.push(((min + max) / 2.0, max - min));
     }
-    rooms::chest(b, int, 1.2, 1.5, TOP);
+    rooms::chest(b, int, 1.2, 1.5, top);
     int.lights.clear();
-    TOP
+    top
 }
 
 /// Semicampo locale della grotta (larghezza, profondità): ingresso a +Z, fondo a -Z.

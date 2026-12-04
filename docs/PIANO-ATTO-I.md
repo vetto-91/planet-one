@@ -31,7 +31,7 @@ una data passata porta all'anno dopo.
 
 ## Le fasi
 
-### A1.1 — La trama principale (MP-A1-01 … 05)
+### A1.1 — La trama principale (MP-A1-01 … 05) — fatta, ADR 0076
 
 - `assets/quests/atto1/missioni.txt`, `dopo: mp05`, `regione: nord`.
 - **Arrivo in due varianti** (via del mare o delle profondità) e battuta del compagno che viaggia.

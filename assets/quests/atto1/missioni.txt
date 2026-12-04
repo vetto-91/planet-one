@@ -198,7 +198,7 @@ dai: chiave della torre muschiosa 1
 [tappa]
 obiettivo: Al tramonto, sali in cima alla Torre Muschiosa e accendi la lanterna
 quando: vicino -235 20 4
-quando: sopra 14
+quando: sopra 22
 quando: ora 17.5 23.9
 quando: ha olio di luce bianca 1
 quando: ha chiave della torre muschiosa 1
@@ -213,7 +213,7 @@ obiettivo: Torna a Fontebruma sotto il primo sole: Luce ti cerca
 quando: parla Luce
 > {nome}! Con la nebbia alta si vede tutto fino al passo: una compagnia armata si è trincerata al Bivacco del Nord, proprio davanti all'Arco di Pietra!
 > Hanno sbarrato l'unica strada che esce dal bosco. Vogliono viveri, ferro e chiunque sia arrivato dal mare, o scendono a Fontebruma.
-> Il Capitano Dario ti aspetta: è vicino a Porta Sud, alla caserma.
+> Il Capitano Dario sta arrivando qui in piazza: parla con lui.
 monete: 30
 stat: saggezza 1
 
@@ -224,7 +224,7 @@ regione: nord
 dopo: mpa104
 
 [tappa]
-obiettivo: Parla con il Capitano Dario
+obiettivo: Parla con il Capitano Dario, in piazza
 quando: parla Capitano Dario
 > Conosco quelle insegne strappate, {nome}. Li comanda il Sergente Valerio: fanti della guarnigione di confine dell'Ordine della Tavola Fissa.
 > Hanno disertato perché si rifiutavano di bruciare le barche dei villaggi… ma ora sono braccati e affamati. E gli uomini disperati con una lancia in mano diventano lupi.

@@ -1,0 +1,15 @@
+# Fontebruma all'alba: gli abitanti vanno al lavoro senza incastrarsi a Porta Sud e senza uscire
+# dalle mura (trovato giocando l'Atto I, ADR 0076).
+god on
+ia off
+regione nord
+attendi regione = nord 120
+attendi app = Playing 90
+meteo sereno
+tp -235 30 20
+ora 5.4
+aspetta 90
+tp 0 3 -250
+aspetta 30
+dump mattino
+esci
