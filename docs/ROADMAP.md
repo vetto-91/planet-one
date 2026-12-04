@@ -125,6 +125,7 @@ Strategia: **vertical slice prima**. Una demo giocabile (1 quest, 1 NPC, 1 nemic
 | Richieste beta 067 | Pugno destro col tasto destro e prima persona sul centrale; faro più alto con scala, cabina con porta e riflettore a ingranaggi; mappa dei sotterranei; isola e continente in una mappa comune; elenco delle segnalazioni F12 (ADR 0075) | `v0.0.95.0` |
 | Atto I, trama principale | Cinque missioni sul Continente del Nord dall'Approdo delle Brume all'Arco di Pietra, personaggi nuovi e bivi, la nebbia che si apre al centro, sagome all'orizzonte; strade di Fontebruma corrette (ADR 0076) | `v0.0.96.0` |
 | Atto I, segreti di Fontebruma | Tutti i 22 abitanti stabili della piana con il loro segreto e la voce; sette indizi nei mobili, quattro carte da sfilare di tasca, quattro pedinamenti serali; indizi legati alla regione (ADR 0077) | `v0.0.97.0` |
+| Atto I, secondarie (primo giro) | Sette secondarie della piana: Lauro e Rosa, il Corriere in Rosso, la Corazza di Ferro Bruno, Rocco e Brenno, la Cera d'Oro, la Bussola Gemella, Barnaba; mantello di giunchi, mappa di Barnaba, sassi parlanti (ADR 0078) | `v0.0.98.0` |
 
 ## Backlog (fasi future, non ancora pianificate nel dettaglio)
 

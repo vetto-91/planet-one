@@ -4,6 +4,8 @@ Formato versione: `vMAJOR.MINOR.FEATURE.BUGFIX` (vedi [docs/VERSIONING.md](docs/
 
 ## In sviluppo
 
+## v0.0.98.0 — Atto I, le secondarie del primo giro (2026-12-04)
+
 Atto I, le secondarie del primo giro (ADR 0078):
 - **Sette missioni secondarie** sulla Piana delle Brume, in `assets/quests/atto1/secondarie.txt`:
   - **Il Diario nella Stazione Abbandonata:** la cassetta di Lauro, da Luce fino a Rosa sull'isola.
