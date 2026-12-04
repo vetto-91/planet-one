@@ -4,6 +4,8 @@ Formato versione: `vMAJOR.MINOR.FEATURE.BUGFIX` (vedi [docs/VERSIONING.md](docs/
 
 ## In sviluppo
 
+## v0.0.96.0 — Atto I, la trama principale (2026-12-04)
+
 L'Atto I, la trama principale della Piana delle Brume (ADR 0076):
 - **Cinque missioni** dall'Approdo delle Brume all'Arco di Pietra:
   - Passi nella Bruma;
