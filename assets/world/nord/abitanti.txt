@@ -230,3 +230,66 @@ lavoro: 21.5 -484 0.3 1
 orari: 0 48 48
 presenza: mpa105 0
 assenza: sbloccato via-acciaio
+
+# Atto I, eventi (ADR 0079): chi passa per un evento c'è solo mentre l'evento aspetta, alle sue ore
+# (`presenza-ore:`) e col suo meteo (`presenza-meteo:`).
+
+[Martino]
+ruolo: colportore smarrito
+modello: civile-m-rosso
+lavoro: -45 340 1 0
+orari: 0 48 48
+presenza: eca01 0 0
+presenza-ore: 8 19
+presenza-meteo: nebbia
+
+[Passante con lo scialle]
+ruolo: passante
+modello: civile-f-rosa
+lavoro: -4.6 -229.2 -1 0
+orari: 0 48 48
+presenza: eca02 0 0
+presenza-ore: 11 18
+presenza-meteo: pioggia
+
+[Passante col cappuccio]
+ruolo: passante
+modello: civile-m-verde
+lavoro: -7.2 -229.6 1 0
+orari: 0 48 48
+presenza: eca02 0 0
+presenza-ore: 11 18
+presenza-meteo: pioggia
+
+[Predone della corda]
+ruolo: predone
+modello: ladro
+lavoro: 22 352 -1 1
+orari: 0 48 48
+presenza: eca05 0 0
+presenza-ore: 19.5 4.5
+
+[Mercante del sale]
+ruolo: mercante di sale
+modello: civile-m-ocra
+lavoro: 58 170 -1 0
+orari: 0 48 48
+presenza: eca07 0 0
+presenza-ore: 9 18
+presenza-meteo: pioggia
+
+[Esploratore Sten]
+ruolo: esploratore
+modello: guardia
+lavoro: 15 -425 1 0
+orari: 0 48 48
+presenza: eca09 0 0
+presenza-ore: 10 17
+
+[Esploratore Ivo]
+ruolo: esploratore
+modello: ladro
+lavoro: 18 -425 -1 0
+orari: 0 48 48
+presenza: eca09 0 0
+presenza-ore: 10 17

@@ -53,6 +53,8 @@ pub enum ContainerKind {
     /// Fuori dalle case (Atto I, ADR 0078): il nido di una gazza e un mucchietto sulla riva.
     Nest,
     Heap,
+    /// Il cuore di un tronco cavo (gli eventi dell'Atto I, ADR 0079).
+    Hollow,
 }
 
 impl ContainerKind {
@@ -65,6 +67,7 @@ impl ContainerKind {
             ContainerKind::Wardrobe => "armadio",
             ContainerKind::Nest => "nido",
             ContainerKind::Heap => "mucchio",
+            ContainerKind::Hollow => "tronco cavo",
         }
     }
 
@@ -76,7 +79,7 @@ impl ContainerKind {
             ContainerKind::Barrel => 7.0,
             ContainerKind::Chest => 8.0,
             ContainerKind::Wardrobe => 10.0,
-            ContainerKind::Nest | ContainerKind::Heap => 5.0,
+            ContainerKind::Nest | ContainerKind::Heap | ContainerKind::Hollow => 5.0,
         }
     }
 
@@ -234,6 +237,10 @@ pub fn starting_items(
     if let Some(items) = crate::act_one::chest_contents(key) {
         return items;
     }
+    // Gli eventi dell'Atto I (ADR 0079).
+    if let Some(items) = crate::north_events::contents(key) {
+        return items;
+    }
     match key {
         "evento:ec01" => return vec![(Coin, 8), (HealthPotion, 1)],
         "evento:ec09" => return vec![(Coin, 12), (Arrow, 6)],
@@ -325,7 +332,7 @@ pub fn starting_items(
                 out.push((Coin, n(2, 1, 6)));
             }
         }
-        (K::Nest | K::Heap, _) => {}
+        (K::Nest | K::Heap | K::Hollow, _) => {}
     }
     out.extend(clue);
     out
@@ -381,6 +388,13 @@ impl Containers {
                 store.add(*item, *qty);
             }
         }
+    }
+
+    /// Dimentica un mobile: alla prossima apertura il contenuto torna quello iniziale (gli eventi che
+    /// ricominciano, ADR 0079).
+    pub fn forget(&mut self, key: &str) {
+        self.stores.remove(key);
+        self.kinds.remove(key);
     }
 
     /// Il mobile è già stato aperto almeno una volta (un baule così non è più chiuso a chiave).

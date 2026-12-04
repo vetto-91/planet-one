@@ -152,12 +152,16 @@ pub enum Relic {
     EyeDrops,
     SilverSpoon,
     BarnabaMap,
+    /// Atto I, eventi (ADR 0079).
+    GuardianAmulet,
+    RunicPage,
+    FamilyMedallion,
 }
 
 impl Relic {
     /// Tutti gli oggetti di trama (serve ai test).
     #[cfg(test)]
-    pub const ALL: [Relic; 64] = [
+    pub const ALL: [Relic; 67] = [
         Relic::Tablet,
         Relic::MotherCoin,
         Relic::Quipu,
@@ -222,6 +226,9 @@ impl Relic {
         Relic::EyeDrops,
         Relic::SilverSpoon,
         Relic::BarnabaMap,
+        Relic::GuardianAmulet,
+        Relic::RunicPage,
+        Relic::FamilyMedallion,
     ];
 
     fn name(self) -> &'static str {
@@ -290,6 +297,9 @@ impl Relic {
             Relic::EyeDrops => "Collirio di eufrasia",
             Relic::SilverSpoon => "Cucchiaio d'argento fenicio",
             Relic::BarnabaMap => "Mappa a carboncino di Barnaba",
+            Relic::GuardianAmulet => "Amuleto dei custodi",
+            Relic::RunicPage => "Pagina runica",
+            Relic::FamilyMedallion => "Medaglione di famiglia",
         }
     }
 
@@ -359,6 +369,9 @@ impl Relic {
             Relic::EyeDrops => "pozione",
             Relic::SilverSpoon => "medaglione",
             Relic::BarnabaMap => "mappa-correnti",
+            Relic::GuardianAmulet => "amuleto",
+            Relic::RunicPage => "pagine-antiche",
+            Relic::FamilyMedallion => "medaglione",
         }
     }
 
@@ -516,6 +529,15 @@ impl Relic {
             Relic::BarnabaMap => {
                 "La piana disegnata a carbone da Barnaba: ogni luogo nascosto ha il suo punto di domanda."
             }
+            Relic::GuardianAmulet => {
+                "Bronzo verde con un cervo inciso: lo portavano i primi custodi del bosco."
+            }
+            Relic::RunicPage => {
+                "Una pagina di diario a rune, scesa dai fiordi del Nord: rotte, venti, e un disegno dell'Arco di Pietra."
+            }
+            Relic::FamilyMedallion => {
+                "Il medaglione conteso al confine delle betulle: dentro, due ritratti e una ciocca di capelli."
+            }
         }
     }
 
@@ -573,7 +595,7 @@ impl Category {
 
 impl ItemKind {
     /// Tutti i tipi di oggetto.
-    pub const ALL: [ItemKind; 90] = [
+    pub const ALL: [ItemKind; 93] = [
         ItemKind::HealthPotion,
         ItemKind::Coin,
         ItemKind::ShortSword,
@@ -664,6 +686,9 @@ impl ItemKind {
         ItemKind::Relic(Relic::EyeDrops),
         ItemKind::Relic(Relic::SilverSpoon),
         ItemKind::Relic(Relic::BarnabaMap),
+        ItemKind::Relic(Relic::GuardianAmulet),
+        ItemKind::Relic(Relic::RunicPage),
+        ItemKind::Relic(Relic::FamilyMedallion),
     ];
 
     /// Peso reale di un'unità (kg). Monete e munizioni non pesano.

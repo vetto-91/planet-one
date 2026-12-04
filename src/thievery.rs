@@ -129,7 +129,7 @@ pub fn lock_grade(kind: ContainerKind, building: &str) -> u8 {
         // Il baule del Viandante è quello di casa: lo tiene aperto per l'ospite.
         "casetta" | crate::house::KIND => 0,
         // La cassa stagna sul fondale dell'Atto I (QS-A1-18): niente scasso senza fiato (ADR 0078).
-        crate::act_one::OPEN_SUNKEN => 0,
+        crate::act_one::OPEN_SUNKEN | crate::north_events::OPEN => 0,
         "caserma" => 2,
         "grotta" => 3,
         _ => 1,

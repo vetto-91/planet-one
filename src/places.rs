@@ -1651,6 +1651,16 @@ pub fn hear_rumors(
     }
 }
 
+/// Il nome di un luogo negli sblocchi: minuscolo, con i trattini al posto degli spazi e senza
+/// apostrofi («Campo dell'ambra» → «campo-dell-ambra»).
+pub fn rumor_key(name: &str) -> String {
+    name.to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect::<Vec<_>>()
+        .join("-")
+}
+
 /// Sistema: la mappa a carboncino di Barnaba (QS-A1-19, o il suo segreto; ADR 0078) annota con un
 /// «?» tutti i luoghi della piana che non hai ancora scoperto.
 pub fn barnaba_map(
@@ -1668,18 +1678,25 @@ pub fn barnaba_map(
     }
     *timer = 1.0;
     const MAP: &str = "mappa-sentieri-barnaba";
-    if !missions.unlocked(MAP) && !karma.unlocks.contains(MAP) {
-        return;
-    }
-    let mut added = 0;
-    for (name, _) in all_places(&village) {
-        if known.rumor(&name) {
-            added += 1;
+    if missions.unlocked(MAP) || karma.unlocks.contains(MAP) {
+        let mut added = 0;
+        for (name, _) in all_places(&village) {
+            if known.rumor(&name) {
+                added += 1;
+            }
+        }
+        if added > 0 {
+            info!("[LUOGHI] la mappa di Barnaba annota {added} luoghi");
+            session.notify(format!("La mappa di Barnaba: {added} luoghi annotati"));
         }
     }
-    if added > 0 {
-        info!("[LUOGHI] la mappa di Barnaba annota {added} luoghi");
-        session.notify(format!("La mappa di Barnaba: {added} luoghi annotati"));
+    // Un luogo sentito nominare in un evento (`sblocca: voce-podere-delle-querce-cave`, ADR 0079).
+    for (name, _) in all_places(&village) {
+        let key = format!("voce-{}", rumor_key(&name));
+        if (missions.unlocked(&key) || karma.unlocks.contains(&key)) && known.rumor(&name) {
+            info!("[LUOGHI] sentito nominare: {name}");
+            session.notify(format!("Nuovo luogo annotato: {name}"));
+        }
     }
 }
 

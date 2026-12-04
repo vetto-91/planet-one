@@ -63,6 +63,10 @@ pub struct VillagerDef {
     pub absence: Vec<String>,
     /// Dove lo chiama la storia durante una tappa (`chiamata: <missione> <tappa> x z dx dz`).
     pub calls: Vec<(String, usize, (Vec2, Vec2))>,
+    /// Con `presenza:`, c'è solo in queste ore (`presenza-ore: 19.5 4.5`, anche a cavallo della
+    /// mezzanotte) e con questo meteo (`presenza-meteo: pioggia`): chi passa per un evento (ADR 0079).
+    pub presence_hours: Option<(f32, f32)>,
+    pub presence_weather: Option<crate::weather::Kind>,
 }
 
 impl VillagerDef {
@@ -128,6 +132,8 @@ fn parse(text: &str) -> Vec<VillagerDef> {
                 ));
             }
             "orari" if nums.len() >= 3 => d.hours = (nums[0], nums[1], nums[2]),
+            "presenza-ore" if nums.len() >= 2 => d.presence_hours = Some((nums[0], nums[1])),
+            "presenza-meteo" => d.presence_weather = crate::weather::Kind::parse(val.trim()),
             "presenza" => {
                 let mut t = val.split_whitespace();
                 if let (Some(id), Some(Ok(from))) = (t.next(), t.next().map(str::parse)) {
@@ -1446,10 +1452,13 @@ pub fn villager_routine(
             }
             continue;
         }
-        let want = if v.called.is_some() && !weather.shelter {
+        // Chi passa per un evento col suo meteo (il mercante del sale sotto la pioggia) non cerca
+        // riparo: è lì proprio per quel tempo (ADR 0079).
+        let shelter = weather.shelter && v.def.presence_weather.is_none();
+        let want = if v.called.is_some() && !shelter {
             Phase::Called
         } else {
-            desired_phase(&v.def, hour, weather.shelter)
+            desired_phase(&v.def, hour, shelter)
         };
         // Chiamato altrove (o lasciato libero) mentre era per strada: non finisce il percorso vecchio,
         // riparte da qui verso il posto nuovo. La fase finta fa scattare il cambio di fase qui sotto.
@@ -2157,9 +2166,10 @@ mod tests {
         let dbg = crate::debug_place::DebugPlace::default();
         set(Region::Isola);
         // I 12 di Fontebruma (con le tre guardie), Olmo, Nereo, le tre famiglie, Barnaba e Gaspare,
-        // più i cinque della trama dell'Atto I (Freydis, Vago, Valerio e due soldati), senza casa.
-        assert_eq!(defs.len(), 28);
-        assert_eq!(defs.iter().filter(|d| !d.presence.is_empty()).count(), 5);
+        // più i cinque della trama dell'Atto I (Freydis, Vago, Valerio e due soldati) e i sette
+        // degli eventi (ADR 0079), senza casa.
+        assert_eq!(defs.len(), 35);
+        assert_eq!(defs.iter().filter(|d| !d.presence.is_empty()).count(), 12);
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
         let mut used = std::collections::HashSet::new();
         for d in &defs {

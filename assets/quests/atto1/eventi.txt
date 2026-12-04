@@ -1,0 +1,226 @@
+# Eventi casuali dell'Atto I, la Piana delle Brume (ADR 0079). Stesso formato di prologo/eventi.txt:
+# `tipo: evento`, luogo, ora e meteo; capitano quando passi di lì nel momento giusto ed entrano nel
+# diario a cose fatte. Fonte: Trama-Planet-One, documento 13, parte II (EC-A1-01 … 12).
+# Chi passa per un evento ha `presenza:` con `presenza-ore:`/`presenza-meteo:` in
+# assets/world/nord/abitanti.txt; le cose nel mondo (il cervo, la barca, la corda, la quercia, i fuochi
+# azzurri, i funghi, il tronco cavo, il cippo e la campana) stanno in src/north_events.rs e danno lo
+# sblocco che le tappe chiedono. Le tappe «parla» non chiedono il meteo: chi passa c'è già solo con
+# il suo (`presenza-meteo:`). Dopo aver cambiato le battute: scripts/gen_voci_prologo.py
+
+[missione eca01]
+titolo: Il Viandante Smarrito nella Nebbia
+sommario: Un colportore gira in tondo nella foschia, nel bosco a sud.
+tipo: evento
+regione: nord
+dopo: mpa101
+
+[tappa]
+obiettivo: Il bosco a sud, lontano dal sentiero, di giorno nella nebbia
+dove: Martino
+quando: parla Martino
+quando: ora 8 19
+> Chi va là? Oh, grazie al cielo, una faccia! Sono Martino, vendo aghi e nastri da Fontebruma all'Approdo.
+> È da stamattina che giro attorno alla stessa quercia. Ci ho fatto un segno col coltello: guarda, è già la terza volta che lo ritrovo.
+scegli: Ti porto io fino al sentiero delle lanterne => karma 3 #aiuto hai riportato Martino sul sentiero; monete 10; fiducia Martino 6; sblocca voce-capanna-dell-eremita
+scegli: L'Approdo è a sud: segui il rumore del mare, e non lasciarlo alle spalle => fiducia Martino 2
+
+[missione eca02]
+titolo: Voci sotto la Tettoia
+sommario: Due passanti si riparano dalla pioggia vicino alla locanda e parlano sottovoce.
+tipo: evento
+regione: nord
+dopo: mpa101
+
+[tappa]
+obiettivo: La piazza di Fontebruma, vicino alla locanda, quando piove
+dove: -6 -230
+quando: vicino -6 -230 5
+quando: ora 11 18
+quando: meteo pioggia
+pensiero: «… le casse sotto gli archi dell'Acquedotto, ti dico. E giù a sud-ovest, nel folto, c'è un podere che nessuno nomina: una vedova, un vecchio cieco e un bambino.» I due si accorgono di te e cambiano discorso.
+sblocca: voce-acquedotto-sommerso
+sblocca: voce-podere-delle-querce-cave
+
+[missione eca03]
+titolo: Il Cervo Bianco tra le Betulle
+sommario: All'alba, un cervo candido tra i tronchi bianchi.
+tipo: evento
+regione: nord
+dopo: mpa101
+
+[tappa]
+obiettivo: La radura di betulle a ovest del sentiero, all'alba: resta fermo e guarda il cervo
+dove: -150 -64
+quando: vicino -150 -64 25
+quando: ora 5 8.5
+quando: sbloccato cervo-bianco
+pensiero: Un cervo bianco come la corteccia delle betulle. Ti guarda, senza paura, poi si volta e si incammina piano verso ovest, fermandosi ogni tanto ad aspettarti.
+
+[tappa]
+obiettivo: Segui il cervo fino alla quercia antica e apri il baule tra le radici
+dove: -175 -85
+quando: ha amuleto dei custodi 1
+pensiero: Il cervo si ferma sotto una quercia enorme e sparisce nella luce. Tra le radici, un baule coperto di muschio: dentro monete, una pozione e un amuleto col cervo inciso.
+karma: 2 #quiete hai seguito il cervo bianco senza paura
+
+[missione eca04]
+titolo: La Barca alla Deriva sul Lago
+sommario: Una barca a remi vuota batte piano contro i giunchi.
+tipo: evento
+regione: nord
+dopo: mpa101
+
+[tappa]
+obiettivo: La riva sud-est del Grande Lago, verso sera: apri la cassa della barca alla deriva (E)
+dove: -50 197
+quando: vicino -50 197 12
+quando: sbloccato barca-alla-deriva
+pensiero: Nessuno a bordo, i remi legati. Nella cassa, provviste incerate, monete e una pagina di diario scritta a rune: un esploratore sceso dai fiordi, che non è più tornato a prendere la sua barca.
+
+[missione eca05]
+titolo: La Corda Tesa nel Fango
+sommario: Sul sentiero dell'Approdo, di notte, una corda tesa fra due querce.
+tipo: evento
+regione: nord
+dopo: mpa101
+ripeti: 5
+
+[tappa]
+obiettivo: Il sentiero fra l'Approdo e la Lanterna Spezzata, di sera o di notte
+dove: Predone della corda
+quando: parla Predone della corda
+quando: ora 19.5 4.5
+> Piano, piano. Guarda dove metti i piedi: c'è una corda, lì, all'altezza delle caviglie. Chi ci inciampa si fa male.
+> Otto monete, e la corda la togliamo noi. Il mio compare è dietro quella quercia, e non ha la pazienza che ho io.
+scegli: [saggezza 13] La corda l'avevo già vista: la salto e taglio l'altro capo => karma 2 #coraggio hai rovesciato l'imboscata; sblocca corda-saltata
+scegli: [carisma 12] Di qui passano le guardie di Dario tra poco: io sparirei => sblocca corda-parlata
+scegli: [ha moneta 8] Ecco le otto monete => prendi moneta 8; sblocca corda-pagata
+scegli: Toglietevi di mezzo, voi e la vostra corda => sblocca corda-lotta
+
+[tappa]
+obiettivo: Libera il sentiero
+dove: 20 355
+nemici: 2 20 355 predoni-corda se corda-lotta
+quando: sbloccato corda-saltata | corda-parlata | corda-pagata | predoni-corda-vinti
+pensiero: Il sentiero è di nuovo libero. Della corda resta solo un nodo stretto attorno a una quercia.
+
+[missione eca06]
+titolo: La Quercia Spaccata dal Fulmine
+sommario: Nel temporale, un tronco enorme aperto in due fuma nella pioggia.
+tipo: evento
+regione: nord
+dopo: mpa101
+
+[tappa]
+obiettivo: Il bosco sud-orientale verso la collina, durante il temporale: guarda nel cuore della quercia (E)
+dove: 185 110
+quando: vicino 185 110 12
+quando: sbloccato quercia-spaccata
+pensiero: Nel cuore cavo della quercia, annerita dal fulmine, una vecchia lama di bronzo e una borsa di monete fenicie: qualcuno le nascose nel tronco quando l'albero era giovane, secoli fa.
+
+[missione eca07]
+titolo: Il Carretto Impantanato al Rio
+sommario: Un mercante di sale ha la ruota nel fango vicino al ponte.
+tipo: evento
+regione: nord
+dopo: mpa101
+
+[tappa]
+obiettivo: Il primo ponte sul Rio delle Betulle, quando piove
+dove: Mercante del sale
+quando: parla Mercante del sale
+quando: ora 9 18
+> Fermo, fermo, non passare oltre! Il mozzo è nel fango fino all'asse, e il sale bagnato vale meno della sabbia.
+> Da solo non lo smuovo. Tu hai buone spalle… o almeno buone idee?
+scegli: [forza 12] Spingo io dalla sponda, tu tira il mulo => karma 3 #lavoro hai tirato fuori il carretto del sale; dai pesce 3; monete 12
+scegli: [ha legname 1] Ci incastro sotto un tronco come leva => prendi legname 1; karma 3 #lavoro hai tirato fuori il carretto del sale; dai pesce 3; monete 12
+scegli: Non ce la faccio, mi dispiace => fine
+
+[missione eca08]
+titolo: I Fuochi Azzurri dell'Acquedotto
+sommario: Di notte, tre globi azzurri sopra l'acqua bassa fra gli archi.
+tipo: evento
+regione: nord
+dopo: mpa101
+
+[tappa]
+obiettivo: Le rovine dell'Acquedotto, a notte fonda: rispondi ai fuochi azzurri con una magia (Q)
+dove: -110 262
+quando: vicino -110 262 15
+quando: ora 22 3.5
+quando: magia -110 262 12
+pensiero: I tre globi si fermano, si avvicinano, e ti girano attorno come falene. Senti la fatica scivolare via, e la magia tornare piena. Quando si spengono, dal fango affiora una cassetta votiva.
+monete: 15
+sblocca: fuochi-azzurri
+
+[missione eca09]
+titolo: La Contesa al Confine delle Betulle
+sommario: Sul sentiero del nord, due esploratori stanno per incrociare le spade.
+tipo: evento
+regione: nord
+dopo: mpa101
+
+[tappa]
+obiettivo: Il sentiero del nord, prima del Bivacco, di giorno
+dove: Esploratore Sten
+quando: parla Esploratore Sten
+quando: ora 10 17
+> Non metterti in mezzo, forestiero. Lui mi ha rubato il medaglione di mia madre, stanotte, mentre dormivo.
+> Ivo giura di no. Allora che lo giuri con la spada in mano.
+scegli: [ha medaglione di famiglia 1] Eccolo: era nella tasca di Ivo => prendi medaglione di famiglia 1; karma 3 #onesta hai smascherato il ladro senza sangue; fiducia Esploratore Sten 8
+scegli: [carisma 12] Siete in due in una piana piena di predoni: un medaglione non vale un amico => karma 3 #pieta hai fermato un duello; fiducia Esploratore Sten 4; fiducia Esploratore Ivo 4
+scegli: Fate pure: vi faccio da padrino => karma -2 hai lasciato che due compagni si ferissero
+
+[missione eca10]
+titolo: I Funghi d'Argento della Pioggia
+sommario: Sotto le querce a sud-ovest del lago, quando piove, qualcosa brilla tra le radici.
+tipo: evento
+regione: nord
+dopo: mpa101
+
+[tappa]
+obiettivo: Sotto le grandi querce a sud-ovest del lago, mentre piove: raccogli i tre funghi d'argento (E)
+dove: -210 240
+quando: vicino -210 240 20
+quando: meteo pioggia
+quando: sbloccato fungo-argento-1
+quando: sbloccato fungo-argento-2
+quando: sbloccato fungo-argento-3
+pensiero: Tre funghi d'argento, freddi come monete. Mirta dice che brillano solo quando piove, e che ne basta uno per una pozione: con tre ne fai due e avanza.
+dai: pozione di cura 2
+
+[missione eca11]
+titolo: Il Nascondiglio Notturno sul Rio
+sommario: Di notte, due contrabbandieri calano una cassa in un tronco cavo sul fiume.
+tipo: evento
+regione: nord
+dopo: mpa101
+ripeti: 4
+
+[tappa]
+obiettivo: La riva del Rio a valle del Ponte Coperto, di notte: apri il tronco cavo, senza farti vedere o dopo averli scacciati (E)
+dove: 164.5 215
+nemici: 2 160 217 contrabbandieri-rio
+quando: vicino 164.5 215 12
+quando: sbloccato nascondiglio-rio
+pensiero: Il tronco cavo sopra l'acqua: lo stesso di cui parlava Vespero. Dentro, la merce nuova dei contrabbandieri, ancora asciutta.
+
+[missione eca12]
+titolo: Il Rintocco nella Nebbia Cieca
+sommario: Nella nebbia più fitta, dal bosco si sente la campana di Fontebruma.
+tipo: evento
+regione: nord
+dopo: mpa101
+
+[tappa]
+obiettivo: Il bosco centrale, lontano dai sentieri, quando la nebbia è fitta
+dove: -95 -80
+quando: vicino -95 -80 25
+quando: meteo nebbia
+pensiero: Non vedi a tre passi. Poi, da nord-est, un rintocco profondo: la campana di Fontebruma. Poi un altro. Qualcuno, in paese, suona per chi si è perso.
+
+[tappa]
+obiettivo: Segui il suono della campana: lungo la via c'è un vecchio cippo (E)
+dove: -70 -150
+quando: sbloccato cippo-dei-fondatori
+pensiero: Un cippo dei fondatori, con una lanterna accesa sotto una tettoia di pietra. Qualcuno la tiene viva: sotto, avvolti nella tela cerata, un pane e qualche moneta per chi si perde.

@@ -146,6 +146,18 @@ pub fn ring_bells(
     st.timer = STRIKE_GAP;
 }
 
+/// Un rintocco che arriva da `at` (la campana nella nebbia dell'Atto I, ADR 0079).
+pub fn strike_at(commands: &mut Commands, sound: &BellSound, at: Vec3) {
+    commands.spawn((
+        BellStrike(at),
+        AudioPlayer::new(sound.0.clone()),
+        PlaybackSettings::DESPAWN
+            .with_spatial(true)
+            .with_volume(Volume::Linear(0.0)),
+        Transform::from_translation(at),
+    ));
+}
+
 /// Volume di un rintocco in base alla distanza dal giocatore.
 pub fn bell_gain(distance: f32) -> f32 {
     (1.0 - distance / HEARING_RANGE).clamp(0.0, 1.0).powi(2)

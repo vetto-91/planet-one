@@ -86,7 +86,8 @@ def main():
     if only and only not in profiles:
         sys.exit(f"Nessun profilo per «{args.solo}»")
     for path in sorted(PERSONE.glob("*.txt")):
-        if path.stem == "README" or (only and path.stem != only):
+        # `modelli.txt` è il catalogo dei modelli della IA (ADR 0072), non una persona.
+        if path.stem in ("README", "modelli") or (only and path.stem != only):
             continue
         prof = profiles.get(path.stem)
         if prof is None:

@@ -1,0 +1,232 @@
+# Atto I, i dodici eventi della Piana delle Brume (ADR 0079): ognuno nel suo posto, con la sua ora e
+# il suo meteo forzati dalla shell.
+# timeout: 1200
+god on
+ia off
+missioni on
+missione mp01 30
+missione mp03 30
+missione mp04 30
+missione mp05 30
+missione mpa101 30
+regione nord
+attendi regione = nord 120
+attendi app = Playing 90
+aspetta 3
+# EC-A1-01: Martino smarrito nella nebbia.
+meteo nebbia
+ora 10
+aspetta 2
+tp martino
+aspetta 1
+attendi npc:martino:modo = Ready 90
+davanti martino
+aspetta 0.5
+guarda martino
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Martino
+avanza
+aspetta 1
+dump scelte
+scegli sentiero
+aspetta 2
+attendi /missioni/eca01 = 2 40
+verifica Coin >= 40
+# EC-A1-02: le voci sotto la tettoia, quando piove.
+meteo pioggia
+ora 12
+tp -6 3 -233
+aspetta 3
+attendi /missioni/eca02 = 2 20
+foto tettoia
+# EC-A1-03: il cervo bianco all'alba, poi il baule fra le radici della quercia.
+meteo sereno
+ora 6
+tp -141 3 -56
+aspetta 2
+foto cervo-vicino
+vai -150 -64
+attendi /missioni/eca03 = 2 40
+foto cervo
+tp -173 3 -86.5
+aspetta 2
+mira evento:eca03
+aspetta 1
+premi e
+aspetta 1
+verifica app = Container
+prendi
+aspetta 0.5
+chiudi
+aspetta 1.5
+attendi /missioni/eca03 = 3 20
+verifica Relic(GuardianAmulet) = 1
+# EC-A1-04: la barca alla deriva, verso sera (la cassa è chiusa a chiave).
+ora 19
+dai grimaldello 2
+tp -48.6 0 198.4
+aspetta 3
+foto barca
+mira evento:eca04
+aspetta 1
+premi e
+aspetta 1
+verifica app = Lockpick
+scassina
+attendi app = Container 40
+prendi
+aspetta 0.5
+chiudi
+aspetta 1.5
+attendi /missioni/eca04 = 2 20
+verifica Relic(RunicPage) = 1
+# EC-A1-05: la corda tesa; si pagano le otto monete.
+ora 20
+aspetta 1
+tp predone della corda
+aspetta 1
+attendi npc:predone:modo = Ready 90
+davanti predone della corda
+aspetta 0.5
+guarda predone della corda
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Predone della corda
+avanza
+aspetta 1
+dump scelte
+scegli otto monete
+aspetta 2
+attendi /missioni/eca05 = 3 40
+# EC-A1-06: la quercia spaccata nel temporale.
+meteo temporale
+tp 184.3 3 109.2
+aspetta 3
+foto quercia-spaccata
+mira evento:eca06
+aspetta 1
+premi e
+aspetta 1
+verifica app = Container
+prendi
+aspetta 0.5
+chiudi
+aspetta 1.5
+attendi /missioni/eca06 = 2 20
+# EC-A1-07: il carretto del sale nel fango, con un tronco come leva.
+meteo pioggia
+ora 10
+dai legname 1
+aspetta 1
+tp mercante del sale
+aspetta 1
+attendi npc:mercante:modo = Ready 90
+davanti mercante del sale
+aspetta 0.5
+guarda mercante del sale
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Mercante del sale
+avanza
+aspetta 1
+dump scelte
+scegli tronco
+aspetta 2
+attendi /missioni/eca07 = 2 40
+verifica Fish >= 3
+# EC-A1-08: i fuochi azzurri dell'Acquedotto rispondono alla magia.
+meteo sereno
+ora 23
+tp -108 3 258
+aspetta 3
+foto fuochi-azzurri
+premi q
+aspetta 2
+attendi /missioni/eca08 = 2 20
+# EC-A1-09: il medaglione sfilato di tasca a Ivo smaschera il ladro.
+ora 12
+abilita borseggio 100
+invisibile on
+tp esploratore ivo
+aspetta 1
+attendi npc:ivo:modo = Ready 60
+dietro esploratore ivo
+aspetta 0.3
+premi f
+aspetta 1
+verifica Relic(FamilyMedallion) = 1
+invisibile off
+tp esploratore sten
+aspetta 1
+attendi npc:sten:modo = Ready 90
+davanti esploratore sten
+aspetta 0.5
+guarda esploratore sten
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Esploratore Sten
+avanza
+aspetta 1
+dump scelte
+scegli tasca
+aspetta 2
+attendi /missioni/eca09 = 2 40
+# EC-A1-10: i tre funghi d'argento sotto la pioggia.
+meteo pioggia
+tp -214 3 237.3
+aspetta 2
+foto funghi
+premi e
+aspetta 1
+tp -206 3 245.3
+aspetta 2
+premi e
+aspetta 1
+tp -212 3 248.3
+aspetta 2
+premi e
+aspetta 1
+attendi /missioni/eca10 = 2 20
+verifica HealthPotion >= 2
+# EC-A1-11: il tronco cavo dei contrabbandieri sul Rio, di notte.
+meteo sereno
+ora 23
+tp 165.5 3 216.4
+aspetta 3
+foto tronco-cavo
+mira evento:eca11
+aspetta 1
+premi e
+aspetta 1
+verifica app = Container
+prendi
+aspetta 0.5
+chiudi
+aspetta 1.5
+attendi /missioni/eca11 = 2 20
+# EC-A1-12: nella nebbia, la campana porta al cippo dei fondatori.
+meteo nebbia
+ora 15
+tp -95 3 -80
+aspetta 2
+attendi /missioni/eca12 = 2 20
+aspetta 10
+tp -70 3 -148.6
+aspetta 3
+foto cippo
+mira evento:eca12
+aspetta 1
+premi e
+aspetta 1
+verifica app = Container
+prendi
+aspetta 0.5
+chiudi
+aspetta 1.5
+attendi /missioni/eca12 = 3 20
+esci

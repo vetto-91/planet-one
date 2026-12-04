@@ -4,6 +4,19 @@ Formato versione: `vMAJOR.MINOR.FEATURE.BUGFIX` (vedi [docs/VERSIONING.md](docs/
 
 ## In sviluppo
 
+Atto I, i dodici eventi della Piana delle Brume (ADR 0079):
+- **Dodici incontri** che capitano passando dal posto giusto all'ora e col meteo giusti: Martino
+  smarrito nella nebbia, le voci sotto la tettoia quando piove, il cervo bianco all'alba, la barca
+  alla deriva, la corda tesa sul sentiero, la quercia spaccata dal fulmine, il carretto del sale nel
+  fango, i fuochi azzurri dell'Acquedotto, la contesa fra due esploratori, i funghi d'argento, il
+  nascondiglio dei contrabbandieri sul Rio e la campana di Fontebruma nella nebbia.
+- **Sette personaggi di passaggio**, con la voce, che ci sono solo nelle ore e col meteo del loro
+  evento.
+- La corda tesa torna ogni 5 giorni, il nascondiglio sul Rio ogni 4.
+- I fuochi azzurri ridanno vigore, magia e vita; le voci dei passanti annotano luoghi sulla mappa.
+- **Correzione:** lo script dei saluti degli abitanti si fermava sul catalogo dei modelli dell'IA e
+  saltava i congedi.
+
 ## v0.0.98.0 — Atto I, le secondarie del primo giro (2026-12-04)
 
 Atto I, le secondarie del primo giro (ADR 0078):

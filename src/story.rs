@@ -38,6 +38,8 @@ pub fn story_presence(
     missions: Res<Missions>,
     karma: Res<crate::karma::Karma>,
     quest: Res<crate::quests::denaro_rubato::QuestState>,
+    clock: Res<crate::daynight::GameClock>,
+    weather: Res<crate::weather::WeatherState>,
     mut villagers: Query<&mut Villager>,
 ) {
     let flags = crate::karma::story_flags(&karma, &quest);
@@ -50,7 +52,10 @@ pub fn story_presence(
         let here = def.present(
             |id| missions.step_if_started(id, done),
             |what| missions.unlocked(what) || flags.iter().any(|f| f == what),
-        );
+        ) && def
+            .presence_hours
+            .is_none_or(|h| crate::island_events::in_hours(clock.hour, h))
+            && def.presence_weather.is_none_or(|w| weather.shown() == w);
         if v.away() == here {
             info!(
                 "[STORIA] {} {}",

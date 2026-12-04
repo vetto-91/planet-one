@@ -11,7 +11,7 @@ use super::{ObjState, QuestEntry, QuestStatus};
 use bevy::prelude::*;
 
 /// File delle missioni: la storia principale, poi le secondarie (ADR 0036).
-const FILES: [(&str, &str); 5] = [
+const FILES: [(&str, &str); 6] = [
     (
         "assets/quests/prologo/missioni.txt",
         include_str!("../../assets/quests/prologo/missioni.txt"),
@@ -31,6 +31,10 @@ const FILES: [(&str, &str); 5] = [
     (
         "assets/quests/prologo/eventi.txt",
         include_str!("../../assets/quests/prologo/eventi.txt"),
+    ),
+    (
+        "assets/quests/atto1/eventi.txt",
+        include_str!("../../assets/quests/atto1/eventi.txt"),
     ),
 ];
 
@@ -562,6 +566,9 @@ pub struct Missions {
     counters: Vec<(String, u32)>,
     /// Giorno (`GameDate::day_key`) in cui una missione che si ripete è stata compiuta.
     pub done_on: std::collections::BTreeMap<String, u32>,
+    /// Missioni ripetute appena tornate da capo: chi ha messo cose nel mondo per loro le rimette
+    /// com'erano (`take_restarted`, ADR 0079).
+    pub restarted: Vec<String>,
 }
 
 impl Default for Missions {
@@ -589,6 +596,7 @@ impl Default for Missions {
             chosen: Default::default(),
             counters: Vec::new(),
             done_on: Default::default(),
+            restarted: Vec::new(),
         }
     }
 }
@@ -1054,6 +1062,11 @@ impl Missions {
     /// Risposte date, da salvare: (missione, tappa, risposta).
     /// Le missioni che si ripetono: compiute, si segna il giorno; passati i loro giorni tornano da
     /// capo, con le risposte di allora dimenticate (i loro sblocchi spariscono con loro).
+    /// Le missioni ripetute tornate da capo dall'ultima volta.
+    pub fn take_restarted(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.restarted)
+    }
+
     pub fn repeat_due(&mut self, day: u32) {
         for i in 0..self.list.len() {
             let Some(days) = self.list[i].repeat else {
@@ -1071,6 +1084,7 @@ impl Missions {
                     self.progress[i] = 0;
                     self.chosen.retain(|(m, _), _| *m != i);
                     self.done_on.remove(&id);
+                    self.restarted.push(id.clone());
                     info!("[MISSIONE] {id}: torna da capo dopo {days} giorni");
                 }
                 _ => {}
@@ -1588,6 +1602,7 @@ mod tests {
             include_str!("../../assets/quests/prologo/eventi.txt"),
             include_str!("../../assets/quests/atto1/missioni.txt"),
             include_str!("../../assets/quests/atto1/secondarie.txt"),
+            include_str!("../../assets/quests/atto1/eventi.txt"),
         ] {
             for line in file.lines().map(str::trim) {
                 let mut wanted: Vec<&str> = Vec::new();
@@ -1774,7 +1789,8 @@ mod tests {
         );
         // 18 secondarie del Prologo e 7 dell'Atto I (ADR 0078).
         assert_eq!(m.list.iter().filter(|x| x.side && !x.event).count(), 25);
-        assert_eq!(m.list.iter().filter(|x| x.event).count(), 12);
+        // 12 eventi del Prologo e 12 dell'Atto I (ADR 0079).
+        assert_eq!(m.list.iter().filter(|x| x.event).count(), 24);
         for mission in &m.list {
             assert!(!mission.title.is_empty() && !mission.summary.is_empty());
             // Un evento è un incontro: una tappa o due. Le missioni vere ne hanno almeno tre.

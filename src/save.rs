@@ -295,6 +295,7 @@ fn read_container(text: &str) -> Option<ContainerKind> {
         ContainerKind::Wardrobe,
         ContainerKind::Nest,
         ContainerKind::Heap,
+        ContainerKind::Hollow,
     ]
     .into_iter()
     .find(|k| k.name() == text)

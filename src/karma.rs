@@ -227,7 +227,7 @@ pub const CLUES: [(Relic, &str, &str, Region); 14] = [
 ];
 
 /// Indizi che si portano in tasca: con le Dita di Mercurio vengono via insieme alle monete (ADR 0055).
-pub const POCKET_CLUES: [(Relic, &str); 7] = [
+pub const POCKET_CLUES: [(Relic, &str); 8] = [
     (Relic::MartaNote, "Gino"),
     (Relic::LeatherProfile, "Guardia Gino"),
     (Relic::PoemBook, "Guardia Mario"),
@@ -235,6 +235,8 @@ pub const POCKET_CLUES: [(Relic, &str); 7] = [
     (Relic::DriedFlower, "Brenno"),
     (Relic::ShieldNote, "Corrado"),
     (Relic::WineskinNote, "Guardia Tancredi"),
+    // L'evento della contesa al confine (EC-A1-09, ADR 0079): il medaglione rubato.
+    (Relic::FamilyMedallion, "Esploratore Ivo"),
 ];
 
 /// L'indizio in tasca a `owner`, se ne ha uno.

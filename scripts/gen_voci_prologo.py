@@ -32,6 +32,7 @@ ROOT = Path(__file__).resolve().parent.parent
 MISSIONS = [ROOT / f"assets/quests/prologo/{n}.txt" for n in ("missioni", "secondarie", "eventi")] + [
     ROOT / "assets/quests/atto1/missioni.txt",
     ROOT / "assets/quests/atto1/secondarie.txt",
+    ROOT / "assets/quests/atto1/eventi.txt",
 ]
 SECRETS = ROOT / "assets/world/segreti.txt"
 COMPANIONS = ROOT / "assets/world/compagni.txt"

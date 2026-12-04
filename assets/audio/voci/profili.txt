@@ -68,6 +68,13 @@ Vago | it_IT-riccardo-x_low | -1.5 | 1.06 | 0.61 | 1.00 | m
 Sergente Valerio | it_IT-riccardo-x_low | +1.0 | 0.94 | 0.79 | 0.90 | m
 Soldato Ugo | it_IT-riccardo-x_low | -3.0 | 0.86 | 0.67 | 0.90 | m
 Soldato Fosco | it_IT-riccardo-x_low | +3.0 | 0.86 | 0.55 | 0.80 | m
+Martino | it_IT-riccardo-x_low | +2.0 | 0.94 | 0.55 | 1.00 | m
+Passante con lo scialle | it_IT-serena-medium | +2.0 | 0.98 | 0.60 | 0.20 | f
+Passante col cappuccio | it_IT-riccardo-x_low | +0.5 | 0.90 | 0.61 | 0.60 | m
+Predone della corda | it_IT-riccardo-x_low | -3.5 | 1.06 | 0.61 | 0.60 | m
+Mercante del sale | it_IT-riccardo-x_low | +1.0 | 1.10 | 0.67 | 0.90 | m
+Esploratore Sten | it_IT-riccardo-x_low | -1.0 | 1.10 | 0.67 | 0.60 | m
+Esploratore Ivo | it_IT-riccardo-x_low | -3.5 | 0.90 | 0.70 | 0.80 | m
 Viandante | it_IT-riccardo-x_low | +0.5 | 1.06 | 0.55 | 1.00 | m
 Ladro | it_IT-riccardo-x_low | +2.0 | 0.86 | 0.79 | 0.70 | m
 Giocatore | it_IT-riccardo-x_low | -0.5 | 0.90 | 0.85 | 0.80 | m

@@ -67,7 +67,7 @@ ricompense uniche (Corazza di Ferro Bruno, Cera d'Oro, Amuleto di Barnaba, la se
 - **Terzo giro:** 03 (la lanterna di Olmo), 09 (le prove di Nereo), 10 (l'arco di Greta), 12 (i
   bracieri di Vespero), 13 (la corsa di Luce).
 
-### A1.4 — I 12 eventi casuali (EC-A1-01 … 12)
+### A1.4 — I 12 eventi casuali (EC-A1-01 … 12) — fatta, ADR 0079
 
 Come gli eventi del Prologo (`eventi.txt`, ADR 0037 e 0053).
 

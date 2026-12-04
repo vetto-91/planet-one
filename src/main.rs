@@ -54,6 +54,7 @@ mod main_menu;
 mod map;
 mod menu;
 mod nature;
+mod north_events;
 mod par;
 mod pbr;
 mod perf;
@@ -286,6 +287,7 @@ fn main() -> AppExit {
         .add_plugins(story::plugin)
         .add_plugins(act_one::plugin)
         .add_plugins(island_events::plugin)
+        .add_plugins(north_events::plugin)
         .add_plugins(crossing::plugin)
         .add_plugins(diving::plugin)
         .add_plugins((pose::plugin, stance::plugin, stealth::plugin))
