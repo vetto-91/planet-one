@@ -1,0 +1,281 @@
+# Atto I, secondarie (ADR 0078): le strade che atto1-secondarie non prende. Barnaba offeso
+# dall'indovinello, Sereno che si tiene le monete antiche, la Campana d'Elettro tirata fuori coi
+# Guanti Isolanti (con tutte e tre le scelte offerte), Milo e il mare che tiene a galla.
+# timeout: 900
+god on
+ia off
+missioni on
+missione mp01 30
+missione mp03 30
+missione mp04 30
+missione mp05 30
+missione mpa101 30
+missione qs07 30
+missione qs10 30
+missione qs17 30
+regione nord
+attendi regione = nord 120
+attendi app = Playing 90
+meteo sereno
+ora 11
+aspetta 3
+# QS-A1-19: la risposta sgarbata all'indovinello costa fiducia, ma la missione va avanti.
+fiducia barnaba 0
+tp barnaba
+aspetta 1
+attendi npc:barnaba:modo = Ready 90
+davanti barnaba
+aspetta 0.5
+guarda barnaba
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Barnaba
+avanza
+aspetta 1
+verifica /dialogo/scelte contiene Sei proprio matto
+scegli matto
+aspetta 2
+attendi /missioni/qsa119 = 2 40
+dump barnaba
+# QS-A1-11: Sereno e il bauletto; alla fine le monete antiche restano al giocatore.
+tp sereno
+aspetta 1
+attendi npc:sereno:modo = Ready 90
+davanti sereno
+aspetta 0.5
+guarda sereno
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Sereno
+avanza
+aspetta 1
+scegli Arrivederci
+aspetta 1
+attendi /missioni/qsa111 = 2 40
+tp 293.5 3 405
+aspetta 3
+dai grimaldello 2
+mira atto1:bauletto
+aspetta 1
+premi e
+aspetta 1
+verifica app = Lockpick
+scassina
+attendi app = Container 40
+prendi
+aspetta 0.5
+chiudi
+aspetta 1.5
+attendi /missioni/qsa111 = 3 40
+karma 0
+tp sereno
+aspetta 1
+attendi npc:sereno:modo = Ready 90
+davanti sereno
+aspetta 0.5
+guarda sereno
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Sereno
+avanza
+aspetta 1
+dump sereno-prima
+verifica /dialogo/scelte contiene monete antiche
+scegli monete
+aspetta 2
+attendi /missioni/qsa111 = 4 40
+aspetta 1
+dump sereno-dopo
+# QS-A1-17: con i Guanti Isolanti e intelligenza 13 Rocco sente tutte e tre le idee.
+tp rocco
+aspetta 1
+attendi npc:rocco:modo = Ready 90
+davanti rocco
+aspetta 0.5
+guarda rocco
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Rocco
+avanza
+aspetta 1
+attendi /missioni/qsa117 = 2 40
+tp brenno
+aspetta 1
+attendi npc:brenno:modo = Ready 90
+davanti brenno
+aspetta 0.5
+guarda brenno
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Brenno
+avanza
+aspetta 1
+attendi /missioni/qsa117 = 3 40
+tp mirta
+aspetta 1
+attendi npc:mirta:modo = Ready 90
+davanti mirta
+aspetta 0.5
+guarda mirta
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Mirta
+avanza
+aspetta 1
+scegli Arrivederci
+aspetta 1
+attendi /missioni/qsa117 = 4 40
+tp brenno
+aspetta 1
+attendi npc:brenno:modo = Ready 90
+davanti brenno
+aspetta 0.5
+guarda brenno
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Brenno
+avanza
+aspetta 1
+attendi /missioni/qsa117 = 5 40
+dai guanti isolanti 1
+stat intelligenza 13
+tp rocco
+aspetta 1
+attendi npc:rocco:modo = Ready 90
+davanti rocco
+aspetta 0.5
+guarda rocco
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Rocco
+avanza
+aspetta 1
+dump scelte-campana
+verifica /dialogo/scelte contiene Guanti Isolanti
+verifica /dialogo/scelte contiene palo di metallo
+verifica /dialogo/scelte contiene Corrado
+scegli Guanti Isolanti
+aspetta 2
+attendi /missioni/qsa117 = 6 40
+# Corrado: al primo dialogo propone la corazza, al secondo dà la sbarra e riconosce i guanti.
+tp corrado
+aspetta 1
+attendi npc:corrado:modo = Ready 90
+davanti corrado
+aspetta 0.5
+guarda corrado
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Corrado
+avanza
+aspetta 1
+scegli Arrivederci
+aspetta 1
+attendi /missioni/qsa108 = 2 40
+tp corrado
+aspetta 1
+attendi npc:corrado:modo = Ready 90
+davanti corrado
+aspetta 0.5
+guarda corrado
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Corrado
+dump corrado-0
+premi invio
+aspetta 0.6
+dump corrado-1
+avanza
+aspetta 1
+scegli Arrivederci
+aspetta 1
+attendi /missioni/qsa117 = 7 40
+tp 337.8 3 318
+aspetta 2
+attendi /missioni/qsa117 = 8 40
+verifica Relic(ElectrumBell) = 1
+tp brenno
+aspetta 1
+attendi npc:brenno:modo = Ready 90
+davanti brenno
+aspetta 0.5
+guarda brenno
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Brenno
+avanza
+aspetta 1
+attendi /missioni/qsa117 = 9 40
+# QS-A1-16: a Milo si risponde che il mare tiene a galla chi non ha paura.
+tp mirta
+aspetta 1
+attendi npc:mirta:modo = Ready 90
+davanti mirta
+aspetta 0.5
+guarda mirta
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Mirta
+avanza
+aspetta 1
+scegli Arrivederci
+aspetta 1
+attendi /missioni/qsa116 = 2 40
+tp ada
+aspetta 1
+attendi npc:ada:modo = Ready 90
+davanti ada
+aspetta 0.5
+guarda ada
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Ada
+avanza
+aspetta 1
+attendi /missioni/qsa116 = 3 40
+tp giona
+aspetta 1
+attendi npc:giona:modo = Ready 90
+davanti giona
+aspetta 0.5
+guarda giona
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Giona
+avanza
+aspetta 1
+attendi /missioni/qsa116 = 4 40
+fiducia milo 0
+fiducia ada 0
+tp milo
+aspetta 1
+attendi npc:milo:modo = Ready 90
+davanti milo
+aspetta 0.5
+guarda milo
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Milo
+avanza
+aspetta 1
+scegli galla
+aspetta 2
+attendi /missioni/qsa116 = 5 40
+aspetta 1
+dump milo
+esci

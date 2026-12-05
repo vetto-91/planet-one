@@ -1,0 +1,296 @@
+# Atto I, secondarie (ADR 0078): i bivi che gli altri due copioni non prendono. Il ladro di
+# «Denaro Rubato» ucciso sull'isola (Sereno ricorda Renzo), il carbone di Rocco chiesto prima
+# della riconciliazione, la Campana d'Elettro tirata fuori col palo di metallo (intelligenza 13,
+# senza Guanti Isolanti) e la prima risposta di Milo sul mare.
+# timeout: 1200
+god on
+ia off
+missioni on
+missione mp01 30
+missione mp03 30
+missione mp04 30
+missione mp05 30
+missione mpa101 30
+missione qs07 30
+missione qs10 30
+missione qs17 30
+# Denaro Rubato: ucciso il ladro resta `ladro-ucciso`, che Sereno ricorda al Nord.
+quest cerca
+tp 29 6 -33
+aspetta 2
+uccidi 15
+attendi quest = Collecting 10
+regione nord
+attendi regione = nord 120
+attendi app = Playing 90
+meteo sereno
+ora 11
+aspetta 3
+# QS-A1-11: Sereno e la battuta per il ladro ucciso sull'isola.
+tp sereno
+aspetta 1
+attendi npc:sereno:modo = Ready 90
+davanti sereno
+aspetta 0.5
+guarda sereno
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Sereno
+premi invio
+aspetta 0.5
+verifica /dialogo/riga contiene Sull'isola un uomo
+avanza
+aspetta 1
+# Ha una bottega: dopo le battute si saluta.
+scegli Arrivederci
+aspetta 1
+attendi /missioni/qsa111 = 2 40
+# QS-A1-08: il carbone di Rocco prima che i fratelli si riconcilino: si paga il sacco.
+tp corrado
+aspetta 1
+attendi npc:corrado:modo = Ready 90
+davanti corrado
+aspetta 0.5
+guarda corrado
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Corrado
+avanza
+aspetta 1
+# Ha una bottega: dopo le battute si saluta.
+scegli Arrivederci
+aspetta 1
+attendi /missioni/qsa108 = 2 40
+tp -110 3 238
+aspetta 3
+dai ferro lacustre 3
+attendi /missioni/qsa108 = 3 40
+tp rocco
+aspetta 1
+attendi npc:rocco:modo = Ready 90
+davanti rocco
+aspetta 0.5
+guarda rocco
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Rocco
+premi invio
+aspetta 0.5
+verifica /dialogo/riga contiene dodici monete
+avanza
+aspetta 1
+attendi /missioni/qsa108 = 4 40
+tp corrado
+aspetta 1
+attendi npc:corrado:modo = Ready 90
+davanti corrado
+aspetta 0.5
+guarda corrado
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Corrado
+avanza
+aspetta 1
+# Ha una bottega: dopo le battute si saluta.
+scegli Arrivederci
+aspetta 1
+attendi /missioni/qsa108 = 5 40
+tp -10.5 3 -281.5
+aspetta 2
+attendi /missioni/qsa108 = 6 40
+tp corrado
+aspetta 1
+attendi npc:corrado:modo = Ready 90
+davanti corrado
+aspetta 0.5
+guarda corrado
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Corrado
+avanza
+aspetta 1
+# Ha una bottega: dopo le battute si saluta.
+scegli Arrivederci
+aspetta 1
+attendi /missioni/qsa108 = 7 40
+verifica BrownIronArmor = 1
+# QS-A1-17: i due fuochi, poi la campana col palo di metallo invece dei guanti.
+tp rocco
+aspetta 1
+attendi npc:rocco:modo = Ready 90
+davanti rocco
+aspetta 0.5
+guarda rocco
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Rocco
+avanza
+aspetta 1
+attendi /missioni/qsa117 = 2 40
+tp brenno
+aspetta 1
+attendi npc:brenno:modo = Ready 90
+davanti brenno
+aspetta 0.5
+guarda brenno
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Brenno
+avanza
+aspetta 1
+attendi /missioni/qsa117 = 3 40
+tp mirta
+aspetta 1
+attendi npc:mirta:modo = Ready 90
+davanti mirta
+aspetta 0.5
+guarda mirta
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Mirta
+avanza
+aspetta 1
+# Ha una bottega: dopo le battute si saluta.
+scegli Arrivederci
+aspetta 1
+attendi /missioni/qsa117 = 4 40
+tp brenno
+aspetta 1
+attendi npc:brenno:modo = Ready 90
+davanti brenno
+aspetta 0.5
+guarda brenno
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Brenno
+avanza
+aspetta 1
+attendi /missioni/qsa117 = 5 40
+# Niente Guanti Isolanti: con intelligenza 13 resta la scelta del palo di metallo.
+stat intelligenza 13
+tp rocco
+aspetta 1
+attendi npc:rocco:modo = Ready 90
+davanti rocco
+aspetta 0.5
+guarda rocco
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Rocco
+avanza
+aspetta 1
+verifica /dialogo/scelte contiene palo di metallo
+scegli palo
+aspetta 2
+attendi /missioni/qsa117 = 6 40
+tp corrado
+aspetta 1
+attendi npc:corrado:modo = Ready 90
+davanti corrado
+aspetta 0.5
+guarda corrado
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Corrado
+premi invio
+aspetta 0.5
+verifica /dialogo/riga contiene palo nella terra bagnata
+avanza
+aspetta 1
+# Ha una bottega: dopo le battute si saluta.
+scegli Arrivederci
+aspetta 1
+attendi /missioni/qsa117 = 7 40
+tp 337.8 3 318
+aspetta 2
+attendi /missioni/qsa117 = 8 40
+verifica Relic(ElectrumBell) = 1
+tp brenno
+aspetta 1
+attendi npc:brenno:modo = Ready 90
+davanti brenno
+aspetta 0.5
+guarda brenno
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Brenno
+avanza
+aspetta 1
+attendi /missioni/qsa117 = 9 40
+# QS-A1-16: la prima risposta di Milo («il mare si vede finire»).
+tp mirta
+aspetta 1
+attendi npc:mirta:modo = Ready 90
+davanti mirta
+aspetta 0.5
+guarda mirta
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Mirta
+avanza
+aspetta 1
+# Ha una bottega: dopo le battute si saluta.
+scegli Arrivederci
+aspetta 1
+attendi /missioni/qsa116 = 2 40
+tp ada
+aspetta 1
+attendi npc:ada:modo = Ready 90
+davanti ada
+aspetta 0.5
+guarda ada
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Ada
+avanza
+aspetta 1
+attendi /missioni/qsa116 = 3 40
+tp giona
+aspetta 1
+attendi npc:giona:modo = Ready 90
+davanti giona
+aspetta 0.5
+guarda giona
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Giona
+avanza
+aspetta 1
+attendi /missioni/qsa116 = 4 40
+# Fiducia azzerata: la prima risposta deve dare Milo 5 e Ada 3.
+fiducia milo 0
+fiducia ada 0
+tp milo
+aspetta 1
+attendi npc:milo:modo = Ready 90
+davanti milo
+aspetta 0.5
+guarda milo
+aspetta 1
+premi e
+aspetta 1
+verifica parla = Milo
+avanza
+aspetta 1
+verifica /dialogo/scelte contiene Il mare si vede finire
+scegli Il mare si vede finire
+aspetta 2
+attendi /missioni/qsa116 = 5 40
+verifica /fiducia/milo >= 13
+verifica /fiducia/ada >= 3
+esci
