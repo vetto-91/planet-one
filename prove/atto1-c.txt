@@ -52,7 +52,7 @@ attendi /missioni/mpa104 = 3 10
 verifica Relic(TowerKey) = 1
 # La torre: in cima al tramonto.
 ora 18
-tp -238 6 24
+tp -238 14 24
 aspetta 4
 foto torre-base
 tp -235 40 20

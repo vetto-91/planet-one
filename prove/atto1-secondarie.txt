@@ -1,6 +1,8 @@
 # Atto I, secondarie del primo giro (ADR 0078): Lauro e Rosa, il Corriere in Rosso, la Corazza di
 # Ferro Bruno, Rocco e Brenno, la Cera d'Oro, la Bussola Gemella dei genitori di Pietro e Barnaba.
 # timeout: 1200
+# Sulla collina di Barnaba e alla Lanterna Spezzata il terreno è sopra i 3 m: lì i tp portano la
+# quota giusta (terreno + 1,5 m), senza passare dalla rete di sicurezza del giocatore.
 god on
 ia off
 missioni on
@@ -33,7 +35,7 @@ verifica parla = Luce
 avanza
 aspetta 1
 attendi /missioni/qsa104 = 2 40
-tp 20 3 246
+tp 20 5 246
 aspetta 3
 mira 65:0:0
 aspetta 1
@@ -76,7 +78,7 @@ verifica parla = Barnaba
 avanza
 aspetta 1
 attendi /missioni/qsa119 = 3 40
-tp 303 3 42.4
+tp 303 10.5 42.4
 aspetta 3
 mira atto1:gazza
 aspetta 1
@@ -89,14 +91,14 @@ aspetta 0.5
 chiudi
 aspetta 1.5
 attendi /missioni/qsa119 = 4 40
-tp 373.8 3 38
+tp 373.8 20 38
 aspetta 2
 attendi /missioni/qsa119 = 5 40
 foto sasso-severo
-tp 345.8 3 30
+tp 345.8 19.5 30
 aspetta 2
 attendi /missioni/qsa119 = 6 40
-tp 365.8 3 58
+tp 365.8 19.5 58
 aspetta 2
 attendi /missioni/qsa119 = 7 40
 # Il temporale arriva col salto di tempo della tappa: niente meteo forzato.

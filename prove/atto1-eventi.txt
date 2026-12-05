@@ -151,7 +151,9 @@ attendi /missioni/eca08 = 2 20
 ora 12
 abilita borseggio 100
 invisibile on
-tp esploratore ivo
+# Accanto a Ivo il terreno è a 1,4 m: quota del terreno + 1,5 m, senza passare dalla rete di
+# sicurezza del giocatore (il tp all'abitante lo metteva dentro la collina).
+tp 19.2 2.9 -425
 aspetta 1
 attendi npc:ivo:modo = Ready 60
 dietro esploratore ivo
@@ -178,16 +180,16 @@ aspetta 2
 attendi /missioni/eca09 = 2 40
 # EC-A1-10: i tre funghi d'argento sotto la pioggia.
 meteo pioggia
-tp -214 3 237.3
+tp -214 6 237.3
 aspetta 2
 foto funghi
 premi e
 aspetta 1
-tp -206 3 245.3
+tp -206 6 245.3
 aspetta 2
 premi e
 aspetta 1
-tp -212 3 248.3
+tp -212 6 248.3
 aspetta 2
 premi e
 aspetta 1
