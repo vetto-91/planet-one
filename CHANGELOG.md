@@ -4,6 +4,20 @@ Formato versione: `vMAJOR.MINOR.FEATURE.BUGFIX` (vedi [docs/VERSIONING.md](docs/
 
 ## In sviluppo
 
+## v0.0.99.1 — Atto I, la suite dei copioni (2026-12-05)
+
+La suite dell'Atto I ora copre tutte le missioni, gli eventi, i segreti, l'orizzonte e le secondarie:
+- **Nuovi copioni per i bivi delle secondarie**: Barnaba offeso dall'indovinello, Sereno che si
+  tiene le monete antiche, la Campana d'Elettro tirata fuori col palo di metallo, la prima risposta
+  di Milo; il terzo copione uccide il ladro sull'isola, chiede il carbone di Rocco prima della
+  riconciliazione e usa il palo di metallo.
+- **Teletrasporti sul terreno**: le quote della collina di Barnaba, della Lanterna Spezzata, dei
+  funghi d'argento e della torre passano a terreno + 1,5 m; accanto a Ivo il tp usa una quota fissa,
+  senza passare dalla rete di sicurezza del giocatore.
+- **34 fotografie di riferimento** per missioni, eventi, segreti, orizzonte e secondarie, confrontate
+  a 480x270 con soglia 0.12.
+- Tutti i copioni dell'Atto I passano: 0 fallimenti, 0 panic, 0 errori.
+
 ## v0.0.99.0 — Atto I, i dodici eventi della piana (2026-12-04)
 
 Atto I, i dodici eventi della Piana delle Brume (ADR 0079):
