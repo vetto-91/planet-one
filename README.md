@@ -23,6 +23,25 @@ senza ricordare nulla: la storia del Prologo lo porta fino al Continente del Nor
 > Fasi e programma: [docs/ROADMAP.md](docs/ROADMAP.md). Storia dei rilasci: [CHANGELOG.md](CHANGELOG.md).
 > Crediti di modelli, texture, audio e voci: [CREDITS.md](CREDITS.md).
 
+## IA, affidabilità e responsabilità
+
+Planet One è stato realizzato con un ricorso esteso all'intelligenza artificiale, sotto supervisione
+umana. Il creatore e manutentore del progetto non è un programmatore: la supervisione
+umana non equivale a una verifica completa o certificata del codice e non garantisce che il software
+sia privo di errori o adatto a ogni uso.
+
+Il software è fornito «così com'è». Usalo con prudenza, verificando che sia adatto al tuo sistema e
+alle tue esigenze; conserva copie di sicurezza dei dati e non affidarti al progetto in situazioni in
+cui un malfunzionamento potrebbe causare danni a persone o cose. Nei limiti consentiti dalla legge,
+gli autori e manutentori non assumono responsabilità per danni derivanti dall'uso del progetto.
+Questa avvertenza non limita diritti o responsabilità che la legge non consente di escludere.
+
+## Libertà del progetto
+
+Il codice e le versioni future di Planet One resteranno liberi, open source e disponibili
+gratuitamente. Potrei anche offrire copie confezionate o iniziative a pagamento: acquistare o fare
+una donazione è facoltativo e il pagamento non è necessario per usare il software.
+
 ## Installazione
 
 Dalla pagina [Releases](https://github.com/vetto-91/planet-one/releases) scarica l'archivio della tua
@@ -515,16 +534,19 @@ piattaforma.
 
 ## Contribuire
 
-Progetto sviluppato in modo AI-assisted con revisione umana. Apri una issue con i template di
-`.github/ISSUE_TEMPLATE/`.
+Progetto realizzato con un ricorso esteso all'IA e supervisione umana. Apri una issue con i template
+di `.github/ISSUE_TEMPLATE/`.
 
 ## Licenza
 
-Il **codice** è sotto doppia licenza **MIT OR Apache-2.0**: vedi `LICENSE-MIT` e `LICENSE-APACHE`.
+Il **codice** è distribuito con doppia licenza **MIT OR Apache-2.0**: puoi scegliere una delle due
+licenze. Entrambe consentono, nel rispetto dei rispettivi termini, uso, modifica e ridistribuzione,
+anche a fini commerciali. Vedi `LICENSE-MIT` e `LICENSE-APACHE`.
 
-Gli **asset** hanno ciascuno la propria licenza:
+La licenza del codice non sostituisce le licenze dei **singoli asset**, che possono avere termini
+diversi e vanno verificati prima di riutilizzarli:
 - CC0 per i modelli di Quaternius e le texture di Poly Haven;
 - i termini di Google per i contenuti generati con Gemini;
 - le licenze delle voci di Piper.
 
-L'elenco completo, con autori e link, è in [CREDITS.md](CREDITS.md).
+L'elenco completo di autori, licenze e link è in [CREDITS.md](CREDITS.md).
