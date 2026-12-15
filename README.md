@@ -1,5 +1,24 @@
 # Planet One
 
+> [!IMPORTANT]
+> **Attenzione: uso esteso dell'IA.** Planet One è stato realizzato con un ricorso esteso a strumenti
+> di intelligenza artificiale, sotto supervisione umana. Il creatore e manutentore del progetto non è
+> un programmatore: la supervisione non equivale a una verifica completa o certificata del codice e
+> non garantisce che il software sia privo di errori o adatto a ogni uso.
+>
+> Il software è fornito «così com'è». Usalo con prudenza, verificando che sia adatto al tuo sistema e
+> alle tue esigenze; conserva copie di sicurezza dei dati e non affidarti al progetto in situazioni
+> in cui un malfunzionamento potrebbe causare danni a persone o cose. Nei limiti consentiti dalla
+> legge, gli autori e manutentori non assumono responsabilità per danni derivanti dall'uso del
+> progetto. Questa avvertenza non limita diritti o responsabilità che la legge non consente di
+> escludere.
+>
+> **Open source e gratuito.** Il codice e le versioni future di Planet One resteranno liberi, open
+> source e disponibili gratuitamente. Acquisti o donazioni sono facoltativi: potrei offrire copie
+> confezionate o iniziative a pagamento, ma non è necessario pagare per usare il software. Il codice
+> è concesso con licenza MIT OR Apache-2.0, anche per usi commerciali; i singoli asset possono avere
+> licenze diverse, elencate in [CREDITS.md](CREDITS.md).
+
 RPG 3D open source in terza persona, con grafica realistica PBR. Scritto in **Rust** con il motore
 **[Bevy](https://bevy.org)** 0.20, fisica [Avian](https://github.com/Jondolf/avian) e interfaccia
 [egui](https://github.com/emilk/egui). Un naufrago si risveglia sulla spiaggia dell'Isola di Fontevivo
@@ -22,25 +41,6 @@ senza ricordare nulla: la storia del Prologo lo porta fino al Continente del Nor
 > Il Continente del Nord è esplorabile.
 > Fasi e programma: [docs/ROADMAP.md](docs/ROADMAP.md). Storia dei rilasci: [CHANGELOG.md](CHANGELOG.md).
 > Crediti di modelli, texture, audio e voci: [CREDITS.md](CREDITS.md).
-
-## IA, affidabilità e responsabilità
-
-Planet One è stato realizzato con un ricorso esteso all'intelligenza artificiale, sotto supervisione
-umana. Il creatore e manutentore del progetto non è un programmatore: la supervisione
-umana non equivale a una verifica completa o certificata del codice e non garantisce che il software
-sia privo di errori o adatto a ogni uso.
-
-Il software è fornito «così com'è». Usalo con prudenza, verificando che sia adatto al tuo sistema e
-alle tue esigenze; conserva copie di sicurezza dei dati e non affidarti al progetto in situazioni in
-cui un malfunzionamento potrebbe causare danni a persone o cose. Nei limiti consentiti dalla legge,
-gli autori e manutentori non assumono responsabilità per danni derivanti dall'uso del progetto.
-Questa avvertenza non limita diritti o responsabilità che la legge non consente di escludere.
-
-## Libertà del progetto
-
-Il codice e le versioni future di Planet One resteranno liberi, open source e disponibili
-gratuitamente. Potrei anche offrire copie confezionate o iniziative a pagamento: acquistare o fare
-una donazione è facoltativo e il pagamento non è necessario per usare il software.
 
 ## Installazione
 
