@@ -611,7 +611,7 @@ mod tests {
                 0,
             )
             .expect("load giocatore.gltf");
-            assert!(real_char.nodes.len() >= 65);
+            assert!(real_char.nodes.len() >= 25 && !real_char.skins.is_empty());
             let real_cow =
                 crate::anim::load_gltf_scene_asset(&assets_dir.join("models/animals/cow.glb"), 0)
                     .expect("load cow.glb");

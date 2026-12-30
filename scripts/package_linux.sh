@@ -105,7 +105,7 @@ fi
 
 cp -r assets "target/dist/$N/assets"
 # setup_ai.sh: Ollama del gioco, modello, voci e microfono (ADR 0063).
-cp README.md CREDITS.md LICENSE-MIT LICENSE-APACHE scripts/setup_ai.sh "target/dist/$N/"
+cp README.md CREDITS.md LICENSE LICENSE-ASSETS.md scripts/setup_ai.sh "target/dist/$N/"
 tar -czf "target/dist/$N.tar.gz" -C target/dist "$N"
 echo "Pacchetto: target/dist/$N.tar.gz ($(du -h "target/dist/$N.tar.gz" | cut -f1))"
 

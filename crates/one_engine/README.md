@@ -107,4 +107,4 @@ Lo script estrae `crates/one_engine` (inclusa `macros/`, `examples/`, `README.md
 
 ## Licenza
 
-Doppio-licenziato sotto [MIT](LICENSE-MIT) o [Apache-2.0](LICENSE-APACHE), a tua scelta.
+Rilasciato come software libero sotto licenza **[GNU General Public License v3.0 o successiva (`GPL-3.0-or-later`)](LICENSE)**.

@@ -4,6 +4,17 @@ Formato versione: `vMAJOR.MINOR.FEATURE.BUGFIX` (vedi [docs/VERSIONING.md](docs/
 
 ## In sviluppo
 
+## v0.0.102.0 — Licenza GPLv3, tutela non commerciale della storia/asset e asset 100% originali (2026-12-30)
+
+Passaggio del codice sorgente del gioco e di `OneEngine` a **GNU GPLv3 (`GPL-3.0-or-later`)**, introduzione della licenza dedicata per uso personale e non commerciale della storia e degli asset, e ricreazione integrale da zero di tutti gli asset 3D, animazioni, materiali PBR e insegne senza dipendenze da pacchetti esterni di terze parti:
+- **Codice sorgente sotto GNU GPLv3 (`LICENSE`):** applicata la licenza copyleft `GPL-3.0-or-later` sia a **Planet One** sia al motore 3D autonomo **`OneEngine`** (`crates/one_engine` e `crates/one_engine/macros`), verificando che `OneEngine` contenga esclusivamente codice originale scritto da zero per il progetto.
+- **Tutela di storia, marchio e asset (`LICENSE-ASSETS.md`):** definita la licenza per uso personale, studio e modding gratuito non commerciale di trama, missioni, dialoghi, personaggi, marchio «Planet One» e asset in `assets/`, vietandone la vendita o ridistribuzione commerciale da parte di terzi; aggiornati `CREDITS.md`, `README.md`, `scripts/package_linux.sh` e `.github/workflows/release.yml`.
+- **Generatore procedurale deterministico di tutti gli asset (`examples/forge_assets.rs`):** rimossi integralmente tutti i pacchetti esterni di terze parti (modelli/animazioni/alberi Quaternius, texture PBR Poly Haven e cartelli renderizzati col font DejaVu) e ricreati da zero con codice originale Rust:
+  - **11 personaggi umanoidi 3D scolpiti e skinnati** (`assets/models/characters/*.gltf` + texture di dettaglio) compatibili con i domini PBR di `OneEngine` (`Skin` SSS, `Cloth` Charlie sheen, `Hair` anisotropo, `Eye` clearcoat), Foot-IK a 2 ossa, armi impugnate e vista in prima persona, più **16 clip d'animazione scheletrica** (`animations.gltf`) calibrate alle velocità reali del passo senza scivolamento.
+  - **Erbivori 3D animati** (`assets/models/animals/cow.glb` e `sheep.glb`) con scheletro quadrupede e tutte le 6 clip (`Death`, `Idle`, `Jump`, `Run`, `Walk`, `WalkSlow`), più latifoglie 100% procedurali con cortecce albedo/normal/ARM generate in `src/pbr.rs`.
+  - **14 set di materiali PBR `1024×1024` senza cuciture + copie `half/` `512×512`** (`assets/textures/pbr/`), **24 cartelli del mondo** (`assets/textures/cartelli/*.png`) e `serranda.png` disegnati con un renderer tipografico vettoriale originale senza font esterni, e nuove **mappe zenitali delle regioni** (`assets/textures/mappa/isola.jpg`, `nord.jpg`).
+- **Stabilità animazioni e Foot-IK:** allineamento d'emisfero quaternione in `OneEngine` (`evaluate_animations`) e normalizzazione sicura dell'arco di pendenza in `FootIkRig`.
+
 ## v0.0.101.0 — Motore 3D proprietario OneEngine e grafica fotorealistica HDR (2026-12-30)
 
 Costruzione da zero del motore 3D proprietario **`OneEngine`** in Rust (`crates/one_engine`, estraibile come repository autonomo su [One-Engine](https://github.com/vetto-91/One-Engine)), migrazione completa del gioco con rimozione totale di `bevy`, `avian3d` e `bevy_egui`, revisione fotorealistica PBR HDR e forte incremento del frame rate (ADR 0081), senza alcuna modifica a trama, quest, dialoghi, meccaniche, IA locale o salvataggi:

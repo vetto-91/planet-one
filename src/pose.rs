@@ -1,6 +1,6 @@
 //! Pose dal codice (ADR 0066): accovacciato, sdraiato, a galla, bracciata, seduto e a letto.
 //!
-//! I personaggi hanno solo le clip del pacchetto CC0 (camminare, correre, saltare…): niente nuoto,
+//! I personaggi hanno le clip base di `animations.gltf` (camminare, correre, saltare…): niente nuoto,
 //! niente accovacciarsi. Le pose nuove nascono qui, girando le ossa sopra la clip in corso, dopo le
 //! animazioni e prima che le trasformazioni si propaghino, come `villagers::bend_spear_arms`.
 //!

@@ -1275,7 +1275,14 @@ pub fn evaluate_animations(
                 }
                 if r_w > 1e-4 {
                     local.rotation = if r_w < 0.999 {
-                        rest.rotation.slerp(rot, r_w.clamp(0.0, 1.0))
+                        let aligned = if rest.rotation.dot(rot) < 0.0 {
+                            -rot
+                        } else {
+                            rot
+                        };
+                        rest.rotation
+                            .slerp(aligned, r_w.clamp(0.0, 1.0))
+                            .normalize()
                     } else {
                         rot
                     };

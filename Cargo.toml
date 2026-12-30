@@ -3,10 +3,10 @@ members = [".", "crates/one_engine", "crates/one_engine/macros"]
 
 [package]
 name = "planet-one"
-version = "0.0.101"
+version = "0.0.102"
 edition = "2024"
 description = "Planet One — RPG 3D open source PBR HDR (Rust + OneEngine)"
-license = "MIT OR Apache-2.0"
+license = "GPL-3.0-or-later"
 repository = "https://github.com/vetto-91/planet-one"
 readme = "README.md"
 keywords = ["gamedev", "rpg", "one-engine", "wgpu"]
@@ -33,6 +33,10 @@ tar = "0.4.46"
 ruzstd = "0.9.1"
 flate2 = "1.1.11"
 zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
+
+[dev-dependencies]
+glam = "0.33.12"
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

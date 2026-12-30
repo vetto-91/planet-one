@@ -122,9 +122,17 @@ fn apply_two_bone_leg_ik(
     let knee_p: Vec3 = calf_aff.translation.into();
     let ankle_p: Vec3 = foot_aff.translation.into();
 
+    if !hip_p.is_finite()
+        || !knee_p.is_finite()
+        || !ankle_p.is_finite()
+        || !target_ankle_world.is_finite()
+    {
+        return;
+    }
+
     let len_upper = hip_p.distance(knee_p);
     let len_lower = knee_p.distance(ankle_p);
-    if len_upper < 0.05 || len_lower < 0.05 {
+    if !len_upper.is_finite() || !len_lower.is_finite() || len_upper < 0.05 || len_lower < 0.05 {
         return;
     }
 
@@ -133,7 +141,7 @@ fn apply_two_bone_leg_ik(
     let desired_vec = target_ankle_world - hip_p;
     // Evita lo schiocco completo del ginocchio lasciando il 99.2% di estensione massima.
     let max_reach = (len_upper + len_lower) * 0.992;
-    let min_reach = (len_upper - len_lower).abs() + 0.04;
+    let min_reach = ((len_upper - len_lower).abs() + 0.04).min(max_reach);
     let target_dist = desired_vec.length().clamp(min_reach, max_reach);
 
     if cur_dist < 0.05 || desired_vec.length_squared() < 1e-4 {
@@ -216,8 +224,12 @@ fn apply_two_bone_leg_ik(
     let (_, orig_foot_world_rot, _) = foot_aff.to_scale_rotation_translation();
 
     let slope_arc = Quat::from_rotation_arc(Vec3::Y, ground_normal_world.normalize_or(Vec3::Y));
-    let (axis, angle) = slope_arc.to_axis_angle();
-    let clamped_slope = Quat::from_axis_angle(axis, angle.clamp(-0.49, 0.49));
+    let (axis, angle) = slope_arc.normalize().to_axis_angle();
+    let clamped_slope = if axis.is_finite() && angle.is_finite() {
+        Quat::from_axis_angle(axis, angle.clamp(-0.49, 0.49))
+    } else {
+        Quat::IDENTITY
+    };
     let target_foot_world_rot = (clamped_slope * orig_foot_world_rot).normalize();
     let blended_foot_world = orig_foot_world_rot.slerp(target_foot_world_rot, ik_weight * 0.85);
     if let Ok(mut t) = locals.get_mut(foot) {

@@ -222,7 +222,7 @@ fn eye_height() -> f32 {
 const FIRST_PERSON_EYE: f32 = 0.85;
 /// Parti del modello del giocatore che in prima persona si nascondono: la testa starebbe davanti
 /// alla camera (e le animazioni la spostano). Il resto del corpo resta visibile guardando in basso.
-const HEAD_PARTS: [&str; 4] = ["part_SuperHero", "part_Hair", "part_Eyes", "part_Eyebrows"];
+const HEAD_PARTS: [&str; 4] = ["part_Head", "part_Hair", "part_Eyes", "part_Eyebrows"];
 
 /// Una parte della testa del giocatore (vedi [`HEAD_PARTS`]).
 #[derive(Component)]

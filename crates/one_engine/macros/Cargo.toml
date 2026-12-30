@@ -3,7 +3,7 @@ name = "one_engine_macros"
 version = "0.1.0"
 edition = "2024"
 description = "Macro procedurali derive per OneEngine (Component, Resource, Message, States, SystemSet, Asset, SystemParam)"
-license = "MIT OR Apache-2.0"
+license = "GPL-3.0-or-later"
 repository = "https://github.com/vetto-91/One-Engine"
 
 [lib]

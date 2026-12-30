@@ -1,7 +1,7 @@
-//! Personaggi: modelli glTF CC0 con scheletro comune (ADR 0015).
+//! Personaggi: modelli glTF originali del progetto con scheletro umanoide comune (ADR 0015).
 //!
-//! I file in `assets/models/characters/` sono composti da `scripts/build_characters.py`: ogni aspetto ha
-//! lo stesso scheletro (65 ossa), le clip stanno in `animations.gltf`. Il modello è un figlio del
+//! I file in `assets/models/characters/` sono generati da `examples/forge_assets.rs`: ogni aspetto ha
+//! lo stesso scheletro, le clip stanno in `animations.gltf`. Il modello è un figlio del
 //! corpo, abbassato ai piedi e girato di 180° (il glTF guarda +Z, il gioco -Z). Quando la scena è pronta
 //! parte la clip di riposo, `animation.rs` prende il controllo e le ossa delle mani diventano disponibili per
 //! gli oggetti impugnati.
@@ -12,7 +12,7 @@ use std::time::Duration;
 
 /// Altezza del centro del corpo sul terreno (capsula da 1,7 m).
 pub const CENTER_Y: f32 = 0.85;
-/// Clip in `animations.gltf`, nell'ordine scritto da `scripts/build_characters.py`.
+/// Clip in `animations.gltf`, nell'ordine generato da `examples/forge_assets.rs`.
 pub const CLIPS: [&str; 16] = [
     "Idle_Loop",
     "Walk_Loop",

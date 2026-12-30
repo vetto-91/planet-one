@@ -1,7 +1,8 @@
 //! Animali dell'isola (ADR 0028). Non si salvano: si ricreano secondo ora e stagione.
 //!
-//! Mucche e pecore sono modelli CC0 animati; gabbiani, uccelli, galline, pesci e farfalle sono
-//! fatti nel codice. Dove stanno lo dice `assets/world/isola.txt` (`gregge`, `pollaio`, `gabbiani`).
+//! Mucche e pecore sono modelli glTF animati generati da `examples/forge_assets.rs`; gabbiani,
+//! uccelli, galline, pesci e farfalle sono fatti nel codice. Dove stanno lo dice
+//! `assets/world/isola.txt` (`gregge`, `pollaio`, `gabbiani`).
 
 use crate::ambience::daylight;
 use crate::daynight::GameClock;
@@ -24,7 +25,7 @@ use one_engine::world_serialization::WorldInstanceReady;
 use std::f32::consts::{PI, TAU};
 use std::time::Duration;
 
-/// Clip nei `.glb`, in ordine alfabetico come le scrive `scripts/build_animals_trees.py`.
+/// Clip nei `.glb`, in ordine alfabetico come le scrive `examples/forge_assets.rs`.
 pub const CLIPS: [&str; 6] = ["Death", "Idle", "Jump", "Run", "Walk", "WalkSlow"];
 const IDLE: usize = 1;
 const RUN: usize = 3;

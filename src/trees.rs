@@ -12,12 +12,13 @@ use std::f32::consts::TAU;
 /// Altezza dell'abete (m) a scala 1.
 pub const FIR_HEIGHT: f32 = 6.5;
 
-/// Riquadri `(u0, u1, v0, v1)` dei rametti nell'atlante dell'abete: la punta è in alto (`v0`).
+/// Riquadri `(u0, u1, v0, v1)` dei 4 rametti nell'atlante procedurale 1024×1024 dell'abete:
+/// la punta è in alto (`v0`), l'attacco legnoso in basso (`v1`).
 const TWIGS: [[f32; 4]; 4] = [
-    [0.303, 0.647, 0.397, 0.778],
-    [0.632, 0.960, 0.449, 0.833],
-    [0.649, 0.940, 0.037, 0.372],
-    [0.187, 0.432, 0.044, 0.314],
+    [0.015, 0.485, 0.015, 0.485],
+    [0.515, 0.985, 0.015, 0.485],
+    [0.015, 0.485, 0.515, 0.985],
+    [0.515, 0.985, 0.515, 0.985],
 ];
 
 /// Riquadri `(u0, u1, v0, v1)` dei 4 rametti nell'atlante procedurale 512×512 di quercia (`oak_sprig_maps`).

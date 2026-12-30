@@ -1,4 +1,4 @@
-//! Materiali PBR condivisi (ADR 0016): texture CC0 Poly Haven in `assets/textures/pbr/`.
+//! Materiali PBR condivisi (ADR 0016): texture procedurali originali del progetto in `assets/textures/pbr/`.
 //!
 //! Ogni materiale ha colore, normal (convenzione OpenGL) e una mappa ARM (occlusione, ruvidità, metallo).
 //! Le UV degli edifici sono in metri: `scale_m` dice quanti metri copre una ripetizione della texture.
@@ -691,31 +691,66 @@ pub fn oak_sprig_maps(images: &mut Assets<Image>) -> (Handle<Image>, Handle<Imag
     )
 }
 
-/// Mappe normal + ARM per cortecce di latifoglia (`birch = true` lenticelle orizzontali di betulla,
-/// `false` solchi verticali profondi di quercia).
-pub fn bark_detail_maps(images: &mut Assets<Image>, birch: bool) -> (Handle<Image>, Handle<Image>) {
+/// Mappe albedo + normal + ARM per cortecce di latifoglia (`birch = true` corteccia chiara con
+/// lenticelle orizzontali scure di betulla, `false` solchi verticali profondi di quercia).
+pub fn bark_detail_maps(
+    images: &mut Assets<Image>,
+    birch: bool,
+) -> (Handle<Image>, Handle<Image>, Handle<Image>) {
     let size = 256u32;
     let n = size as usize;
-    let heights: Vec<f32> = crate::par::map(n, |y| {
+    let rows = crate::par::map(n, |y| {
         let v = y as f32 / size as f32;
-        (0..n)
-            .map(|x| {
-                let u = x as f32 / size as f32;
-                if birch {
-                    let lenticels = periodic_noise(u, v, 8, 211) * 0.35
-                        + periodic_noise(u * 0.25, v, 32, 223) * 0.45;
-                    let grain = periodic_fbm(u, v, 16, 239) * 0.25;
-                    lenticels + grain
-                } else {
-                    let furrow = periodic_fbm(u, v * 0.25, 16, 311);
-                    let ridge = (furrow * std::f32::consts::PI).sin().abs();
-                    ridge * 0.65 + periodic_fbm(u, v, 32, 337) * 0.35
-                }
-            })
-            .collect::<Vec<f32>>()
-    })
-    .concat();
-    let strength = if birch { 3.2 } else { 5.8 };
+        let mut h_row = Vec::with_capacity(n);
+        let mut c_row = Vec::with_capacity(n);
+        for x in 0..n {
+            let u = x as f32 / size as f32;
+            let (h, col) = if birch {
+                let peel = periodic_fbm(u, v * 0.5, 8, 205);
+                let streak_noise = periodic_noise(u * 0.18, v, 48, 223);
+                let lenticel = (streak_noise - 0.72).max(0.0) * 3.5;
+                let grain = periodic_fbm(u, v, 24, 239);
+                let moss = (periodic_fbm(u, v, 6, 251) - 0.66).max(0.0) * 2.4;
+                let h = (0.62 + peel * 0.22 + grain * 0.16 - lenticel * 0.48).clamp(0.0, 1.0);
+                let paper = Vec3::new(0.84, 0.82, 0.77).lerp(Vec3::new(0.93, 0.91, 0.87), peel)
+                    * (0.92 + 0.14 * grain);
+                let dark_knot = Vec3::new(0.20, 0.17, 0.15);
+                let lichen = Vec3::new(0.42, 0.47, 0.31);
+                let c = paper
+                    .lerp(dark_knot, lenticel.clamp(0.0, 0.92))
+                    .lerp(lichen, (moss * 0.35).clamp(0.0, 0.45));
+                (h, c)
+            } else {
+                let warp = (periodic_fbm(u, v * 0.35, 8, 307) - 0.5) * 0.08;
+                let furrow = periodic_fbm(u + warp, v * 0.22, 16, 311);
+                let ridge = (furrow * std::f32::consts::PI * 2.0).sin().abs().powf(0.65);
+                let micro = periodic_fbm(u, v, 32, 337);
+                let moss = (periodic_fbm(u, v, 8, 359) - 0.64).max(0.0) * 2.2;
+                let h = (ridge * 0.68 + micro * 0.32).clamp(0.0, 1.0);
+                let deep = Vec3::new(0.21, 0.16, 0.12);
+                let crest = Vec3::new(0.46, 0.37, 0.28);
+                let c = deep
+                    .lerp(crest, (ridge * 0.82 + micro * 0.24).clamp(0.0, 1.0))
+                    .lerp(Vec3::new(0.32, 0.39, 0.22), (moss * 0.38).clamp(0.0, 0.45));
+                (h, c)
+            };
+            h_row.push(h);
+            c_row.push([
+                (col.x.clamp(0.0, 1.0) * 255.0) as u8,
+                (col.y.clamp(0.0, 1.0) * 255.0) as u8,
+                (col.z.clamp(0.0, 1.0) * 255.0) as u8,
+                255,
+            ]);
+        }
+        (h_row, c_row)
+    });
+    let mut heights = Vec::with_capacity(n * n);
+    let mut diff = Vec::with_capacity(n * n);
+    for (hr, cr) in rows {
+        heights.extend(hr);
+        diff.extend(cr);
+    }
+    let strength = if birch { 3.4 } else { 5.8 };
     let (nor, arm) = height_to_normal_arm(size, &heights, strength, |i, lap| {
         let ao = (0.86 - lap * 2.6 + heights[i] * 0.12).clamp(0.42, 1.0);
         let rough = if birch {
@@ -725,7 +760,8 @@ pub fn bark_detail_maps(images: &mut Assets<Image>, birch: bool) -> (Handle<Imag
         };
         (ao, rough)
     });
-    (images.add(nor), images.add(arm))
+    let diff_img = build_mipmapped_image(size, diff, true, false);
+    (images.add(diff_img), images.add(nor), images.add(arm))
 }
 
 /// Mappe normal + ARM per le chiome di latifoglia: curvatura morbida dei mazzetti e venature fini.

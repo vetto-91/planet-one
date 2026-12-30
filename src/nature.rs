@@ -107,87 +107,7 @@ fn attr3(mesh: &Mesh, a: MeshVertexAttribute) -> Vec<Vec3> {
     }
 }
 
-/// Modelli di `scripts/build_animals_trees.py`: nome e tipo di corteccia e foglie.
-const LEAFY_MODELS: [(&str, &str, &str); 3] = [
-    ("birch_a", "birch_bark.png", "birch_leaves.png"),
-    ("leafy_a", "tree_bark.jpg", "tree_leaves.png"),
-    ("birch_b", "birch_bark.png", "birch_leaves.png"),
-];
-
-/// Un albero importato: corteccia e foglie, da vicino e da lontano.
-#[allow(dead_code)]
-struct LeafyTree {
-    bark: Proto,
-    leaves: Proto,
-    bark_far: Proto,
-    leaves_far: Proto,
-}
-
 impl Proto {
-    /// Legge una parte di un file `.pmesh`; `None` se il file è tronco.
-    fn read(data: &[u8], at: &mut usize) -> Option<Self> {
-        let number = |at: &mut usize| -> Option<u32> {
-            let raw = data.get(*at..*at + 4)?;
-            *at += 4;
-            Some(u32::from_le_bytes(raw.try_into().ok()?))
-        };
-        let verts = number(at)? as usize;
-        let count = number(at)? as usize;
-        let mut p = Self {
-            pos: Vec::with_capacity(verts),
-            nor: Vec::with_capacity(verts),
-            uv: Vec::with_capacity(verts),
-            sway: None,
-            tan: None,
-            col: None,
-            idx: Vec::with_capacity(count),
-        };
-        for _ in 0..verts {
-            let mut v = [0.0f32; 8];
-            for x in &mut v {
-                *x = f32::from_bits(number(at)?);
-            }
-            p.pos.push(Vec3::new(v[0], v[1], v[2]));
-            p.nor.push(Vec3::new(v[3], v[4], v[5]));
-            p.uv.push([v[6], v[7]]);
-        }
-        for _ in 0..count {
-            let i = number(at)?;
-            if i as usize >= verts {
-                return None;
-            }
-            p.idx.push(i);
-        }
-        p.compute_tangents();
-        Some(p)
-    }
-
-    /// Genera i vettori tangente MikkTSpace così i modelli `.pmesh` usano correttamente le normal map.
-    fn compute_tangents(&mut self) {
-        if self.pos.is_empty() || self.uv.len() != self.pos.len() || self.idx.is_empty() {
-            return;
-        }
-        let mut m = Mesh::new(
-            PrimitiveTopology::TriangleList,
-            RenderAssetUsages::MAIN_WORLD,
-        );
-        m.insert_attribute(
-            Mesh::ATTRIBUTE_POSITION,
-            self.pos.iter().map(|v| v.to_array()).collect::<Vec<_>>(),
-        );
-        m.insert_attribute(
-            Mesh::ATTRIBUTE_NORMAL,
-            self.nor.iter().map(|v| v.to_array()).collect::<Vec<_>>(),
-        );
-        m.insert_attribute(Mesh::ATTRIBUTE_UV_0, self.uv.clone());
-        m.insert_indices(Indices::U32(self.idx.clone()));
-        if m.generate_tangents().is_ok()
-            && let Some(VertexAttributeValues::Float32x4(t)) = m.attribute(Mesh::ATTRIBUTE_TANGENT)
-        {
-            self.tan = Some(t.clone());
-        }
-    }
-
     /// Occlusione ambientale volumetrica nella chioma: più ombrosa all'interno e in basso,
     /// luminosa sulle punte esterne esposte al cielo.
     fn with_canopy_ao(mut self) -> Self {
@@ -304,24 +224,6 @@ impl Proto {
         self.sway = Some(weights);
         self
     }
-}
-
-/// Carica un albero importato; se manca o è rovinato si usa quello generato nel codice.
-fn load_leafy(name: &str) -> Option<LeafyTree> {
-    let rel = format!("assets/models/trees/{name}.pmesh");
-    let data = std::fs::read(&rel)
-        .or_else(|_| std::fs::read(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(&rel)))
-        .ok()?;
-    if data.get(..4)? != b"PMS1" {
-        return None;
-    }
-    let mut at = 4;
-    Some(LeafyTree {
-        bark: Proto::read(&data, &mut at)?,
-        leaves: Proto::read(&data, &mut at)?,
-        bark_far: Proto::read(&data, &mut at)?,
-        leaves_far: Proto::read(&data, &mut at)?,
-    })
 }
 
 /// Dove mettere una copia di un prototipo.
@@ -998,38 +900,30 @@ fn make_kit(
         m.diffuse_transmission = 0.32;
         m
     });
-    let (birch_nor, birch_arm) = crate::pbr::bark_detail_maps(images, true);
-    let (oak_nor, oak_arm) = crate::pbr::bark_detail_maps(images, false);
-    let (leaf_nor, leaf_arm) = crate::pbr::leaf_detail_maps(images);
+    let (birch_diff, birch_nor, birch_arm) = crate::pbr::bark_detail_maps(images, true);
+    let (oak_diff, oak_nor, oak_arm) = crate::pbr::bark_detail_maps(images, false);
+    let _ = crate::pbr::leaf_detail_maps(images);
     let (oak_sprig_diff, oak_sprig_nor, oak_sprig_arm) = crate::pbr::oak_sprig_maps(images);
-    let models = LEAFY_MODELS.map(|(name, ..)| load_leafy(name));
     let mut broad_bark = [firs.bark.clone(), firs.bark.clone(), firs.bark.clone()];
-    for (v, (model, bark, leaf)) in LEAFY_MODELS.iter().enumerate().map(|(v, m)| (v, *m)) {
-        if v != 1 && models[v].is_none() {
-            warn!("[NATURE] modello {model} assente: uso la latifoglia generata");
-            continue;
-        }
-        let is_birch = bark.starts_with("birch");
-        let (b_nor, b_arm, b_tint) = if is_birch {
+    for (v, is_birch) in [true, false, true].into_iter().enumerate() {
+        let (b_diff, b_nor, b_arm, b_tint) = if is_birch {
             (
+                birch_diff.clone(),
                 birch_nor.clone(),
                 birch_arm.clone(),
-                Color::srgb(0.88, 0.85, 0.79),
+                Color::srgb(0.95, 0.93, 0.89),
             )
         } else {
             (
+                oak_diff.clone(),
                 oak_nor.clone(),
                 oak_arm.clone(),
-                Color::srgb(0.86, 0.80, 0.72),
+                Color::srgb(0.94, 0.90, 0.84),
             )
         };
         broad_bark[v] = materials.add(StandardMaterial {
             base_color: b_tint,
-            base_color_texture: Some(crate::pbr::load_tex(
-                server,
-                format!("textures/alberi/{bark}"),
-                true,
-            )),
+            base_color_texture: Some(b_diff),
             normal_map_texture: Some(b_nor),
             metallic_roughness_texture: Some(b_arm.clone()),
             occlusion_texture: Some(b_arm),
@@ -1041,7 +935,6 @@ fn make_kit(
             1 => Color::WHITE,
             _ => Color::srgb(0.90, 0.94, 0.78),
         };
-        let _ = (&leaf, &leaf_nor, &leaf_arm);
         // Tutte le latifoglie (Betulla, Quercia, Faggio/Castagno) usano l'atlante botanico 512×512 con foglie lobate e venature.
         leaves_base[v] = StandardMaterial {
             base_color: leaf_species_tint,
@@ -1111,14 +1004,8 @@ fn make_kit(
             extension: WindSway::meadow(),
         })
     };
-    let part = |v: usize, pick: fn(&LeafyTree) -> &Proto, fallback: &dyn Fn() -> Proto| {
-        models[v]
-            .as_ref()
-            .map_or_else(fallback, |t| pick(t).clone())
-    };
     let seeds = [0.3, 2.1, 4.4];
-    let trunk = || Proto::of(&broadleaf_trunk());
-    let _ = (&models, &part, &trunk);
+    let _ = broadleaf_trunk;
     let protos = Protos {
         fir_trunk: copy(&firs.trunk, meshes).with_trunk_ao(),
         fir: [0, 1, 2].map(|i| {
