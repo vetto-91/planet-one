@@ -47,11 +47,14 @@ struct Animal;
 struct AnimalKit {
     graphs: Vec<(Handle<AnimationGraph>, Vec<AnimationNodeIndex>)>,
     scenes: Vec<Handle<WorldAsset>>,
+    /// Mappe di micro-rilievo (normal, ARM) per il manto di `[mucca, pecora]`.
+    coats: [(Handle<Image>, Handle<Image>); 2],
     hen_parts: Vec<(Handle<Mesh>, usize, Transform)>,
     hen_colors: Vec<Handle<StandardMaterial>>,
     hen_fixed: Vec<Handle<StandardMaterial>>,
     body: Handle<Mesh>,
     wing: Handle<Mesh>,
+    butterfly_wing: Handle<Mesh>,
     gull: [Handle<StandardMaterial>; 2],
     songbird: [Handle<StandardMaterial>; 3],
     butterfly: [Handle<StandardMaterial>; 4],
@@ -262,24 +265,275 @@ fn blocked_ahead(
 
 // --- Mesh e materiali --------------------------------------------------------------------------
 
-/// Ala: un quadrilatero che parte dal perno e si estende su +X, a punta.
+/// Ala d'uccello sagomata a due sezioni con curvatura portante e punte sfumate.
 fn wing_mesh() -> Mesh {
     let pos = vec![
-        [0.0, 0.0, -0.5],
-        [1.0, 0.0, -0.18],
-        [1.0, 0.0, 0.22],
-        [0.0, 0.0, 0.5],
+        [0.0, 0.00, -0.44],
+        [0.48, 0.045, -0.34],
+        [1.00, 0.01, -0.06],
+        [1.00, 0.00, 0.18],
+        [0.52, 0.03, 0.36],
+        [0.0, 0.00, 0.46],
     ];
-    let nor = vec![[0.0, 1.0, 0.0]; 4];
-    let uv = vec![[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
+    let col = vec![
+        [1.0, 1.0, 1.0, 1.0],
+        [0.98, 0.98, 0.98, 1.0],
+        [0.52, 0.52, 0.55, 1.0],
+        [0.48, 0.48, 0.52, 1.0],
+        [0.94, 0.94, 0.94, 1.0],
+        [1.0, 1.0, 1.0, 1.0],
+    ];
+    let uv = vec![
+        [0.0, 0.0],
+        [0.5, 0.1],
+        [1.0, 0.35],
+        [1.0, 0.65],
+        [0.5, 0.85],
+        [0.0, 1.0],
+    ];
     let mut m = Mesh::new(
         PrimitiveTopology::TriangleList,
-        RenderAssetUsages::default(),
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    m.insert_attribute(Mesh::ATTRIBUTE_POSITION, pos);
+    m.insert_attribute(Mesh::ATTRIBUTE_NORMAL, vec![[0.0, 1.0, 0.0]; 6]);
+    m.insert_attribute(Mesh::ATTRIBUTE_UV_0, uv);
+    m.insert_attribute(Mesh::ATTRIBUTE_COLOR, col);
+    m.insert_indices(Indices::U32(vec![0, 4, 1, 0, 5, 4, 1, 4, 2, 2, 4, 3]));
+    m.compute_smooth_normals();
+    m
+}
+
+/// Doppia ala arrotondata di farfalla (anteriore + posteriore) con bordatura scura sui margini.
+fn butterfly_wing_mesh() -> Mesh {
+    let pos = vec![
+        [0.0, 0.0, 0.04],
+        [0.55, 0.02, 0.54],
+        [0.98, 0.01, 0.36],
+        [0.86, 0.0, 0.04],
+        [0.42, 0.0, -0.02],
+        [0.74, 0.01, -0.24],
+        [0.52, 0.0, -0.52],
+        [0.0, 0.0, -0.26],
+    ];
+    let col = vec![
+        [0.65, 0.62, 0.58, 1.0],
+        [0.82, 0.78, 0.75, 1.0],
+        [0.35, 0.32, 0.30, 1.0],
+        [0.42, 0.38, 0.36, 1.0],
+        [1.0, 1.0, 1.0, 1.0],
+        [0.45, 0.42, 0.40, 1.0],
+        [0.38, 0.34, 0.32, 1.0],
+        [0.75, 0.72, 0.68, 1.0],
+    ];
+    let mut m = Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    let n = pos.len();
+    m.insert_attribute(Mesh::ATTRIBUTE_POSITION, pos);
+    m.insert_attribute(Mesh::ATTRIBUTE_NORMAL, vec![[0.0, 1.0, 0.0]; n]);
+    m.insert_attribute(Mesh::ATTRIBUTE_UV_0, vec![[0.5, 0.5]; n]);
+    m.insert_attribute(Mesh::ATTRIBUTE_COLOR, col);
+    m.insert_indices(Indices::U32(vec![
+        0, 4, 1, 1, 4, 3, 1, 3, 2, 0, 7, 4, 4, 7, 6, 4, 6, 5,
+    ]));
+    m
+}
+
+/// Corpo affusolato ad anelli per uccelli (gabbiani e passeri): becco/capo, petto, dorso e coda a ventaglio.
+fn bird_body_mesh() -> Mesh {
+    let rings: [(f32, f32, f32, f32, f32); 7] = [
+        // (z, y_center, rx, ry, shade)
+        (1.05, 0.14, 0.08, 0.08, 0.75),
+        (0.76, 0.24, 0.36, 0.34, 1.00),
+        (0.42, 0.12, 0.56, 0.52, 1.02),
+        (0.00, 0.00, 0.68, 0.62, 1.00),
+        (-0.48, 0.02, 0.44, 0.38, 0.94),
+        (-0.82, 0.10, 0.26, 0.16, 0.88),
+        (-1.12, 0.16, 0.44, 0.06, 0.82),
+    ];
+    lofted_body_mesh(&rings, 10)
+}
+
+/// Corpo anatomico della gallina ad anelli continui: coda alta arcuata, groppa tonda, petto pieno,
+/// collo eretto e capo (una sola mesh morbida invece di sfere staccate).
+fn hen_body_mesh() -> Mesh {
+    let rings: [(f32, f32, f32, f32, f32); 9] = [
+        (0.205, 0.395, 0.042, 0.044, 0.98),
+        (0.160, 0.415, 0.064, 0.066, 1.02),
+        (0.125, 0.345, 0.074, 0.078, 1.00),
+        (0.065, 0.260, 0.118, 0.122, 1.00),
+        (-0.015, 0.245, 0.132, 0.134, 0.98),
+        (-0.105, 0.265, 0.106, 0.118, 0.94),
+        (-0.165, 0.315, 0.068, 0.095, 0.90),
+        (-0.215, 0.375, 0.044, 0.088, 0.85),
+        (-0.255, 0.425, 0.022, 0.055, 0.80),
+    ];
+    lofted_body_mesh(&rings, 12)
+}
+
+fn lofted_body_mesh(rings: &[(f32, f32, f32, f32, f32)], segs: usize) -> Mesh {
+    let mut pos = Vec::new();
+    let mut col = Vec::new();
+    let mut uv = Vec::new();
+    let mut idx = Vec::new();
+    for (ri, &(z, yc, rx, ry, shade)) in rings.iter().enumerate() {
+        for s in 0..=segs {
+            let a = s as f32 / segs as f32 * TAU;
+            let cy = a.sin();
+            let belly = 0.86 + 0.16 * (cy * 0.5 + 0.5);
+            let k = shade * belly;
+            pos.push([a.cos() * rx, yc + cy * ry, z]);
+            col.push([k, k, k * 0.98, 1.0]);
+            uv.push([s as f32 / segs as f32, ri as f32 / (rings.len() - 1) as f32]);
+        }
+    }
+    let stride = (segs + 1) as u32;
+    for r in 0..(rings.len() - 1) as u32 {
+        for s in 0..segs as u32 {
+            let i = r * stride + s;
+            let next = i + stride;
+            idx.extend([i, i + 1, next, i + 1, next + 1, next]);
+        }
+    }
+    // Tappi anteriore e posteriore.
+    let front_c = pos.len() as u32;
+    let &(zf, yf, _, _, sf) = rings.first().unwrap();
+    pos.push([0.0, yf, zf + 0.012]);
+    col.push([sf, sf, sf, 1.0]);
+    uv.push([0.5, 0.0]);
+    for s in 0..segs as u32 {
+        idx.extend([front_c, s + 1, s]);
+    }
+    let back_c = pos.len() as u32;
+    let &(zb, yb, _, _, sb) = rings.last().unwrap();
+    pos.push([0.0, yb, zb - 0.012]);
+    col.push([sb, sb, sb, 1.0]);
+    uv.push([0.5, 1.0]);
+    let last_ring = (rings.len() as u32 - 1) * stride;
+    for s in 0..segs as u32 {
+        idx.extend([back_c, last_ring + s, last_ring + s + 1]);
+    }
+    let n = pos.len();
+    let mut m = Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    m.insert_attribute(Mesh::ATTRIBUTE_POSITION, pos);
+    m.insert_attribute(Mesh::ATTRIBUTE_NORMAL, vec![[0.0, 1.0, 0.0]; n]);
+    m.insert_attribute(Mesh::ATTRIBUTE_UV_0, uv);
+    m.insert_attribute(Mesh::ATTRIBUTE_COLOR, col);
+    m.insert_indices(Indices::U32(idx));
+    m.compute_smooth_normals();
+    m
+}
+
+/// Cresta dentellata a tre punte e bargigli sotto il becco (una sola mesh).
+fn hen_comb_wattle_mesh() -> Mesh {
+    let (mut pos, mut nor, mut idx) = (Vec::new(), Vec::new(), Vec::new());
+    let mut add_part = |part: Mesh, tf: Transform| {
+        use bevy::mesh::VertexAttributeValues;
+        let (Some(VertexAttributeValues::Float32x3(p)), Some(VertexAttributeValues::Float32x3(n))) = (
+            part.attribute(Mesh::ATTRIBUTE_POSITION),
+            part.attribute(Mesh::ATTRIBUTE_NORMAL),
+        ) else {
+            return;
+        };
+        let base = pos.len() as u32;
+        for i in 0..p.len() {
+            pos.push(tf.transform_point(Vec3::from_array(p[i])).to_array());
+            nor.push(
+                (tf.rotation * Vec3::from_array(n[i]))
+                    .normalize_or(Vec3::Y)
+                    .to_array(),
+            );
+        }
+        match part.indices() {
+            Some(Indices::U32(ix)) => idx.extend(ix.iter().map(|i| base + *i)),
+            Some(Indices::U16(ix)) => idx.extend(ix.iter().map(|i| base + u32::from(*i))),
+            None => idx.extend(base..base + p.len() as u32),
+        }
+    };
+    for (z, h, tilt) in [
+        (0.135f32, 0.042f32, -0.2f32),
+        (0.162, 0.052, 0.0),
+        (0.186, 0.040, 0.25),
+    ] {
+        add_part(
+            Cone::new(0.014, h).into(),
+            Transform::from_xyz(0.0, 0.476, z)
+                .with_rotation(Quat::from_rotation_x(tilt))
+                .with_scale(Vec3::new(0.65, 1.0, 1.15)),
+        );
+    }
+    // Bargiglio morbido sotto la gola.
+    add_part(
+        Sphere::new(0.017).mesh().ico(1).expect("ico"),
+        Transform::from_xyz(0.0, 0.365, 0.195).with_scale(Vec3::new(0.7, 1.25, 0.9)),
+    );
+    let mut m = Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::RENDER_WORLD,
     );
     m.insert_attribute(Mesh::ATTRIBUTE_POSITION, pos);
     m.insert_attribute(Mesh::ATTRIBUTE_NORMAL, nor);
-    m.insert_attribute(Mesh::ATTRIBUTE_UV_0, uv);
-    m.insert_indices(Indices::U32(vec![0, 2, 1, 0, 3, 2]));
+    m.insert_indices(Indices::U32(idx));
+    m
+}
+
+/// Becco conico appuntito e due zampe sottili con tre dita aperte a terra (una sola mesh).
+fn hen_beak_legs_mesh() -> Mesh {
+    let (mut pos, mut nor, mut idx) = (Vec::new(), Vec::new(), Vec::new());
+    let mut add_part = |part: Mesh, tf: Transform| {
+        use bevy::mesh::VertexAttributeValues;
+        let (Some(VertexAttributeValues::Float32x3(p)), Some(VertexAttributeValues::Float32x3(n))) = (
+            part.attribute(Mesh::ATTRIBUTE_POSITION),
+            part.attribute(Mesh::ATTRIBUTE_NORMAL),
+        ) else {
+            return;
+        };
+        let base = pos.len() as u32;
+        for i in 0..p.len() {
+            pos.push(tf.transform_point(Vec3::from_array(p[i])).to_array());
+            nor.push(
+                (tf.rotation * Vec3::from_array(n[i]))
+                    .normalize_or(Vec3::Y)
+                    .to_array(),
+            );
+        }
+        match part.indices() {
+            Some(Indices::U32(ix)) => idx.extend(ix.iter().map(|i| base + *i)),
+            Some(Indices::U16(ix)) => idx.extend(ix.iter().map(|i| base + u32::from(*i))),
+            None => idx.extend(base..base + p.len() as u32),
+        }
+    };
+    add_part(
+        Cone::new(0.017, 0.056).into(),
+        Transform::from_xyz(0.0, 0.402, 0.232)
+            .with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2 + 0.14)),
+    );
+    for sx in [-0.048f32, 0.048] {
+        add_part(
+            Cylinder::new(0.0085, 0.145).into(),
+            Transform::from_xyz(sx, 0.072, -0.005),
+        );
+        for yaw in [-0.42f32, 0.0, 0.42] {
+            add_part(
+                Cylinder::new(0.0045, 0.044).into(),
+                Transform::from_xyz(sx + yaw.sin() * 0.018, 0.006, 0.016).with_rotation(
+                    Quat::from_rotation_y(yaw) * Quat::from_rotation_x(std::f32::consts::FRAC_PI_2),
+                ),
+            );
+        }
+    }
+    let mut m = Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    m.insert_attribute(Mesh::ATTRIBUTE_POSITION, pos);
+    m.insert_attribute(Mesh::ATTRIBUTE_NORMAL, nor);
+    m.insert_indices(Indices::U32(idx));
     m
 }
 
@@ -288,8 +542,13 @@ fn setup(
     server: Res<AssetServer>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut images: ResMut<Assets<Image>>,
     mut graphs: ResMut<Assets<AnimationGraph>>,
 ) {
+    let coats = [
+        crate::pbr::coat_detail_maps(&mut images, false),
+        crate::pbr::coat_detail_maps(&mut images, true),
+    ];
     let mut models = Vec::new();
     let mut scenes = Vec::new();
     for (file, ..) in GRAZERS {
@@ -310,59 +569,32 @@ fn setup(
             ..default()
         })
     };
-    let sphere = meshes.add(Sphere::new(1.0).mesh().uv(10, 7));
-    let block = meshes.add(Cuboid::new(1.0, 1.0, 1.0));
-    let t = |x: f32, y: f32, z: f32, s: Vec3| Transform::from_xyz(x, y, z).with_scale(s);
-    // Parte, colore (0 = piume, 1 = cresta, 2 = becco e zampe), posizione.
+    // Parte, colore (0 = piume, 1 = cresta e bargigli, 2 = becco e zampe), posizione (3 mesh unite invece di 7 cubi/sfere).
     let hen_parts = vec![
-        (
-            sphere.clone(),
-            0,
-            t(0.0, 0.24, 0.0, Vec3::new(0.12, 0.13, 0.19)),
-        ),
-        (sphere.clone(), 0, t(0.0, 0.4, 0.15, Vec3::splat(0.07))),
-        (
-            sphere.clone(),
-            0,
-            t(0.0, 0.33, -0.17, Vec3::new(0.05, 0.11, 0.08)),
-        ),
-        (
-            block.clone(),
-            1,
-            t(0.0, 0.48, 0.16, Vec3::new(0.02, 0.06, 0.08)),
-        ),
-        (
-            block.clone(),
-            2,
-            t(0.0, 0.39, 0.24, Vec3::new(0.03, 0.025, 0.06)),
-        ),
-        (
-            block.clone(),
-            2,
-            t(-0.05, 0.07, 0.0, Vec3::new(0.02, 0.15, 0.02)),
-        ),
-        (
-            block.clone(),
-            2,
-            t(0.05, 0.07, 0.0, Vec3::new(0.02, 0.15, 0.02)),
-        ),
+        (meshes.add(hen_body_mesh()), 0, Transform::IDENTITY),
+        (meshes.add(hen_comb_wattle_mesh()), 1, Transform::IDENTITY),
+        (meshes.add(hen_beak_legs_mesh()), 2, Transform::IDENTITY),
     ];
+    let bird_body = meshes.add(bird_body_mesh());
     let wing = meshes.add(wing_mesh());
+    let butterfly_wing = meshes.add(butterfly_wing_mesh());
     let kit = AnimalKit {
         graphs: models,
         scenes,
+        coats,
         hen_parts,
         hen_colors: vec![
-            matte(&mut materials, 0.86, 0.82, 0.74),
-            matte(&mut materials, 0.5, 0.3, 0.15),
-            matte(&mut materials, 0.16, 0.14, 0.13),
+            matte(&mut materials, 0.88, 0.84, 0.76),
+            matte(&mut materials, 0.54, 0.31, 0.16),
+            matte(&mut materials, 0.18, 0.16, 0.15),
         ],
         hen_fixed: vec![
-            matte(&mut materials, 0.75, 0.13, 0.1),
-            matte(&mut materials, 0.82, 0.58, 0.16),
+            matte(&mut materials, 0.78, 0.14, 0.11),
+            matte(&mut materials, 0.84, 0.60, 0.17),
         ],
-        body: sphere,
+        body: bird_body,
         wing,
+        butterfly_wing,
         gull: [
             matte(&mut materials, 0.92, 0.92, 0.9),
             matte(&mut materials, 0.55, 0.57, 0.6),
@@ -382,7 +614,74 @@ fn setup(
     commands.insert_resource(kit);
 }
 
-/// Modello pronto: collega il riproduttore e parte dalla clip di riposo.
+/// Morbidezza anatomica sui modelli `.glb` sfaccettati: salda le normali dei vertici coincidenti
+/// entro 75° di piega e genera UV corporee + tangenti per la micro-mappa di lana o pelo.
+fn smooth_grazer_mesh(mesh: &mut Mesh, assign_body_uv: bool) {
+    use bevy::mesh::VertexAttributeValues;
+    let (Some(pos), Some(old_nor)) = (
+        mesh.attribute(Mesh::ATTRIBUTE_POSITION).and_then(|a| {
+            if let VertexAttributeValues::Float32x3(v) = a {
+                Some(v.clone())
+            } else {
+                None
+            }
+        }),
+        mesh.attribute(Mesh::ATTRIBUTE_NORMAL).and_then(|a| {
+            if let VertexAttributeValues::Float32x3(v) = a {
+                Some(v.clone())
+            } else {
+                None
+            }
+        }),
+    ) else {
+        return;
+    };
+    let n = pos.len();
+    if n == 0 || old_nor.len() != n {
+        return;
+    }
+    let mut buckets: std::collections::HashMap<(i32, i32, i32), Vec<usize>> =
+        std::collections::HashMap::with_capacity(n);
+    for (i, p) in pos.iter().enumerate() {
+        let key = (
+            (p[0] * 2000.0).round() as i32,
+            (p[1] * 2000.0).round() as i32,
+            (p[2] * 2000.0).round() as i32,
+        );
+        buckets.entry(key).or_default().push(i);
+    }
+    let mut new_nor = old_nor.clone();
+    for group in buckets.values() {
+        if group.len() < 2 {
+            continue;
+        }
+        for &i in group {
+            let ni = Vec3::from_array(old_nor[i]);
+            let mut sum = Vec3::ZERO;
+            for &j in group {
+                let nj = Vec3::from_array(old_nor[j]);
+                if ni.dot(nj) > 0.25 {
+                    sum += nj;
+                }
+            }
+            if let Some(avg) = sum.try_normalize() {
+                new_nor[i] = avg.to_array();
+            }
+        }
+    }
+    mesh.insert_attribute(Mesh::ATTRIBUTE_NORMAL, new_nor);
+    if assign_body_uv {
+        let uv: Vec<[f32; 2]> = pos
+            .iter()
+            .map(|p| [(p[0] + p[1] * 0.7) * 0.55, (p[2] + p[1] * 0.5) * 0.55])
+            .collect();
+        mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, uv);
+        let _ = mesh.generate_tangents();
+    }
+}
+
+/// Modello pronto: collega il riproduttore, ammorbidisce le facce poligonali e applica il vello PBR.
+#[allow(clippy::too_many_arguments)]
 fn on_grazer_ready(
     ready: On<WorldInstanceReady>,
     mut commands: Commands,
@@ -391,6 +690,11 @@ fn on_grazer_ready(
     parents: Query<&ChildOf>,
     mut grazers: Query<&mut Grazer>,
     mut players: Query<(Entity, &mut AnimationPlayer)>,
+    mesh_handles: Query<(&Mesh3d, Option<&MeshMaterial3d<StandardMaterial>>)>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut smoothed_meshes: Local<std::collections::HashSet<AssetId<Mesh>>>,
+    mut coated_mats: Local<std::collections::HashSet<AssetId<StandardMaterial>>>,
 ) {
     let root = ready.entity;
     let Some(body) = parents.get(root).ok().map(|p| p.parent()) else {
@@ -399,8 +703,37 @@ fn on_grazer_ready(
     let Ok(mut grazer) = grazers.get_mut(body) else {
         return;
     };
+    let kind = grazer.kind.min(1);
+    let (coat_nor, coat_arm) = kit.coats[kind].clone();
     let (graph, nodes) = &kit.graphs[grazer.kind];
     for e in children.iter_descendants(root) {
+        if let Ok((m3d, mat3d)) = mesh_handles.get(e) {
+            let untextured = mat3d
+                .and_then(|mh| materials.get(&mh.0))
+                .is_some_and(|m| m.base_color_texture.is_none());
+            if smoothed_meshes.insert(m3d.0.id())
+                && let Some(mut mesh) = meshes.get_mut(&m3d.0)
+            {
+                smooth_grazer_mesh(&mut mesh, untextured);
+            }
+            if untextured
+                && let Some(mh) = mat3d
+                && coated_mats.insert(mh.0.id())
+                && let Some(mut mat) = materials.get_mut(&mh.0)
+            {
+                mat.normal_map_texture = Some(coat_nor.clone());
+                mat.metallic_roughness_texture = Some(coat_arm.clone());
+                mat.occlusion_texture = Some(coat_arm.clone());
+                mat.perceptual_roughness = 1.0;
+                // Lana naturale leggermente calda invece di bianco gesso piatto.
+                if kind == 1 {
+                    let lin = mat.base_color.to_linear();
+                    if lin.red > 0.65 && lin.green > 0.65 && lin.blue > 0.65 {
+                        mat.base_color = Color::srgb(0.94, 0.92, 0.87);
+                    }
+                }
+            }
+        }
         if let Ok((entity, mut player)) = players.get_mut(e) {
             let mut transitions = AnimationTransitions::new();
             transitions
@@ -423,7 +756,18 @@ fn spawn_flyer(
     material: Handle<StandardMaterial>,
     body: Vec3,
     span: f32,
+    is_butterfly: bool,
 ) {
+    let wing_h = if is_butterfly {
+        kit.butterfly_wing.clone()
+    } else {
+        kit.wing.clone()
+    };
+    let wing_z = if is_butterfly {
+        span * 0.85
+    } else {
+        span * 0.55
+    };
     commands
         .spawn((SceneNode, Animal, Visibility::Hidden, NotShadowCaster, root))
         .with_children(|p| {
@@ -436,9 +780,9 @@ fn spawn_flyer(
             for side in [-1.0, 1.0] {
                 p.spawn((
                     Wing { side },
-                    Mesh3d(kit.wing.clone()),
+                    Mesh3d(wing_h.clone()),
                     MeshMaterial3d(material.clone()),
-                    Transform::from_scale(Vec3::new(side * span, 1.0, span * 0.55)),
+                    Transform::from_scale(Vec3::new(side * span, 1.0, wing_z)),
                     NotShadowCaster,
                 ));
             }
@@ -567,8 +911,9 @@ fn populate(
                     Transform::from_xyz(center.x, 10.0, center.y),
                 ),
                 kit.gull[i % 2].clone(),
-                Vec3::new(0.09, 0.08, 0.24),
-                0.55,
+                Vec3::new(0.11, 0.10, 0.25),
+                0.56,
+                false,
             );
         }
     }
@@ -603,8 +948,9 @@ fn populate(
                     Transform::from_translation(home),
                 ),
                 kit.songbird[(f + i as usize) % 3].clone(),
-                Vec3::new(0.035, 0.035, 0.07),
-                0.09,
+                Vec3::new(0.042, 0.042, 0.075),
+                0.095,
+                false,
             );
         }
     }
@@ -626,8 +972,9 @@ fn populate(
                 Transform::default(),
             ),
             kit.butterfly[i % 4].clone(),
-            Vec3::new(0.01, 0.01, 0.035),
-            0.075,
+            Vec3::new(0.008, 0.008, 0.032),
+            0.078,
+            true,
         );
     }
 }
@@ -861,12 +1208,18 @@ fn move_hens(
                 }
             }
         } else {
-            peck = ((now * 7.0 + h.home.x).sin().max(0.0)) * 0.55;
+            let far = h.pos.distance_squared(me) > 55.0 * 55.0;
+            if !far {
+                peck = ((now * 7.0 + h.home.x).sin().max(0.0)) * 0.55;
+            }
             h.wait -= dt;
             if h.wait <= 0.0 {
                 let (home, radius) = (h.home, h.radius);
                 h.target = pick_spot(&mut h.rng, home, radius, outdoors);
                 h.wait = 2.0;
+            }
+            if far {
+                continue;
             }
         }
         t.translation = Vec3::new(h.pos.x, field.height_at(h.pos.x, h.pos.y), h.pos.y);
@@ -891,6 +1244,9 @@ fn move_gulls(
         } else {
             Visibility::Hidden
         });
+        if !out {
+            continue;
+        }
         let a = now * g.speed / g.radius + g.phase;
         let r = g.radius * (1.0 + 0.25 * (a * 0.37).sin());
         let (x, z) = (g.center.x + r * a.cos(), g.center.y + r * a.sin());
@@ -942,6 +1298,9 @@ fn move_songbirds(
         } else {
             Visibility::Hidden
         });
+        if !day {
+            continue;
+        }
         match b.flight {
             Some(dir) => {
                 t.translation += dir * dt;
@@ -950,7 +1309,7 @@ fn move_songbirds(
                     b.away = 25.0 + uniform(&mut b.rng) * 40.0;
                 }
             }
-            None if day && t.translation.distance(me.translation) < SCARE => {
+            None if t.translation.distance(me.translation) < SCARE => {
                 let away = (t.translation - me.translation).xz().normalize_or(Vec2::X);
                 let turn = uniform(&mut b.rng) - 0.5;
                 let side = Vec2::from_angle(turn).rotate(away) * 6.0;
@@ -959,10 +1318,15 @@ fn move_songbirds(
                 t.rotation = Quat::from_rotation_y(dir.x.atan2(dir.z));
             }
             None => {
-                flap.amp = 0.0;
-                // Ogni tanto un saltello sul posto.
+                if flap.as_ref().amp != 0.0 {
+                    flap.amp = 0.0;
+                }
+                // Ogni tanto un saltello sul posto; fermo non riscrive `Transform`.
                 let hop = (time.elapsed_secs() * 1.3 + b.home.x * 3.0).sin();
-                t.translation.y = b.home.y + (hop - 0.93).max(0.0) * 0.8;
+                let want_y = b.home.y + (hop - 0.93).max(0.0) * 0.8;
+                if (t.as_ref().translation.y - want_y).abs() > 1e-4 {
+                    t.translation.y = want_y;
+                }
             }
         }
     }
@@ -1026,19 +1390,29 @@ fn move_butterflies(
     }
 }
 
-/// Sistema: battito d'ali.
+/// Sistema: battito d'ali (salta volatili e farfalle nascosti o appollaiati fermi).
 fn flap_wings(
     time: Res<Time>,
-    flaps: Query<&Flap>,
+    flaps: Query<(&Flap, &Visibility)>,
     mut wings: Query<(&Wing, &ChildOf, &mut Transform)>,
 ) {
     let now = time.elapsed_secs();
     for (wing, parent, mut t) in &mut wings {
-        let Ok(f) = flaps.get(parent.parent()) else {
+        let Ok((f, vis)) = flaps.get(parent.parent()) else {
             continue;
         };
-        let angle = f.rest + f.amp * (now * f.rate + parent.parent().index_u32() as f32).sin();
-        t.rotation = Quat::from_rotation_z(wing.side * angle);
+        if *vis == Visibility::Hidden {
+            continue;
+        }
+        let angle = if f.amp == 0.0 {
+            f.rest
+        } else {
+            f.rest + f.amp * (now * f.rate + parent.parent().index_u32() as f32).sin()
+        };
+        let want = Quat::from_rotation_z(wing.side * angle);
+        if t.as_ref().rotation != want {
+            t.rotation = want;
+        }
     }
 }
 

@@ -342,16 +342,39 @@ pub fn direct_sun(cloud: f32, fog: f32) -> f32 {
     (1.0 - 0.78 * cloud) * (1.0 - 0.92 * overcast(cloud, fog))
 }
 
-/// Sistema: posiziona luci e dischi e regola luce ambiente e cielo in base all'ora.
+/// Sistema: posiziona luci, volta celeste e dischi e regola luce ambiente e cielo in base all'ora.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_sky(
+    time: Res<Time>,
+    app_state: Res<State<crate::AppState>>,
     clock: Res<GameClock>,
+    field: Option<Res<crate::terrain::TerrainField>>,
     mut sun: Query<(&mut Transform, &mut DirectionalLight), (With<Sun>, Without<Moon>)>,
     mut moon: Query<(&mut Transform, &mut DirectionalLight), (With<Moon>, Without<Sun>)>,
     mut discs: Query<
         (&SkyDisc, &mut Transform, &mut Visibility),
-        (Without<Sun>, Without<Moon>, Without<Camera3d>),
+        (
+            Without<Sun>,
+            Without<Moon>,
+            Without<Camera3d>,
+            Without<crate::sky::SkyDome>,
+        ),
     >,
+    mut domes: Query<
+        (
+            &mut Transform,
+            &mut Visibility,
+            &MeshMaterial3d<crate::sky::SkyDomeMaterial>,
+        ),
+        (
+            With<crate::sky::SkyDome>,
+            Without<Sun>,
+            Without<Moon>,
+            Without<SkyDisc>,
+            Without<Camera3d>,
+        ),
+    >,
+    mut dome_mats: ResMut<Assets<crate::sky::SkyDomeMaterial>>,
     cameras: Query<
         &Transform,
         (
@@ -359,39 +382,45 @@ pub fn update_sky(
             Without<Sun>,
             Without<Moon>,
             Without<SkyDisc>,
+            Without<crate::sky::SkyDome>,
         ),
     >,
     mut skyboxes: Query<(&mut Skybox, Option<&mut bevy::light::EnvironmentMapLight>)>,
     mut ambient: ResMut<GlobalAmbientLight>,
     season: Res<crate::seasons::SeasonLook>,
     weather: Res<crate::weather::WeatherState>,
+    mut cloud_drift: Local<f32>,
 ) {
     let dir = sun_dir(clock.day_fraction().floor(), clock.hour);
     let elev = dir.y;
     let cover = overcast(weather.cloud, weather.fog);
     let day = smoothstep(-0.1, 0.25, elev);
     let night_moon = smoothstep(-0.1, 0.25, -elev);
-    let warm = 1.0 - smoothstep(0.0, 0.45, elev);
+    let warm = 1.0 - smoothstep(-0.02, 0.42, elev);
 
     if let Ok((mut t, mut light)) = sun.single_mut() {
         *t = Transform::from_translation(dir * 20.0).looking_at(Vec3::ZERO, Vec3::Y);
         light.illuminance =
-            9000.0 * day * direct_sun(weather.cloud, weather.fog) + weather.flash * 9000.0;
-        let c = Vec3::new(1.0, 0.95, 0.85).lerp(Vec3::new(1.0, 0.55, 0.3), warm)
+            9600.0 * day * direct_sun(weather.cloud, weather.fog) + weather.flash * 9500.0;
+        let c = Vec3::new(1.0, 0.96, 0.88).lerp(Vec3::new(1.0, 0.48, 0.22), warm)
             * Vec3::from(season.0.sun);
-        let c = c.lerp(Vec3::new(0.8, 0.85, 0.9), 0.6 * weather.cloud);
+        let c = c.lerp(Vec3::new(0.78, 0.83, 0.90), 0.65 * weather.cloud);
         light.color = Color::srgb(c.x, c.y, c.z);
     }
     if let Ok((mut t, mut light)) = moon.single_mut() {
         *t = Transform::from_translation(-dir * 20.0).looking_at(Vec3::ZERO, Vec3::Y);
-        light.illuminance = 160.0 * night_moon;
+        light.illuminance = 210.0 * night_moon * (1.0 - 0.55 * weather.cloud);
+        light.color = Color::srgb(0.58, 0.69, 0.96);
     }
 
-    let amb = Vec3::new(0.35, 0.42, 0.7).lerp(Vec3::new(0.9, 0.92, 0.98), day);
+    // Contrasto naturale tra ombre fresche azzurrine del cielo e luce calda diretta, più calda al tramonto.
+    let dusk_tint = smoothstep(-0.16, 0.04, elev) * (1.0 - smoothstep(0.05, 0.35, elev));
+    let amb_day = Vec3::new(0.86, 0.91, 1.0).lerp(Vec3::new(0.96, 0.78, 0.74), dusk_tint * 0.55);
+    let amb = Vec3::new(0.30, 0.40, 0.72).lerp(amb_day, day);
     ambient.color = Color::srgb(amb.x, amb.y, amb.z);
     ambient.brightness =
         // Col cielo coperto la luce diffusa cresce un po': prende il posto del sole.
-        (8.0 + (40.0 - 8.0) * day) * season.0.ambient * (1.0 + 0.8 * cover)
+        (9.5 + (40.0 - 9.5) * day) * season.0.ambient * (1.0 + 0.8 * cover)
             + weather.flash * 700.0;
 
     let sky = smoothstep(-0.15, 0.3, elev);
@@ -402,20 +431,56 @@ pub fn update_sky(
         if let Some(mut env) = env {
             // Bevy crea `EnvironmentMapLight` una sola volta dalla versione "generata": l'intensità si regola qui.
             // Di notte il cielo non deve illuminare quasi nulla.
-            env.intensity = (6.0 + 1000.0 * sky) * (1.0 - 0.35 * weather.cloud.max(weather.fog))
+            env.intensity = (8.0 + 1020.0 * sky) * (1.0 - 0.35 * weather.cloud.max(weather.fog))
                 + weather.flash * 900.0;
         }
     }
 
     let cam = cameras.single().map(|t| t.translation).unwrap_or_default();
+    let under = crate::weather::underwater_depth(field.as_deref(), cam).is_some();
+    let in_map = *app_state.get() == crate::AppState::Map;
+    let has_dome = !domes.is_empty();
+
+    // Le nuvole scorrono lentamente nel verso del vento.
+    *cloud_drift =
+        (*cloud_drift + time.delta_secs() * (0.00055 + weather.wind * 0.00018)).rem_euclid(1.0);
+    let (fog_lin, fog_blend) = crate::weather::sky_horizon_fog(elev, &weather);
+
+    for (mut t, mut vis, mat_h) in &mut domes {
+        t.translation = cam;
+        let want_vis = if in_map || under {
+            Visibility::Hidden
+        } else {
+            Visibility::Inherited
+        };
+        vis.set_if_neq(want_vis);
+        if want_vis != Visibility::Hidden {
+            let new_sun = Vec4::new(dir.x, dir.y, dir.z, *cloud_drift);
+            let new_sky = Vec4::new(weather.cloud, weather.fog, weather.flash, 4000.0);
+            let new_fog = Vec4::new(fog_lin.x, fog_lin.y, fog_lin.z, fog_blend);
+            let changed = dome_mats.get(&mat_h.0).is_some_and(|m| {
+                m.extension.sun_dir_time != new_sun
+                    || m.extension.sky_params != new_sky
+                    || m.extension.horizon_fog != new_fog
+            });
+            if changed && let Some(mut mat) = dome_mats.get_mut(&mat_h.0) {
+                mat.extension.sun_dir_time = new_sun;
+                mat.extension.sky_params = new_sky;
+                mat.extension.horizon_fog = new_fog;
+            }
+        }
+    }
+
     for (disc, mut t, mut vis) in &mut discs {
         let d = if disc.is_sun { dir } else { -dir };
         t.translation = cam + d * DISC_DISTANCE;
-        *vis = if d.y > -0.05 {
+        // Con la volta atmosferica attiva, sole e luna (con corona e crateri) sono disegnati dallo shader.
+        let want = if !has_dome && d.y > -0.05 {
             Visibility::Inherited
         } else {
             Visibility::Hidden
         };
+        vis.set_if_neq(want);
     }
 }
 

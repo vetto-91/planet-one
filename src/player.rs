@@ -868,9 +868,20 @@ pub fn body_tilt(
     }
 }
 
-/// Ruota il mesh visivo del player (e lo distende quando nuota).
+/// Inclinazione laterale (rad) del busto verso l'interno della curva durante la corsa: proporzionale
+/// alla velocità angolare `yaw_rate` (rad/s) e alla velocità a terra `speed` (m/s), nulla da fermi.
+pub fn turn_lean_target(yaw_rate: f32, speed: f32, grounded_upright: bool) -> f32 {
+    if !grounded_upright || speed < 1.6 {
+        return 0.0;
+    }
+    let speed_k = ((speed - 1.6) / 5.0).clamp(0.0, 1.0);
+    (yaw_rate.clamp(-6.0, 6.0) * 0.028 * speed_k).clamp(-0.115, 0.115)
+}
+
+/// Ruota il mesh visivo del player (e lo distende quando nuota), aggiungendo una leggera piega
+/// fisica in curva durante la corsa e un piccolo ammortizzamento sulle gambe all'atterraggio.
 ///
-/// - In 3a persona: ruota solo sull'asse Y verso la direzione di movimento
+/// - In 3a persona: ruota sull'asse Y verso la direzione di movimento
 ///   (comportamento standard RPG), oppure verso la direzione della camera
 ///   quando il player è fermo, così il "naso" punta verso il crosshair.
 /// - In 1a persona: il corpo (senza testa) ruota con lo yaw della camera, sempre dritto.
@@ -879,15 +890,20 @@ pub fn facing(
     players: Query<(&LinearVelocity, &GroundedState), With<Player>>,
     orbit: Res<crate::camera::OrbitCamera>,
     time: Res<Time>,
+    // (yaw precedente, piega laterale filtrata, era a terra, max caduta verticale, flessione atterraggio)
+    mut kin: Local<(Option<f32>, f32, bool, f32, f32)>,
 ) {
+    let dt = time.delta_secs().max(1e-4);
     let mode = orbit.mode;
 
     // In 1a persona il corpo gira con lo sguardo ma resta dritto: guardando in basso non si piega
     // in avanti (si vedrebbe la schiena; ADR 0059).
     if mode == crate::camera::CameraMode::FirstPerson {
         let target = Quat::from_rotation_y(orbit.yaw);
+        kin.1 = 0.0;
+        kin.4 = 0.0;
         for mut transform in &mut visuals {
-            let alpha = (12.0 * time.delta_secs()).clamp(0.0, 1.0);
+            let alpha = (12.0 * dt).clamp(0.0, 1.0);
             transform.rotation = transform.rotation.slerp(target, alpha);
         }
         return;
@@ -899,9 +915,11 @@ pub fn facing(
         return;
     };
     let horizontal = Vec2::new(velocity.x, velocity.z);
-    let target_yaw = if let Some(yaw) = crate::stance::seat_yaw() {
+    let speed = horizontal.length();
+    let seated = crate::stance::seat_yaw();
+    let target_yaw = if let Some(yaw) = seated {
         yaw // seduti si guarda davanti alla panchina
-    } else if horizontal.length() > 0.1 {
+    } else if speed > 0.1 {
         (-velocity.x).atan2(-velocity.z)
     } else {
         orbit.yaw // fermo: guarda dove guarda la camera (crosshair)
@@ -910,15 +928,47 @@ pub fn facing(
         state.swimming,
         crate::diving::under(),
         crate::stance::current(),
-        horizontal.length(),
+        speed,
         velocity.y,
     );
-    let target = Quat::from_rotation_y(target_yaw) * Quat::from_rotation_x(-tilt);
+
+    // Velocità di sterzata (rad/s) con avvolgimento sull'arco più breve: una rotazione sull'asse Z
+    // locale inclina il corridore verso il centro della curva lasciando invariato l'avanti (-Z).
+    let yaw_rate = if let Some(prev) = kin.0 {
+        let diff = (target_yaw - prev + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU)
+            - std::f32::consts::PI;
+        if diff.abs() > 1.2 { 0.0 } else { diff / dt }
+    } else {
+        0.0
+    };
+    kin.0 = Some(target_yaw);
+    let upright = state.grounded_now && !state.swimming && seated.is_none() && tilt.abs() < 0.05;
+    let want_lean = turn_lean_target(yaw_rate, speed, upright);
+    kin.1 += (want_lean - kin.1) * (8.5 * dt).clamp(0.0, 1.0);
+
+    // Ammortizzamento elastico all'atterraggio dopo un salto o una caduta.
+    if !state.grounded_now && !state.swimming {
+        kin.3 = kin.3.max(-velocity.y);
+    } else if state.grounded_now && !kin.2 {
+        if kin.3 > 2.2 && !state.swimming {
+            kin.4 = (kin.3 * 0.010).clamp(0.018, 0.068);
+        }
+        kin.3 = 0.0;
+    } else {
+        kin.3 = 0.0;
+    }
+    kin.2 = state.grounded_now;
+    kin.4 *= (-11.0 * dt).exp();
+
+    let target = Quat::from_rotation_y(target_yaw)
+        * Quat::from_rotation_x(-tilt)
+        * Quat::from_rotation_z(kin.1);
+    let target_y = lift - kin.4;
 
     for mut transform in &mut visuals {
-        let alpha = (10.0 * time.delta_secs()).clamp(0.0, 1.0);
+        let alpha = (10.0 * dt).clamp(0.0, 1.0);
         transform.rotation = transform.rotation.slerp(target, alpha);
-        transform.translation.y += (lift - transform.translation.y) * alpha;
+        transform.translation.y += (target_y - transform.translation.y) * alpha;
     }
 }
 
@@ -1036,6 +1086,18 @@ mod fall_tests {
         assert_eq!(fall_damage(2.0), 0.0);
         assert_eq!(fall_damage(SAFE_FALL), 0.0);
         assert!(fall_damage(8.0) > 30.0);
+    }
+
+    #[test]
+    fn turn_lean_banks_into_turn_only_when_running() {
+        assert_eq!(turn_lean_target(3.0, 0.5, true), 0.0);
+        assert_eq!(turn_lean_target(3.0, 6.0, false), 0.0);
+        let left = turn_lean_target(3.0, 6.0, true);
+        let right = turn_lean_target(-3.0, 6.0, true);
+        assert!(left > 0.0 && (left + right).abs() < 1e-6);
+        // La rotazione attorno a Z locale non altera il vettore avanti (-Z).
+        let fwd = Quat::from_rotation_z(left) * (-Vec3::Z);
+        assert!((fwd - (-Vec3::Z)).length() < 1e-6);
     }
 }
 

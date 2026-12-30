@@ -117,6 +117,21 @@ pub fn is_flying(grounded: bool, still_seconds: f32) -> bool {
     !grounded && still_seconds < 0.25
 }
 
+/// Durata della dissolvenza fra due stati: scattante per colpi, ferite e stacco del salto, più
+/// morbida per i passaggi di passo e l'arresto a riposo.
+pub fn transition_duration(from: Anim, to: Anim) -> Duration {
+    let millis = match (from, to) {
+        (_, Anim::Hit) => 70,
+        (_, Anim::JumpStart) => 80,
+        (_, Anim::Punch | Anim::PunchRight | Anim::SwordAttack | Anim::BowShot) => 85,
+        (_, Anim::JumpLand) => 95,
+        (Anim::Walk | Anim::Jog | Anim::Sprint, Anim::Idle | Anim::SwordIdle | Anim::Talk) => 245,
+        (Anim::Walk | Anim::Jog | Anim::Sprint, Anim::Walk | Anim::Jog | Anim::Sprint) => 210,
+        _ => 170,
+    };
+    Duration::from_millis(millis)
+}
+
 /// Animazione di attacco secondo l'arma impugnata.
 pub fn attack_for(weapon: Option<ItemKind>) -> Anim {
     match weapon {
@@ -349,7 +364,8 @@ pub fn drive_animations(
 
         let node = anims.clip(next.index());
         if next != a.current || one_shot == Some(next) {
-            let active = transitions.play(&mut player, node, Duration::from_millis(180));
+            let blend = transition_duration(a.current, next);
+            let active = transitions.play(&mut player, node, blend);
             active.set_speed(clip_speed);
             if next.looping() {
                 active.repeat();
@@ -589,5 +605,16 @@ mod tests {
         assert!(is_flying(false, 0.0));
         assert!(!is_flying(true, 0.0));
         assert!(!is_flying(false, 1.0));
+    }
+
+    #[test]
+    fn transitions_are_snappy_for_combat_and_smooth_for_gait() {
+        assert!(
+            transition_duration(Anim::Idle, Anim::Punch)
+                < transition_duration(Anim::Walk, Anim::Jog)
+        );
+        assert!(
+            transition_duration(Anim::Jog, Anim::Hit) < transition_duration(Anim::Jog, Anim::Idle)
+        );
     }
 }

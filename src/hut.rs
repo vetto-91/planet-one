@@ -17,7 +17,10 @@ use bevy::image::{
 };
 use bevy::light::NotShadowCaster;
 use bevy::mesh::{Indices, PrimitiveTopology};
+use bevy::pbr::{ExtendedMaterial, MaterialExtension};
 use bevy::prelude::*;
+use bevy::render::render_resource::AsBindGroup;
+use bevy::shader::ShaderRef;
 
 /// Larghezza (x) e profondità (z) della pianta, altezza delle pareti (m).
 const W: f32 = 4.0;
@@ -232,6 +235,126 @@ pub struct SwitchLever;
 #[derive(Component)]
 pub struct Chimney;
 
+/// Tonalità del fumo secondo la sorgente (legna secca, falò all'aperto, camino di casa, forgia).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum SmokeTone {
+    #[default]
+    Stove = 0,
+    Campfire = 1,
+    Chimney = 2,
+    Forge = 3,
+}
+
+/// Numero di gradini d'opacità preallocati per ogni tonalità di fumo (zero allocazioni a runtime).
+pub const SMOKE_BINS: usize = 20;
+
+/// Estensione shader per sbuffi di fumo volumetrici morbidi (`assets/shaders/smoke_wisp.wesl`).
+#[derive(Asset, AsBindGroup, Reflect, Debug, Clone, Default)]
+pub struct SmokeWisp {
+    #[uniform(100)]
+    pub params: Vec4,
+}
+
+impl MaterialExtension for SmokeWisp {
+    fn fragment_shader() -> ShaderRef {
+        "shaders/smoke_wisp.wesl".into()
+    }
+
+    fn specialize(
+        _pipeline: &bevy::pbr::MaterialExtensionPipeline,
+        descriptor: &mut bevy::render::render_resource::RenderPipelineDescriptor,
+        _layout: &bevy::mesh::MeshVertexBufferLayoutRef,
+        _key: bevy::pbr::MaterialExtensionKey<Self>,
+    ) -> Result<(), bevy::render::render_resource::SpecializedMeshPipelineError> {
+        if let Some(fragment) = descriptor.fragment.as_mut() {
+            fragment
+                .shader_defs
+                .retain(|d| d != &bevy::shader::ShaderDefVal::from("LOAD_PREPASS_NORMALS"));
+        }
+        Ok(())
+    }
+}
+
+/// Materiale volumetrico morbido degli sbuffi di fumo.
+pub type SmokeMaterial = ExtendedMaterial<StandardMaterial, SmokeWisp>;
+
+/// Tavolozza preallocata di mesh organica e materiali del fumo: evita `Assets::add` e
+/// `Assets::get_mut` durante il gioco.
+#[derive(Resource)]
+pub struct SmokePalette {
+    pub mesh: Handle<Mesh>,
+    levels: [[Handle<SmokeMaterial>; SMOKE_BINS]; 4],
+}
+
+impl SmokePalette {
+    /// Indice quantizzato (`0..SMOKE_BINS`) e handle del materiale per l'opacità `alpha`.
+    pub fn level(&self, tone: SmokeTone, alpha: f32) -> (usize, Handle<SmokeMaterial>) {
+        let t = (alpha / 0.80).clamp(0.0, 1.0).sqrt();
+        let bin = ((t * (SMOKE_BINS - 1) as f32).round() as usize).min(SMOKE_BINS - 1);
+        (bin, self.levels[tone as usize][bin].clone())
+    }
+}
+
+/// Costruisce una nuvoletta multi-lobata con normali morbide continue, così gli sbuffi non hanno
+/// mai la sagoma geometrica di una sfera perfetta.
+fn smoke_puff_mesh() -> Mesh {
+    let mut mesh = Sphere::new(0.5).mesh().ico(2).expect("icosfera fumo");
+    if let Some(bevy::mesh::VertexAttributeValues::Float32x3(pos)) =
+        mesh.attribute_mut(Mesh::ATTRIBUTE_POSITION)
+    {
+        for p in pos.iter_mut() {
+            let v = Vec3::from_array(*p);
+            let n = v.normalize_or_zero();
+            let lobe = 1.0
+                + 0.16 * (n.x * 3.1 + 0.4).sin() * (n.z * 2.7 - 0.3).cos()
+                + 0.12 * (n.y * 3.7 - n.x * 1.9).cos()
+                + 0.08 * (n.z * 4.3 + n.y * 2.2).sin();
+            // Leggermente più panciuta in alto come un vero sbuffo termico.
+            let crown = 1.0 + 0.08 * n.y.max(0.0);
+            let out = v * (lobe * crown);
+            *p = [out.x, out.y, out.z];
+        }
+    }
+    mesh.compute_smooth_normals();
+    mesh
+}
+
+/// Sistema (`Startup`): prealloca la nuvoletta e i materiali del fumo per tutte le sorgenti.
+pub fn init_smoke_palette(
+    mut commands: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<SmokeMaterial>>,
+) {
+    let mesh = meshes.add(smoke_puff_mesh());
+    // (colore RGB base, frequenza turbolenza, morbidezza bordo, contrasto, riverbero brace)
+    let specs: [([f32; 3], Vec4); 4] = [
+        ([0.78, 0.79, 0.82], Vec4::new(1.55, 1.85, 0.52, 0.0)), // Stove
+        ([0.60, 0.58, 0.56], Vec4::new(1.75, 1.95, 0.58, 0.22)), // Campfire
+        ([0.52, 0.53, 0.56], Vec4::new(1.15, 1.80, 0.54, 0.0)), // Chimney
+        ([0.36, 0.35, 0.35], Vec4::new(2.25, 2.05, 0.60, 0.05)), // Forge
+    ];
+    let levels = std::array::from_fn(|ti| {
+        let (rgb, params) = specs[ti];
+        std::array::from_fn(|bi| {
+            let u = (bi as f32 + 0.6) / SMOKE_BINS as f32;
+            let alpha = (u * u * 0.80).clamp(0.012, 0.80);
+            materials.add(ExtendedMaterial {
+                base: StandardMaterial {
+                    base_color: Color::srgba(rgb[0], rgb[1], rgb[2], alpha),
+                    alpha_mode: AlphaMode::Blend,
+                    perceptual_roughness: 0.96,
+                    metallic: 0.0,
+                    reflectance: 0.06,
+                    diffuse_transmission: 0.46,
+                    ..default()
+                },
+                extension: SmokeWisp { params },
+            })
+        })
+    });
+    commands.insert_resource(SmokePalette { mesh, levels });
+}
+
 /// Sbuffo di fumo.
 #[derive(Component)]
 pub struct SmokePuff {
@@ -240,8 +363,11 @@ pub struct SmokePuff {
     pub(crate) drift: Vec2,
     /// Dimensione rispetto allo sbuffo della stufa.
     pub(crate) size: f32,
-    pub(crate) grey: f32,
+    pub(crate) tone: SmokeTone,
     pub(crate) alpha: f32,
+    pub(crate) phase: f32,
+    pub(crate) spin: f32,
+    pub(crate) bin: usize,
 }
 
 /// Richiesta di commutare un oggetto (inviata da `entities::interact`).
@@ -1907,13 +2033,11 @@ pub fn stove_light(
 pub fn emit_smoke(
     time: Res<Time>,
     mut commands: Commands,
-    mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
+    palette: Res<SmokePalette>,
     stoves: Query<(&PropKind, &PropState)>,
     chimneys: Query<&GlobalTransform, With<Chimney>>,
     puffs: Query<(), (With<SmokePuff>, Without<crate::village_life::TownPuff>)>,
     mut timer: Local<f32>,
-    mut mesh: Local<Option<Handle<Mesh>>>,
 ) {
     let lit = stoves.iter().any(|(k, s)| *k == PropKind::Stove && s.on);
     if !lit {
@@ -1924,67 +2048,86 @@ pub fn emit_smoke(
     if *timer > 0.0 || puffs.iter().count() >= 40 {
         return;
     }
-    *timer = 0.3;
+    *timer = 0.26;
     let Ok(top) = chimneys.single() else {
         return;
     };
-    let m = mesh
-        .get_or_insert_with(|| meshes.add(Sphere::new(0.5)))
-        .clone();
     let t = time.elapsed_secs();
-    let jitter = Vec2::new((t * 12.9898).sin() * 0.05, (t * 78.233).cos() * 0.05);
+    let jitter = Vec2::new((t * 12.9898).sin() * 0.045, (t * 78.233).cos() * 0.045);
+    let peak_alpha = 0.48;
+    let (bin, mat) = palette.level(SmokeTone::Stove, peak_alpha * 0.22);
+    let rot = Quat::from_euler(
+        EulerRot::YXZ,
+        (t * 5.17).rem_euclid(std::f32::consts::TAU),
+        (t * 3.11).sin() * 0.4,
+        (t * 2.37).cos() * 0.4,
+    );
     commands.spawn((
         SceneNode,
         SmokePuff {
             age: 0.0,
-            life: 4.0,
-            drift: Vec2::new(0.12 + jitter.x, 0.05 + jitter.y),
-            size: 1.0,
-            grey: 0.75,
-            alpha: 0.5,
+            life: 4.4,
+            drift: Vec2::new(0.13 + jitter.x, 0.06 + jitter.y),
+            size: 1.05,
+            tone: SmokeTone::Stove,
+            alpha: peak_alpha,
+            phase: t * 2.3,
+            spin: 0.28 * if (t * 9.1).sin() >= 0.0 { 1.0 } else { -1.0 },
+            bin,
         },
-        Mesh3d(m),
-        MeshMaterial3d(materials.add(StandardMaterial {
-            base_color: Color::srgba(0.75, 0.75, 0.78, 0.5),
-            alpha_mode: AlphaMode::Blend,
-            unlit: true,
-            ..default()
-        })),
-        Transform::from_translation(top.translation()).with_scale(Vec3::splat(0.15)),
+        Mesh3d(palette.mesh.clone()),
+        MeshMaterial3d(mat),
+        Transform::from_translation(top.translation())
+            .with_rotation(rot)
+            .with_scale(Vec3::new(0.17, 0.21, 0.17)),
+        NotShadowCaster,
     ));
 }
 
-/// Sbuffi: salgono, si allargano e svaniscono.
+/// Sbuffi: salgono con spinta termica decrescente, vorticità dolce col vento, si espandono e
+/// svaniscono scambiando solo gli handle preallocati di [`SmokePalette`].
 pub fn update_smoke(
     time: Res<Time>,
     mut commands: Commands,
-    mut materials: ResMut<Assets<StandardMaterial>>,
+    palette: Res<SmokePalette>,
     mut puffs: Query<(
         Entity,
         &mut SmokePuff,
         &mut Transform,
-        &MeshMaterial3d<StandardMaterial>,
+        &mut MeshMaterial3d<SmokeMaterial>,
     )>,
 ) {
     let dt = time.delta_secs();
-    for (e, mut puff, mut tf, mat) in &mut puffs {
+    for (e, mut puff, mut tf, mut mat) in &mut puffs {
         puff.age += dt;
         if puff.age >= puff.life {
             commands.entity(e).despawn();
             continue;
         }
-        let k = puff.age / puff.life;
-        tf.translation += Vec3::new(puff.drift.x, 0.8, puff.drift.y) * dt;
-        tf.scale = Vec3::splat((0.15 + 0.6 * k) * puff.size);
-        // Il materiale torna alla GPU solo quando l'alfa si sposta di almeno un gradino a 8 bit
-        // (1/255): prima ogni sbuffo si ricaricava a ogni fotogramma (ADR 0056).
-        let alpha = puff.alpha * (1.0 - k);
-        if materials.get(&mat.0).is_some_and(|m| {
-            let c = m.base_color.to_srgba();
-            c.red != puff.grey || (c.alpha - alpha).abs() >= 1.0 / 255.0
-        }) && let Some(mut m) = materials.get_mut(&mat.0)
-        {
-            m.base_color = Color::srgba(puff.grey, puff.grey, puff.grey + 0.03, alpha);
+        let k = (puff.age / puff.life).clamp(0.0, 1.0);
+        // Appena uscito dal comignolo sale più svelto, poi rallenta mescolandosi all'aria fresca
+        // mentre il vento lo piega di lato con una leggera voluta elicoidale.
+        let rise = (1.04 - 0.46 * k) * 0.84;
+        let wind_gain = 0.42 + 0.96 * k;
+        let perp = Vec2::new(-puff.drift.y, puff.drift.x).normalize_or_zero();
+        let curl = perp * ((puff.age * 1.85 + puff.phase).sin() * (0.06 + 0.16 * k));
+        let vel_xz = puff.drift * wind_gain + curl;
+        tf.translation += Vec3::new(vel_xz.x, rise, vel_xz.y) * dt;
+        tf.rotate_y(puff.spin * dt);
+        tf.rotate_x(puff.spin * 0.36 * dt);
+
+        let r = (0.18 + 0.68 * k.powf(0.74)) * puff.size;
+        let stretch_y = 1.14 - 0.22 * k;
+        tf.scale = Vec3::new(r, r * stretch_y, r);
+
+        // Morbida entrata all'uscita della canna fumaria + dissolvenza naturale in quota.
+        let fade_in = (k / 0.11).clamp(0.18, 1.0);
+        let fade_out = (1.0 - k).powf(1.32);
+        let alpha = puff.alpha * fade_in * fade_out;
+        let (new_bin, handle) = palette.level(puff.tone, alpha);
+        if new_bin != puff.bin {
+            puff.bin = new_bin;
+            mat.0 = handle;
         }
     }
 }

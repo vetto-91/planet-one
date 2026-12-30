@@ -17,8 +17,51 @@ use bevy::light::NotShadowCaster;
 use bevy::mesh::{
     Indices, MeshVertexAttribute, Meshable, PrimitiveTopology, VertexAttributeValues,
 };
+use bevy::pbr::{ExtendedMaterial, MaterialExtension};
 use bevy::prelude::*;
+use bevy::render::render_resource::AsBindGroup;
+use bevy::shader::ShaderRef;
 use std::collections::BTreeMap;
+
+/// Materiale esteso per chiome, cespugli, erba e fiori mossi dal vento direttamente su GPU.
+pub type FoliageWindMaterial = ExtendedMaterial<StandardMaterial, WindSway>;
+
+/// Parametri del vento per [`FoliageWindMaterial`]: `(wind_x, wind_z, bend_amp, flutter_amp)`.
+#[derive(Asset, AsBindGroup, Reflect, Debug, Clone, Default)]
+pub struct WindSway {
+    #[uniform(100)]
+    pub wind_params: Vec4,
+}
+
+impl WindSway {
+    pub const fn canopy() -> Self {
+        Self {
+            wind_params: Vec4::new(0.93, 0.36, 0.16, 0.045),
+        }
+    }
+
+    pub const fn bush() -> Self {
+        Self {
+            wind_params: Vec4::new(0.93, 0.36, 0.09, 0.030),
+        }
+    }
+
+    pub const fn meadow() -> Self {
+        Self {
+            wind_params: Vec4::new(0.93, 0.36, 0.11, 0.025),
+        }
+    }
+}
+
+impl MaterialExtension for WindSway {
+    fn vertex_shader() -> ShaderRef {
+        "shaders/foliage_wind.wesl".into()
+    }
+
+    fn prepass_vertex_shader() -> ShaderRef {
+        "shaders/foliage_wind_prepass.wesl".into()
+    }
+}
 
 const CHUNK: f32 = 30.0;
 /// Passo della griglia degli alberi (m): nel fitto un albero ogni 3 m circa.
@@ -35,6 +78,7 @@ struct Proto {
     pos: Vec<Vec3>,
     nor: Vec<Vec3>,
     uv: Vec<[f32; 2]>,
+    sway: Option<Vec<f32>>,
     tan: Option<Vec<[f32; 4]>>,
     col: Option<Vec<[f32; 4]>>,
     idx: Vec<u32>,
@@ -78,6 +122,7 @@ impl Proto {
             pos: Vec::with_capacity(verts),
             nor: Vec::with_capacity(verts),
             uv: Vec::with_capacity(verts),
+            sway: None,
             tan: None,
             col: None,
             idx: Vec::with_capacity(count),
@@ -98,7 +143,83 @@ impl Proto {
             }
             p.idx.push(i);
         }
+        p.compute_tangents();
         Some(p)
+    }
+
+    /// Genera i vettori tangente MikkTSpace così i modelli `.pmesh` usano correttamente le normal map.
+    fn compute_tangents(&mut self) {
+        if self.pos.is_empty() || self.uv.len() != self.pos.len() || self.idx.is_empty() {
+            return;
+        }
+        let mut m = Mesh::new(
+            PrimitiveTopology::TriangleList,
+            RenderAssetUsages::MAIN_WORLD,
+        );
+        m.insert_attribute(
+            Mesh::ATTRIBUTE_POSITION,
+            self.pos.iter().map(|v| v.to_array()).collect::<Vec<_>>(),
+        );
+        m.insert_attribute(
+            Mesh::ATTRIBUTE_NORMAL,
+            self.nor.iter().map(|v| v.to_array()).collect::<Vec<_>>(),
+        );
+        m.insert_attribute(Mesh::ATTRIBUTE_UV_0, self.uv.clone());
+        m.insert_indices(Indices::U32(self.idx.clone()));
+        if m.generate_tangents().is_ok()
+            && let Some(VertexAttributeValues::Float32x4(t)) = m.attribute(Mesh::ATTRIBUTE_TANGENT)
+        {
+            self.tan = Some(t.clone());
+        }
+    }
+
+    /// Occlusione ambientale volumetrica nella chioma: più ombrosa all'interno e in basso,
+    /// luminosa sulle punte esterne esposte al cielo.
+    fn with_canopy_ao(mut self) -> Self {
+        if self.pos.is_empty() {
+            return self;
+        }
+        let (mut lo, mut hi) = (Vec3::INFINITY, Vec3::NEG_INFINITY);
+        for p in &self.pos {
+            lo = lo.min(*p);
+            hi = hi.max(*p);
+        }
+        let center = Vec3::new(
+            (lo.x + hi.x) * 0.5,
+            lo.y + (hi.y - lo.y) * 0.42,
+            (lo.z + hi.z) * 0.5,
+        );
+        let rad = ((hi.x - lo.x).max(hi.z - lo.z) * 0.5).max(0.4);
+        let h_span = (hi.y - lo.y).max(0.4);
+        self.col = Some(
+            self.pos
+                .iter()
+                .map(|p| {
+                    let up = ((p.y - lo.y) / h_span).clamp(0.0, 1.0);
+                    let out = (p.distance(center) / rad).clamp(0.0, 1.15);
+                    let ao = (0.64 + 0.22 * up + 0.17 * out).clamp(0.62, 1.03);
+                    [ao * 0.98, ao, ao * 0.96, 1.0]
+                })
+                .collect(),
+        );
+        self
+    }
+
+    /// Leggera ombra di contatto alla base dei tronchi dove le radici incontrano l'erba.
+    fn with_trunk_ao(mut self) -> Self {
+        if self.pos.is_empty() {
+            return self;
+        }
+        self.col = Some(
+            self.pos
+                .iter()
+                .map(|p| {
+                    let k = 0.72 + 0.28 * (p.y / 0.75).clamp(0.0, 1.0);
+                    [k, k, k * 0.98, 1.0]
+                })
+                .collect(),
+        );
+        self
     }
 
     fn of(mesh: &Mesh) -> Self {
@@ -123,10 +244,37 @@ impl Proto {
             pos: attr3(mesh, Mesh::ATTRIBUTE_POSITION),
             nor: attr3(mesh, Mesh::ATTRIBUTE_NORMAL),
             uv,
+            sway: None,
             tan,
             col,
             idx,
         }
+    }
+
+    /// Peso di oscillazione al vento per chiome d'albero e cespugli (0 vicino a terra/tronco, 1 sulle punte).
+    fn with_canopy_wind(mut self, min_y: f32, span_y: f32, radial_ref: f32) -> Self {
+        self.sway = Some(
+            self.pos
+                .iter()
+                .map(|p| {
+                    let h = ((p.y - min_y) / span_y).clamp(0.0, 1.0);
+                    let r = (p.xz().length() / radial_ref).clamp(0.0, 1.0);
+                    (h * (0.28 + 0.72 * r)).clamp(0.0, 1.0)
+                })
+                .collect(),
+        );
+        self
+    }
+
+    /// Peso di oscillazione al vento per steli d'erba e fiori (0 alle radici, curva flessibile fino alla cima).
+    fn with_stem_wind(mut self, top_y: f32) -> Self {
+        self.sway = Some(
+            self.pos
+                .iter()
+                .map(|p| (p.y / top_y).clamp(0.0, 1.0).powf(1.45))
+                .collect(),
+        );
+        self
     }
 }
 
@@ -164,6 +312,7 @@ fn merge(proto: &Proto, places: &[Place]) -> Mesh {
         Vec::with_capacity(n),
         Vec::with_capacity(n),
     );
+    let mut uv_b = proto.sway.as_ref().map(|_| Vec::with_capacity(n));
     let mut tan = proto.tan.as_ref().map(|_| Vec::with_capacity(n));
     let mut col = proto.col.as_ref().map(|_| Vec::with_capacity(n));
     let mut idx = Vec::with_capacity(proto.idx.len() * places.len());
@@ -176,6 +325,12 @@ fn merge(proto: &Proto, places: &[Place]) -> Mesh {
             nor.push((rot * *v).to_array());
         }
         uv.extend_from_slice(&proto.uv);
+        if let (Some(out), Some(src)) = (&mut uv_b, &proto.sway) {
+            let phase = (place.pos.x * 0.173 + place.pos.z * 0.291).rem_euclid(1.0);
+            for &w in src {
+                out.push([w, phase]);
+            }
+        }
         if let (Some(out), Some(src)) = (&mut tan, &proto.tan) {
             for t in src {
                 let v = rot * Vec3::new(t[0], t[1], t[2]);
@@ -196,6 +351,9 @@ fn merge(proto: &Proto, places: &[Place]) -> Mesh {
     m.insert_attribute(Mesh::ATTRIBUTE_POSITION, pos);
     m.insert_attribute(Mesh::ATTRIBUTE_NORMAL, nor);
     m.insert_attribute(Mesh::ATTRIBUTE_UV_0, uv);
+    if let Some(b) = uv_b {
+        m.insert_attribute(Mesh::ATTRIBUTE_UV_1, b);
+    }
     if let Some(t) = tan {
         m.insert_attribute(Mesh::ATTRIBUTE_TANGENT, t);
     }
@@ -206,87 +364,199 @@ fn merge(proto: &Proto, places: &[Place]) -> Mesh {
     m
 }
 
-/// Roccia: sfera sfaccettata, deformata e schiacciata.
+/// Roccia scolpita: stratificazioni naturali, piani di frattura e occlusione nelle fessure e alla base.
 pub fn rock(seed: f32) -> Mesh {
-    let mut m: Mesh = Sphere::new(1.0).mesh().ico(2).expect("sfera");
+    rock_lod(seed, 3)
+}
+
+fn rock_lod(seed: f32, subdiv: u32) -> Mesh {
+    let mut m: Mesh = Sphere::new(1.0).mesh().ico(subdiv).expect("sfera");
+    let mut colors = Vec::new();
     if let Some(VertexAttributeValues::Float32x3(pos)) = m.attribute_mut(Mesh::ATTRIBUTE_POSITION) {
+        colors.reserve(pos.len());
         for p in pos.iter_mut() {
             let v = Vec3::from_array(*p);
-            let bump = 0.7 + 0.5 * noise2(v.x * 1.9 + seed, v.z * 1.9 + v.y * 1.3 - seed);
+            let coarse = noise2(v.x * 1.65 + seed, v.z * 1.65 + v.y * 1.2 - seed);
+            let strata = ((v.y * 5.2 + coarse * 1.6 + seed).sin() * 0.5 + 0.5).powf(1.6) * 0.11;
+            let facet = noise2(v.x * 3.8 - seed * 0.7, v.z * 3.8 + v.y * 2.7) * 0.12;
+            let bump = 0.70 + 0.42 * coarse + strata + facet - 0.08;
             p[0] *= bump;
-            p[1] *= bump * 0.62;
+            // Base leggermente appiattita così il masso poggia saldamente nel terreno.
+            let y_raw = p[1] * bump * 0.62;
+            p[1] = if y_raw < -0.34 {
+                -0.34 + (y_raw + 0.34) * 0.35
+            } else {
+                y_raw
+            };
             p[2] *= bump;
+            let ground_ao = 0.68 + 0.32 * ((p[1] + 0.38) / 0.55).clamp(0.0, 1.0);
+            let crevice_ao = 0.80 + 0.24 * (coarse * 0.7 + facet * 2.0).clamp(0.0, 1.0);
+            let k = (ground_ao * crevice_ao).clamp(0.55, 1.05);
+            colors.push([k * 0.99, k, k * 0.97, 1.0]);
         }
     }
+    m.insert_attribute(Mesh::ATTRIBUTE_COLOR, colors);
     m.compute_smooth_normals();
     m.with_generated_tangents().expect("roccia con UV")
 }
 
-/// Ciuffo d'erba alta: fili stretti con il colore sui vertici.
+/// Ciuffo d'erba realistico: 12 fili arcuati a due segmenti con assottigliamento, spighe leggere e
+/// occlusione morbida alle radici.
 fn grass_tuft(seed: f32) -> Mesh {
-    let (mut pos, mut uv, mut col, mut idx) = (vec![], vec![], vec![], vec![]);
-    for i in 0..7u32 {
-        let a = (i as f32 * 2.399 + seed).rem_euclid(std::f32::consts::TAU);
-        let spread = Vec3::new(a.cos(), 0.0, a.sin()) * (0.05 + 0.03 * i as f32);
-        let side = Vec3::new(-a.sin(), 0.0, a.cos()) * 0.035;
-        let lean = spread * 3.0;
-        let h = 0.42 + 0.06 * (i % 4) as f32;
+    let (mut pos, mut nor, mut uv, mut col, mut idx) = (vec![], vec![], vec![], vec![], vec![]);
+    let blades = 12u32;
+    for i in 0..blades {
+        let fi = i as f32;
+        let a = (fi * 2.399_963 + seed * 1.7).rem_euclid(std::f32::consts::TAU);
+        let ring = 0.03 + 0.14 * ((fi + 0.5) / blades as f32).sqrt();
+        let dir = Vec3::new(a.cos(), 0.0, a.sin());
+        let side = Vec3::new(-a.sin(), 0.0, a.cos());
+        let root = dir * ring;
+        let is_stalk = i % 4 == 0;
+        let h = if is_stalk {
+            0.34 + 0.10 * ((fi * 3.1 + seed).sin() * 0.5 + 0.5)
+        } else {
+            0.17 + 0.15 * ((fi * 1.9 + seed * 2.3).cos() * 0.5 + 0.5)
+        };
+        let w0 = if is_stalk { 0.013 } else { 0.0185 };
+        let w1 = w0 * 0.58;
+        let arch = 0.08 + 0.11 * ((fi * 2.7 + seed).sin() * 0.5 + 0.5);
+        let mid = root + dir * (arch * 0.42) + Vec3::Y * (h * 0.54);
+        let tip = root + dir * arch + Vec3::Y * h;
+
+        let n_blade = (-dir * 0.38 + Vec3::Y * 0.92).normalize();
+        let shade = 0.90 + 0.20 * ((fi * 4.3 + seed).sin() * 0.5 + 0.5);
+        let c_root = [0.17 * shade, 0.26 * shade, 0.10 * shade, 1.0];
+        let c_mid = [0.31 * shade, 0.45 * shade, 0.16 * shade, 1.0];
+        let c_tip = if is_stalk {
+            [0.54 * shade, 0.60 * shade, 0.28 * shade, 1.0]
+        } else {
+            [0.44 * shade, 0.57 * shade, 0.22 * shade, 1.0]
+        };
+
         let base = pos.len() as u32;
-        for (p, c) in [
-            (spread - side, [0.24f32, 0.38, 0.13, 1.0]),
-            (spread + side, [0.24, 0.38, 0.13, 1.0]),
-            (spread + lean + Vec3::Y * h, [0.55, 0.70, 0.27, 1.0]),
+        for (p, c, u) in [
+            (root - side * w0, c_root, [0.0, 1.0]),
+            (root + side * w0, c_root, [1.0, 1.0]),
+            (mid - side * w1, c_mid, [0.15, 0.46]),
+            (mid + side * w1, c_mid, [0.85, 0.46]),
+            (tip, c_tip, [0.5, 0.0]),
         ] {
             pos.push(p.to_array());
-            uv.push([0.0f32, 0.0]);
+            nor.push(n_blade.to_array());
+            uv.push(u);
             col.push(c);
         }
-        idx.extend([base, base + 1, base + 2]);
+        idx.extend([base, base + 1, base + 2, base + 2, base + 1, base + 3]);
+        idx.extend([base + 2, base + 3, base + 4]);
     }
-    let n = pos.len();
     let mut m = Mesh::new(
         PrimitiveTopology::TriangleList,
         RenderAssetUsages::default(),
     );
     m.insert_attribute(Mesh::ATTRIBUTE_POSITION, pos);
-    m.insert_attribute(Mesh::ATTRIBUTE_NORMAL, vec![[0.0f32, 1.0, 0.0]; n]);
+    m.insert_attribute(Mesh::ATTRIBUTE_NORMAL, nor);
     m.insert_attribute(Mesh::ATTRIBUTE_UV_0, uv);
     m.insert_attribute(Mesh::ATTRIBUTE_COLOR, col);
     m.insert_indices(Indices::U32(idx));
     m
 }
 
-/// Mazzetto di fiori di un colore: stelo e corolla a croce.
+/// Mazzetto di fiori di campo: 5 steli incurvati con foglioline basali, corolla a coppa a 5 petali
+/// e bottone centrale dorato di polline.
 fn flower(color: [f32; 4]) -> Mesh {
-    let (mut pos, mut uv, mut col, mut idx) = (vec![], vec![], vec![], vec![]);
-    for (x, z) in [(0.0f32, 0.0f32), (0.13, 0.08), (-0.1, 0.12)] {
-        let c = Vec3::new(x, 0.0, z);
-        let green = [0.2f32, 0.42, 0.14, 1.0];
-        let mut tri = |a: Vec3, b: Vec3, d: Vec3, tint: [f32; 4]| {
+    let (mut pos, mut nor, mut uv, mut col, mut idx) = (vec![], vec![], vec![], vec![], vec![]);
+    let mut tri =
+        |a: Vec3, b: Vec3, d: Vec3, n: Vec3, c_a: [f32; 4], c_b: [f32; 4], c_d: [f32; 4]| {
             let base = pos.len() as u32;
-            for p in [a, b, d] {
+            for (p, c) in [(a, c_a), (b, c_b), (d, c_d)] {
                 pos.push(p.to_array());
-                uv.push([0.0f32, 0.0]);
-                col.push(tint);
+                nor.push(n.to_array());
+                uv.push([0.5, 0.5]);
+                col.push(c);
             }
             idx.extend([base, base + 1, base + 2]);
         };
-        let top = c + Vec3::Y * 0.3;
-        tri(c - Vec3::X * 0.012, c + Vec3::X * 0.012, top, green);
-        let r = 0.075;
-        for (dx, dz) in [(1.0f32, 0.0f32), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0)] {
-            let tip = top + Vec3::new(dx * r, 0.02, dz * r);
-            let side = Vec3::new(-dz, 0.0, dx) * r * 0.6;
-            tri(top, tip + side, tip - side, color);
+    let stems = [
+        (0.0f32, 0.0f32, 0.29f32, 0.02f32),
+        (0.11, 0.07, 0.25, 0.04),
+        (-0.09, 0.10, 0.27, -0.03),
+        (0.07, -0.10, 0.23, 0.03),
+        (-0.11, -0.06, 0.26, -0.04),
+    ];
+    for (si, (x, z, h, lean)) in stems.into_iter().enumerate() {
+        let root = Vec3::new(x, 0.0, z);
+        let dir = Vec3::new(x + 0.02, 0.0, z - 0.01).normalize_or(Vec3::X);
+        let side = Vec3::new(-dir.z, 0.0, dir.x);
+        let top = root + dir * lean.abs() + Vec3::Y * h;
+        let stem_dark = [0.16, 0.30, 0.10, 1.0];
+        let stem_lit = [0.24, 0.44, 0.15, 1.0];
+        tri(
+            root - side * 0.009,
+            root + side * 0.009,
+            top,
+            Vec3::Y,
+            stem_dark,
+            stem_dark,
+            stem_lit,
+        );
+        // Fogliolina basale ogni due steli.
+        if si % 2 == 0 {
+            let leaf_tip = root + dir * 0.09 + Vec3::Y * 0.11;
+            tri(
+                root - side * 0.015 + Vec3::Y * 0.02,
+                root + side * 0.015 + Vec3::Y * 0.02,
+                leaf_tip,
+                (Vec3::Y * 0.8 - dir * 0.2).normalize(),
+                stem_dark,
+                stem_dark,
+                stem_lit,
+            );
         }
+        // Corolla a coppa di 5 petali + cuore dorato.
+        let petals = 5u32;
+        let r = 0.056;
+        let inner_col = [
+            (color[0] * 0.82).clamp(0.0, 1.0),
+            (color[1] * 0.78).clamp(0.0, 1.0),
+            (color[2] * 0.82).clamp(0.0, 1.0),
+            1.0,
+        ];
+        for k in 0..petals {
+            let ang = k as f32 / petals as f32 * std::f32::consts::TAU + si as f32 * 0.5;
+            let pd = Vec3::new(ang.cos(), 0.0, ang.sin());
+            let ps = Vec3::new(-ang.sin(), 0.0, ang.cos());
+            let tip = top + pd * r + Vec3::Y * 0.020;
+            let n_p = (-pd * 0.28 + Vec3::Y * 0.96).normalize();
+            tri(
+                top,
+                tip + ps * (r * 0.44),
+                tip - ps * (r * 0.44),
+                n_p,
+                inner_col,
+                color,
+                color,
+            );
+        }
+        let pollen = [0.96, 0.76, 0.16, 1.0];
+        let pr = 0.018;
+        let cy = top + Vec3::Y * 0.006;
+        tri(
+            cy + Vec3::X * pr,
+            cy + Vec3::new(-0.5, 0.0, 0.866) * pr,
+            cy + Vec3::new(-0.5, 0.0, -0.866) * pr,
+            Vec3::Y,
+            pollen,
+            pollen,
+            pollen,
+        );
     }
-    let n = pos.len();
     let mut m = Mesh::new(
         PrimitiveTopology::TriangleList,
         RenderAssetUsages::default(),
     );
     m.insert_attribute(Mesh::ATTRIBUTE_POSITION, pos);
-    m.insert_attribute(Mesh::ATTRIBUTE_NORMAL, vec![[0.0f32, 1.0, 0.0]; n]);
+    m.insert_attribute(Mesh::ATTRIBUTE_NORMAL, nor);
     m.insert_attribute(Mesh::ATTRIBUTE_UV_0, uv);
     m.insert_attribute(Mesh::ATTRIBUTE_COLOR, col);
     m.insert_indices(Indices::U32(idx));
@@ -589,16 +859,16 @@ fn plant(
             });
         }
     }
-    // Prati: erba alta e fiori a macchie, fuori dal fitto.
-    for c in grid(1.7) {
-        let p = jitter(c, 1.7, 31.0);
+    // Prati: erba alta e fiori a macchie naturali, fuori dal fitto del bosco.
+    for c in grid(1.35) {
+        let p = jitter(c, 1.35, 31.0);
         let meadow = noise2(p.x * 0.09 + 7.0, p.y * 0.09 + 29.0);
         let (d, _) = forest_at(forests, p);
-        if meadow < 0.5 || d > 0.55 {
+        if meadow < 0.44 || d > 0.60 {
             continue;
         }
         let r = hash01(c, 32.0);
-        if r > 0.45 * vegetation {
+        if r > 0.56 * vegetation {
             continue;
         }
         let Some(at) = ground(p) else {
@@ -608,9 +878,9 @@ fn plant(
         let place = Place {
             pos: at,
             yaw: hash01(c, 33.0) * std::f32::consts::TAU,
-            scale: 0.85 + hash01(c, 34.0) * 0.6,
+            scale: 0.85 + hash01(c, 34.0) * 0.55,
         };
-        if meadow > 0.66 && r < 0.13 {
+        if meadow > 0.64 && r < 0.12 {
             chunk.flowers[(hash01(c, 35.0) * 4.0) as usize % 4].push(place);
         } else {
             chunk.grass.push(place);
@@ -649,15 +919,16 @@ struct Kit {
     bark: Handle<StandardMaterial>,
     /// Corteccia di ogni variante di latifoglia.
     broad_bark: [Handle<StandardMaterial>; 3],
-    needles: [Handle<StandardMaterial>; 3],
-    leaves: [Handle<StandardMaterial>; 3],
+    needles: [Handle<FoliageWindMaterial>; 3],
+    leaves: [Handle<FoliageWindMaterial>; 3],
     /// Da lontano la trasparenza si taglia più in basso, altrimenti i rami spariscono.
-    needles_far: [Handle<StandardMaterial>; 3],
-    leaves_far: [Handle<StandardMaterial>; 3],
-    snow: Handle<StandardMaterial>,
+    needles_far: [Handle<FoliageWindMaterial>; 3],
+    leaves_far: [Handle<FoliageWindMaterial>; 3],
+    bushes: [Handle<FoliageWindMaterial>; 3],
+    snow: Handle<FoliageWindMaterial>,
     stone: Handle<StandardMaterial>,
-    flowers: Handle<StandardMaterial>,
-    grass: Handle<StandardMaterial>,
+    flowers: Handle<FoliageWindMaterial>,
+    grass: Handle<FoliageWindMaterial>,
     /// Collisione di ogni variante di sasso (guscio convesso a scala 1).
     rock_hulls: [Collider; 3],
     protos: Protos,
@@ -673,6 +944,7 @@ struct Protos {
     broad_far: [Proto; 3],
     bush: [Proto; 3],
     rock: [Proto; 3],
+    rock_far: [Proto; 3],
     grass: Proto,
     flowers: [Proto; 4],
 }
@@ -680,6 +952,8 @@ struct Protos {
 fn make_kit(
     meshes: &mut Assets<Mesh>,
     materials: &mut Assets<StandardMaterial>,
+    wind_materials: &mut Assets<FoliageWindMaterial>,
+    images: &mut Assets<Image>,
     server: &AssetServer,
     pbr: &crate::pbr::PbrMaterials,
 ) -> Kit {
@@ -687,11 +961,18 @@ fn make_kit(
     let copy = |m: &Handle<Mesh>, meshes: &Assets<Mesh>| {
         Proto::of(meshes.get(m).expect("mesh dell'abete appena creata"))
     };
-    let mut leaves = firs.needles.clone().map(|h| {
-        let mut m = materials.get(&h).cloned().unwrap_or_default();
-        m.perceptual_roughness = 0.7;
-        materials.add(m)
+    let needles_base: [StandardMaterial; 3] = firs
+        .needles
+        .clone()
+        .map(|h| materials.get(&h).cloned().unwrap_or_default());
+    let mut leaves_base: [StandardMaterial; 3] = needles_base.clone().map(|mut m| {
+        m.perceptual_roughness = 0.78;
+        m.diffuse_transmission = 0.32;
+        m
     });
+    let (birch_nor, birch_arm) = crate::pbr::bark_detail_maps(images, true);
+    let (oak_nor, oak_arm) = crate::pbr::bark_detail_maps(images, false);
+    let (leaf_nor, leaf_arm) = crate::pbr::leaf_detail_maps(images);
     let models = LEAFY_MODELS.map(|(name, ..)| load_leafy(name));
     let mut broad_bark = [firs.bark.clone(), firs.bark.clone(), firs.bark.clone()];
     for (v, (model, bark, leaf)) in LEAFY_MODELS.iter().enumerate().map(|(v, m)| (v, *m)) {
@@ -699,40 +980,93 @@ fn make_kit(
             warn!("[NATURE] modello {model} assente: uso la latifoglia generata");
             continue;
         }
+        let is_birch = bark.starts_with("birch");
+        let (b_nor, b_arm, b_tint) = if is_birch {
+            (
+                birch_nor.clone(),
+                birch_arm.clone(),
+                Color::srgb(0.88, 0.85, 0.79),
+            )
+        } else {
+            (
+                oak_nor.clone(),
+                oak_arm.clone(),
+                Color::srgb(0.92, 0.87, 0.79),
+            )
+        };
         broad_bark[v] = materials.add(StandardMaterial {
-            base_color: Color::srgb(0.95, 0.9, 0.82),
-            base_color_texture: Some(crate::pbr::load_gpu(
+            base_color: b_tint,
+            base_color_texture: Some(crate::pbr::load_tex(
                 server,
                 format!("textures/alberi/{bark}"),
+                true,
             )),
-            perceptual_roughness: 0.92,
+            normal_map_texture: Some(b_nor),
+            metallic_roughness_texture: Some(b_arm.clone()),
+            occlusion_texture: Some(b_arm),
+            perceptual_roughness: 1.0,
             ..default()
         });
-        leaves[v] = materials.add(StandardMaterial {
-            base_color_texture: Some(crate::pbr::load_gpu(
+        leaves_base[v] = StandardMaterial {
+            base_color_texture: Some(crate::pbr::load_tex(
                 server,
                 format!("textures/alberi/{leaf}"),
+                true,
             )),
-            perceptual_roughness: 0.7,
-            alpha_mode: AlphaMode::Mask(0.3),
+            normal_map_texture: Some(leaf_nor.clone()),
+            metallic_roughness_texture: Some(leaf_arm.clone()),
+            occlusion_texture: Some(leaf_arm.clone()),
+            diffuse_transmission: 0.34,
+            perceptual_roughness: 0.88,
+            alpha_mode: AlphaMode::Mask(0.32),
             cull_mode: None,
             double_sided: true,
             ..default()
-        });
+        };
     }
-    let mut far = |h: &Handle<StandardMaterial>| {
-        let mut m = materials.get(h).cloned().unwrap_or_default();
+    let needles = [0, 1, 2].map(|i| {
+        wind_materials.add(FoliageWindMaterial {
+            base: needles_base[i].clone(),
+            extension: WindSway::canopy(),
+        })
+    });
+    let bushes = [0, 1, 2].map(|i| {
+        wind_materials.add(FoliageWindMaterial {
+            base: needles_base[i].clone(),
+            extension: WindSway::bush(),
+        })
+    });
+    let leaves = [0, 1, 2].map(|i| {
+        wind_materials.add(FoliageWindMaterial {
+            base: leaves_base[i].clone(),
+            extension: WindSway::canopy(),
+        })
+    });
+    let mut far_wind = |base: &StandardMaterial| {
+        let mut m = base.clone();
         m.alpha_mode = AlphaMode::Mask(0.12);
-        materials.add(m)
+        wind_materials.add(FoliageWindMaterial {
+            base: m,
+            extension: WindSway::canopy(),
+        })
     };
-    let needles_far = [0, 1, 2].map(|i| far(&firs.needles[i]));
-    let leaves_far = [0, 1, 2].map(|i| far(&leaves[i]));
-    let vertex_colors = |materials: &mut Assets<StandardMaterial>| {
-        materials.add(StandardMaterial {
-            perceptual_roughness: 0.9,
-            double_sided: true,
-            cull_mode: None,
-            ..default()
+    let needles_far = [0, 1, 2].map(|i| far_wind(&needles_base[i]));
+    let leaves_far = [0, 1, 2].map(|i| far_wind(&leaves_base[i]));
+    let snow_base = materials.get(&firs.snow).cloned().unwrap_or_default();
+    let snow = wind_materials.add(FoliageWindMaterial {
+        base: snow_base,
+        extension: WindSway::canopy(),
+    });
+    let meadow_mat = |wind_materials: &mut Assets<FoliageWindMaterial>, trans: f32| {
+        wind_materials.add(FoliageWindMaterial {
+            base: StandardMaterial {
+                perceptual_roughness: 0.82,
+                diffuse_transmission: trans,
+                double_sided: true,
+                cull_mode: None,
+                ..default()
+            },
+            extension: WindSway::meadow(),
         })
     };
     let part = |v: usize, pick: fn(&LeafyTree) -> &Proto, fallback: &dyn Fn() -> Proto| {
@@ -743,44 +1077,62 @@ fn make_kit(
     let seeds = [0.3, 2.1, 4.4];
     let trunk = || Proto::of(&broadleaf_trunk());
     let protos = Protos {
-        fir_trunk: copy(&firs.trunk, meshes),
-        fir: [0, 1, 2].map(|i| copy(&firs.foliage[i], meshes)),
-        fir_far: [0.0, 1.7, 3.9].map(|s| Proto::of(&fir_foliage_far(s))),
-        broad_bark: [0, 1, 2].map(|v| part(v, |t| &t.bark, &trunk)),
-        broad_bark_far: [0, 1, 2].map(|v| part(v, |t| &t.bark_far, &trunk)),
+        fir_trunk: copy(&firs.trunk, meshes).with_trunk_ao(),
+        fir: [0, 1, 2].map(|i| {
+            copy(&firs.foliage[i], meshes)
+                .with_canopy_ao()
+                .with_canopy_wind(1.1, 5.2, 1.8)
+        }),
+        fir_far: [0.0, 1.7, 3.9].map(|s| {
+            Proto::of(&fir_foliage_far(s))
+                .with_canopy_ao()
+                .with_canopy_wind(1.1, 5.2, 1.8)
+        }),
+        broad_bark: [0, 1, 2].map(|v| part(v, |t| &t.bark, &trunk).with_trunk_ao()),
+        broad_bark_far: [0, 1, 2].map(|v| part(v, |t| &t.bark_far, &trunk).with_trunk_ao()),
         broad: [0, 1, 2].map(|v| {
             part(v, |t| &t.leaves, &|| {
                 Proto::of(&broadleaf_foliage(seeds[v], 130))
             })
+            .with_canopy_ao()
+            .with_canopy_wind(1.8, 6.2, 2.4)
         }),
         broad_far: [0, 1, 2].map(|v| {
             part(v, |t| &t.leaves_far, &|| {
                 Proto::of(&broadleaf_foliage(seeds[v], 34))
             })
+            .with_canopy_ao()
+            .with_canopy_wind(1.8, 6.2, 2.4)
         }),
-        bush: [0.5, 1.9, 3.3].map(|s| Proto::of(&bush(s))),
+        bush: [0.5, 1.9, 3.3].map(|s| {
+            Proto::of(&bush(s))
+                .with_canopy_ao()
+                .with_canopy_wind(0.05, 0.95, 0.75)
+        }),
         rock: [0.7, 2.9, 5.1].map(|s| Proto::of(&rock(s))),
-        grass: Proto::of(&grass_tuft(0.4)),
+        rock_far: [0.7, 2.9, 5.1].map(|s| Proto::of(&rock_lod(s, 1))),
+        grass: Proto::of(&grass_tuft(0.4)).with_stem_wind(0.42),
         flowers: [
             [0.95, 0.45, 0.7, 1.0],
             [0.98, 0.85, 0.25, 1.0],
             [0.96, 0.96, 0.92, 1.0],
             [0.6, 0.4, 0.9, 1.0],
         ]
-        .map(|c| Proto::of(&flower(c))),
+        .map(|c| Proto::of(&flower(c)).with_stem_wind(0.32)),
     };
     Kit {
         fir_trunk: firs.trunk.clone(),
         bark: firs.bark.clone(),
         broad_bark,
-        needles: firs.needles.clone(),
+        needles,
         leaves,
         needles_far,
         leaves_far,
-        snow: firs.snow.clone(),
+        bushes,
+        snow,
         stone: pbr.get(crate::pbr::Mat::Stone),
-        flowers: vertex_colors(materials),
-        grass: vertex_colors(materials),
+        flowers: meadow_mat(wind_materials, 0.28),
+        grass: meadow_mat(wind_materials, 0.38),
         // Una volta per variante: le copie la scalano e la ruotano col loro `Transform`.
         rock_hulls: [0, 1, 2].map(|v| rock_hull(&protos.rock[v].pos)),
         protos,
@@ -799,8 +1151,10 @@ fn rock_hull(points: &[Vec3]) -> Collider {
 }
 
 /// Costruisce i riquadri.
-/// Mesh unite di un gruppo di alberi (vicini o lontani) per variante.
+/// Mesh unite di un gruppo di alberi e rocce (vicini con ombre piene, lontani leggeri senza ombre).
 struct TreeMeshes {
+    fir_trunk: Option<Mesh>,
+    rocks: Option<Mesh>,
     firs: [Option<Mesh>; 3],
     bark: [Option<Mesh>; 3],
     broad: [Option<Mesh>; 3],
@@ -808,12 +1162,10 @@ struct TreeMeshes {
 
 /// Tutte le mesh unite di un riquadro, calcolate prima dello spawn.
 struct ChunkMeshes {
-    fir_trunk: Option<Mesh>,
-    rocks: [Option<Mesh>; 3],
     groups: [TreeMeshes; 2],
     bushes: [Option<Mesh>; 3],
     grass: Option<Mesh>,
-    flowers: [Option<Mesh>; 4],
+    flowers: Option<Mesh>,
 }
 
 /// Fonde le copie se ce ne sono (come i controlli `is_empty` dello spawn).
@@ -821,25 +1173,96 @@ fn merge_some(proto: &Proto, places: &[Place]) -> Option<Mesh> {
     (!places.is_empty()).then(|| merge(proto, places))
 }
 
+/// Fonde in una sola mesh tutte le varianti che condividono lo stesso materiale nel riquadro.
+fn merge_variants<const N: usize>(protos: &[Proto; N], lists: &[Vec<Place>; N]) -> Option<Mesh> {
+    let total_v: usize = (0..N).map(|v| protos[v].pos.len() * lists[v].len()).sum();
+    if total_v == 0 {
+        return None;
+    }
+    let total_i: usize = (0..N).map(|v| protos[v].idx.len() * lists[v].len()).sum();
+    let has_sway = protos[0].sway.is_some();
+    let has_tan = protos[0].tan.is_some();
+    let has_col = protos[0].col.is_some();
+    let (mut pos, mut nor, mut uv) = (
+        Vec::with_capacity(total_v),
+        Vec::with_capacity(total_v),
+        Vec::with_capacity(total_v),
+    );
+    let mut uv_b = has_sway.then(|| Vec::with_capacity(total_v));
+    let mut tan = has_tan.then(|| Vec::with_capacity(total_v));
+    let mut col = has_col.then(|| Vec::with_capacity(total_v));
+    let mut idx = Vec::with_capacity(total_i);
+    for v in 0..N {
+        let proto = &protos[v];
+        for place in &lists[v] {
+            let base = pos.len() as u32;
+            let rot = Quat::from_rotation_y(place.yaw);
+            for p in &proto.pos {
+                pos.push((place.pos + rot * (*p * place.scale)).to_array());
+            }
+            for n in &proto.nor {
+                nor.push((rot * *n).to_array());
+            }
+            uv.extend_from_slice(&proto.uv);
+            if let (Some(out), Some(src)) = (&mut uv_b, &proto.sway) {
+                let phase = (place.pos.x * 0.173 + place.pos.z * 0.291).rem_euclid(1.0);
+                for &w in src {
+                    out.push([w, phase]);
+                }
+            }
+            if let (Some(out), Some(src)) = (&mut tan, &proto.tan) {
+                for t in src {
+                    let tv = rot * Vec3::new(t[0], t[1], t[2]);
+                    out.push([tv.x, tv.y, tv.z, t[3]]);
+                }
+            }
+            if let (Some(out), Some(src)) = (&mut col, &proto.col) {
+                out.extend_from_slice(src);
+            }
+            idx.extend(proto.idx.iter().map(|i| i + base));
+        }
+    }
+    let mut m = Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    m.insert_attribute(Mesh::ATTRIBUTE_POSITION, pos);
+    m.insert_attribute(Mesh::ATTRIBUTE_NORMAL, nor);
+    m.insert_attribute(Mesh::ATTRIBUTE_UV_0, uv);
+    if let Some(b) = uv_b {
+        m.insert_attribute(Mesh::ATTRIBUTE_UV_1, b);
+    }
+    if let Some(t) = tan {
+        m.insert_attribute(Mesh::ATTRIBUTE_TANGENT, t);
+    }
+    if let Some(c) = col {
+        m.insert_attribute(Mesh::ATTRIBUTE_COLOR, c);
+    }
+    m.insert_indices(Indices::U32(idx));
+    Some(m)
+}
+
 impl ChunkMeshes {
     fn of(p: &Protos, c: &Chunk) -> Self {
-        let firs: Vec<Place> = c.firs.iter().flatten().copied().collect();
-        let trees =
-            |fir_set: &[Proto; 3], broad_set: &[Proto; 3], bark_set: &[Proto; 3]| TreeMeshes {
-                firs: [0, 1, 2].map(|v| merge_some(&fir_set[v], &c.firs[v])),
-                bark: [0, 1, 2].map(|v| merge_some(&bark_set[v], &c.broad[v])),
-                broad: [0, 1, 2].map(|v| merge_some(&broad_set[v], &c.broad[v])),
-            };
+        let firs_all: Vec<Place> = c.firs.iter().flatten().copied().collect();
+        let trees = |fir_set: &[Proto; 3],
+                     broad_set: &[Proto; 3],
+                     bark_set: &[Proto; 3],
+                     rock_set: &[Proto; 3]| TreeMeshes {
+            fir_trunk: merge_some(&p.fir_trunk, &firs_all),
+            rocks: merge_variants(rock_set, &c.rocks),
+            firs: [0, 1, 2].map(|v| merge_some(&fir_set[v], &c.firs[v])),
+            bark: [0, 1, 2].map(|v| merge_some(&bark_set[v], &c.broad[v])),
+            broad: [0, 1, 2].map(|v| merge_some(&broad_set[v], &c.broad[v])),
+        };
         Self {
-            fir_trunk: merge_some(&p.fir_trunk, &firs),
-            rocks: [0, 1, 2].map(|v| merge_some(&p.rock[v], &c.rocks[v])),
             groups: [
-                trees(&p.fir, &p.broad, &p.broad_bark),
-                trees(&p.fir_far, &p.broad_far, &p.broad_bark_far),
+                trees(&p.fir, &p.broad, &p.broad_bark, &p.rock),
+                trees(&p.fir_far, &p.broad_far, &p.broad_bark_far, &p.rock_far),
             ],
             bushes: [0, 1, 2].map(|v| merge_some(&p.bush[v], &c.bushes[v])),
             grass: merge_some(&p.grass, &c.grass),
-            flowers: [0, 1, 2, 3].map(|v| merge_some(&p.flowers[v], &c.flowers[v])),
+            flowers: merge_variants(&p.flowers, &c.flowers),
         }
     }
 }
@@ -856,8 +1279,6 @@ fn spawn_chunks(
     let merged = crate::par::map(list.len(), |i| ChunkMeshes::of(&kit.protos, &list[i].1));
     for (((cx, cz), c), m) in list.into_iter().zip(merged) {
         let ChunkMeshes {
-            fir_trunk,
-            rocks,
             groups,
             bushes,
             grass,
@@ -896,21 +1317,38 @@ fn spawn_chunks(
                     ));
                 }
             }
-            // Tronchi e rocce si vedono sempre.
-            if let Some(mesh) = fir_trunk {
-                root.spawn((Mesh3d(meshes.add(mesh)), MeshMaterial3d(kit.bark.clone())));
-            }
-            for mesh in rocks.into_iter().flatten() {
-                root.spawn((Mesh3d(meshes.add(mesh)), MeshMaterial3d(kit.stone.clone())));
-            }
             for (group, trees) in [NatureGroup::NearTrees, NatureGroup::FarTrees]
                 .into_iter()
                 .zip(groups)
             {
                 let far = group == NatureGroup::FarTrees;
-                let TreeMeshes { firs, bark, broad } = trees;
+                let TreeMeshes {
+                    fir_trunk,
+                    rocks,
+                    firs,
+                    bark,
+                    broad,
+                } = trees;
                 root.spawn((group, Transform::default(), Visibility::Hidden))
                     .with_children(|g| {
+                        if let Some(mesh) = fir_trunk {
+                            let mut e = g.spawn((
+                                Mesh3d(meshes.add(mesh)),
+                                MeshMaterial3d(kit.bark.clone()),
+                            ));
+                            if far {
+                                e.insert(NotShadowCaster);
+                            }
+                        }
+                        if let Some(mesh) = rocks {
+                            let mut e = g.spawn((
+                                Mesh3d(meshes.add(mesh)),
+                                MeshMaterial3d(kit.stone.clone()),
+                            ));
+                            if far {
+                                e.insert(NotShadowCaster);
+                            }
+                        }
                         for (v, ((fir, bark), broad)) in
                             firs.into_iter().zip(bark).zip(broad).enumerate()
                         {
@@ -973,7 +1411,8 @@ fn spawn_chunks(
                         g.spawn((
                             SeasonLeaf(v),
                             Mesh3d(meshes.add(mesh)),
-                            MeshMaterial3d(kit.needles[v].clone()),
+                            MeshMaterial3d(kit.bushes[v].clone()),
+                            NotShadowCaster,
                         ));
                     }
                 }
@@ -985,7 +1424,7 @@ fn spawn_chunks(
                         NotShadowCaster,
                     ));
                 }
-                for mesh in flowers.into_iter().flatten() {
+                if let Some(mesh) = flowers {
                     g.spawn((
                         SeasonGate::Blooms,
                         Mesh3d(meshes.add(mesh)),
@@ -1009,6 +1448,8 @@ pub fn sync_nature(
     settings: Res<crate::audio::AudioSettings>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut wind_materials: ResMut<Assets<FoliageWindMaterial>>,
+    mut images: ResMut<Assets<Image>>,
     server: Res<AssetServer>,
     pbr: Res<crate::pbr::PbrMaterials>,
     existing: Query<Entity, With<NatureChunk>>,
@@ -1046,7 +1487,14 @@ pub fn sync_nature(
         .map(|c| c.firs.iter().chain(&c.broad).map(Vec::len).sum::<usize>())
         .sum();
     info!("[NATURE] {} riquadri, {trees} alberi", chunks.len());
-    let kit = make_kit(&mut meshes, &mut materials, &server, &pbr);
+    let kit = make_kit(
+        &mut meshes,
+        &mut materials,
+        &mut wind_materials,
+        &mut images,
+        &server,
+        &pbr,
+    );
     spawn_chunks(&mut commands, &mut meshes, &kit, chunks);
 }
 
@@ -1080,6 +1528,8 @@ pub fn stream_nature(
     settings: Res<crate::audio::AudioSettings>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut wind_materials: ResMut<Assets<FoliageWindMaterial>>,
+    mut images: ResMut<Assets<Image>>,
     server: Res<AssetServer>,
     pbr: Res<crate::pbr::PbrMaterials>,
     existing: Query<(Entity, &NatureChunk)>,
@@ -1108,7 +1558,14 @@ pub fn stream_nature(
         st.forests = island.forests;
         st.empty.clear();
         if st.kit.is_none() {
-            st.kit = Some(make_kit(&mut meshes, &mut materials, &server, &pbr));
+            st.kit = Some(make_kit(
+                &mut meshes,
+                &mut materials,
+                &mut wind_materials,
+                &mut images,
+                &server,
+                &pbr,
+            ));
         }
         st.built = Some(want);
         st.timer = 0.0;
@@ -1226,11 +1683,34 @@ pub fn apply_nature_season(
     }
 }
 
+/// Sistema: trasmette direzione e forza del vento ai materiali della vegetazione solo quando cambia.
+fn update_wind_sway(
+    wind: Res<crate::seasons::Wind>,
+    mut materials: ResMut<Assets<FoliageWindMaterial>>,
+    mut last: Local<Vec2>,
+) {
+    if wind.0.distance_squared(*last) < 0.0025 {
+        return;
+    }
+    *last = wind.0;
+    for (_, mat) in materials.iter_mut() {
+        mat.extension.wind_params.x = wind.0.x;
+        mat.extension.wind_params.y = wind.0.y;
+    }
+}
+
 pub fn plugin(app: &mut App) {
-    app.add_systems(
-        Update,
-        (sync_nature, stream_nature, nature_lod, apply_nature_season),
-    );
+    app.add_plugins(MaterialPlugin::<FoliageWindMaterial>::default())
+        .add_systems(
+            Update,
+            (
+                sync_nature,
+                stream_nature,
+                nature_lod,
+                apply_nature_season,
+                update_wind_sway,
+            ),
+        );
 }
 
 #[cfg(test)]

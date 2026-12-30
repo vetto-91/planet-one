@@ -404,7 +404,30 @@ pub fn update_weather(
 // Nebbia
 // ---------------------------------------------------------------------------------------------
 
-/// Sistema: nebbia di distanza sulla camera (colore secondo l'ora, densità secondo il meteo).
+fn smooth01(e0: f32, e1: f32, x: f32) -> f32 {
+    let t = ((x - e0) / (e1 - e0)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// Colore lineare e peso di fusione all'orizzonte per accordare la volta celeste e la nebbia.
+pub fn sky_horizon_fog(elev: f32, state: &WeatherState) -> (Vec3, f32) {
+    let day = smooth01(-0.12, 0.26, elev);
+    let dusk = smooth01(-0.20, 0.03, elev) * (1.0 - smooth01(0.05, 0.34, elev));
+    let base_srgb = Vec3::new(0.05, 0.07, 0.13)
+        .lerp(Vec3::new(0.68, 0.76, 0.86), day)
+        .lerp(
+            Vec3::new(0.76, 0.50, 0.38),
+            dusk * (1.0 - 0.65 * state.cloud),
+        );
+    let grey_srgb = base_srgb * (1.0 - 0.28 * state.cloud) + Vec3::splat(state.flash * 0.55);
+    let lin = Color::srgb(grey_srgb.x, grey_srgb.y, grey_srgb.z).to_linear();
+    let blend =
+        (0.10 + state.fog * 0.88 + state.rain * 0.42 + state.snow * 0.48 + state.cloud * 0.16)
+            .clamp(0.0, 1.0);
+    (Vec3::new(lin.red, lin.green, lin.blue), blend)
+}
+
+/// Sistema: nebbia di distanza sulla camera (colore secondo l'ora, prospettiva aerea e diffusione solare).
 pub fn update_fog(
     mut commands: Commands,
     state: Res<WeatherState>,
@@ -413,29 +436,55 @@ pub fn update_fog(
     mut cameras: Query<(Entity, &GlobalTransform, Option<&mut DistanceFog>), With<Camera3d>>,
 ) {
     let elev = crate::daynight::sun_dir(clock.day_fraction().floor(), clock.hour).y;
-    let day = ((elev + 0.1) / 0.35).clamp(0.0, 1.0);
-    let base = Vec3::new(0.03, 0.04, 0.07).lerp(Vec3::new(0.74, 0.78, 0.84), day);
-    let grey = base * (1.0 - 0.3 * state.cloud) + Vec3::splat(state.flash * 0.6);
-    let density = state.fog * 0.04 + state.rain * 0.008 + state.snow * 0.012 + state.cloud * 0.0015;
+    let day = smooth01(-0.12, 0.26, elev);
+    let dusk = smooth01(-0.20, 0.03, elev) * (1.0 - smooth01(0.05, 0.34, elev));
+    let base = Vec3::new(0.05, 0.07, 0.13)
+        .lerp(Vec3::new(0.68, 0.76, 0.86), day)
+        .lerp(
+            Vec3::new(0.76, 0.50, 0.38),
+            dusk * (1.0 - 0.65 * state.cloud),
+        );
+    let grey = base * (1.0 - 0.28 * state.cloud) + Vec3::splat(state.flash * 0.55);
+    // Leggera prospettiva aerea anche col sereno per dare profondità a coste, boschi e rilievi lontani.
+    let density = 0.00042
+        + state.fog * 0.04
+        + state.rain * 0.0085
+        + state.snow * 0.012
+        + state.cloud * 0.0016;
     let color = Color::srgb(grey.x, grey.y, grey.z);
+    // Diffusione in avanti Mie verso il sole: aureola dorata nella foschia all'alba e al tramonto.
+    let sun_scatter = crate::daynight::direct_sun(state.cloud, state.fog)
+        * smooth01(-0.08, 0.16, elev)
+        * (0.28 + 0.55 * dusk + 0.30 * state.fog.min(0.6));
+    let inscatter_col = Vec3::new(1.0, 0.90, 0.74).lerp(Vec3::new(1.0, 0.56, 0.26), dusk);
+    let dir_color = Color::srgba(
+        inscatter_col.x,
+        inscatter_col.y,
+        inscatter_col.z,
+        sun_scatter.clamp(0.0, 0.85),
+    );
     for (e, cam, fog) in &mut cameras {
         // Sott'acqua (ADR 0067): acqua verde-azzurra che si vede per una ventina di metri e scurisce
         // scendendo, e di notte è buia.
         let p = cam.translation();
         let depth = underwater_depth(field.as_deref(), p);
-        let (color, density) = match depth {
+        let (color, density, directional_light_color) = match depth {
             Some(d) => {
                 let k = (d / 30.0).clamp(0.0, 1.0);
                 let water = Vec3::new(0.05, 0.27, 0.30).lerp(Vec3::new(0.01, 0.05, 0.08), k)
                     * (0.15 + 0.85 * day);
-                (Color::srgb(water.x, water.y, water.z), 0.09 + 0.05 * k)
+                (
+                    Color::srgb(water.x, water.y, water.z),
+                    0.09 + 0.05 * k,
+                    Color::NONE,
+                )
             }
-            None => (color, density),
+            None => (color, density, dir_color),
         };
         let new = DistanceFog {
             color,
-            directional_light_color: Color::NONE,
-            directional_light_exponent: 8.0,
+            directional_light_color,
+            directional_light_exponent: 10.0,
             falloff: FogFalloff::Exponential { density },
         };
         match fog {
@@ -503,17 +552,19 @@ pub fn spawn_precip(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
-    let drop = meshes.add(Cuboid::new(0.016, 0.6, 0.016));
-    // Fiocco tondo (un cubo da vicino sembrava un quadratino bianco).
-    let flake = meshes.add(Sphere::new(0.025).mesh().ico(1).expect("ico"));
+    // Strisce sottili e semitrasparenti per le gocce in caduta invece di bastoncini spessi opachi.
+    let drop = meshes.add(Cuboid::new(0.0065, 0.74, 0.0065));
+    // Fiocco tondo morbido.
+    let flake = meshes.add(Sphere::new(0.022).mesh().ico(1).expect("ico"));
     let drop_mat = materials.add(StandardMaterial {
-        base_color: Color::srgba(0.75, 0.82, 0.95, 0.55),
+        base_color: Color::srgba(0.78, 0.86, 0.96, 0.26),
         alpha_mode: AlphaMode::Blend,
         unlit: true,
         ..default()
     });
     let flake_mat = materials.add(StandardMaterial {
-        base_color: Color::WHITE,
+        base_color: Color::srgba(0.96, 0.98, 1.0, 0.84),
+        alpha_mode: AlphaMode::Blend,
         unlit: true,
         ..default()
     });
@@ -834,6 +885,50 @@ pub fn update_weather_audio(
     }
 }
 
+/// Sistema: bagna e asciuga progressivamente selciati, muri, tetti, tavolati e sentieri quando piove.
+/// Quantizzato a passi di 0.02 per non ricaricare i materiali sulla GPU a meteo stabile.
+#[allow(clippy::too_many_arguments)]
+pub fn update_surface_wetness(
+    time: Res<Time>,
+    state: Res<WeatherState>,
+    pbr: Option<Res<crate::pbr::PbrMaterials>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    surfaces: Query<(&crate::pbr::WetSurface, &MeshMaterial3d<StandardMaterial>)>,
+    fresh: Query<(), Added<crate::pbr::WetSurface>>,
+    mut wetness: Local<f32>,
+    mut last_step: Local<i32>,
+) {
+    let Some(pbr) = pbr else { return };
+    let dt = time.delta_secs().min(0.1);
+    let target = (state.rain * 1.15).clamp(0.0, 1.0);
+    // Le superfici si bagnano in pochi secondi sotto l'acquazzone e si asciugano più lentamente.
+    let rate = if target > *wetness { 0.45 } else { 0.08 };
+    *wetness += (target - *wetness) * (1.0 - (-dt * rate).exp());
+    if *wetness < 0.004 && target == 0.0 {
+        *wetness = 0.0;
+    }
+    let step = (*wetness * 50.0).round() as i32;
+    if step == *last_step && fresh.is_empty() {
+        return;
+    }
+    *last_step = step;
+    let w = step as f32 / 50.0;
+    pbr.apply_wetness(&mut materials, w);
+    for (surf, mat_h) in &surfaces {
+        if let Some(mut mat) = materials.get_mut(&mat_h.0) {
+            let k = 1.0 - w * surf.darken;
+            mat.base_color = Color::srgb(
+                surf.dry_rgb[0] * k,
+                surf.dry_rgb[1] * k,
+                surf.dry_rgb[2] * k,
+            );
+            mat.perceptual_roughness =
+                surf.dry_roughness + (surf.wet_roughness - surf.dry_roughness) * w;
+            mat.reflectance = surf.dry_reflectance + 0.28 * w;
+        }
+    }
+}
+
 pub fn plugin(app: &mut App) {
     app.init_resource::<WeatherState>()
         .init_resource::<SnowCover>()
@@ -845,6 +940,7 @@ pub fn plugin(app: &mut App) {
                 update_fog.after(update_weather),
                 update_precip.after(update_weather),
                 update_weather_audio.after(update_weather),
+                update_surface_wetness.after(update_weather),
             ),
         );
 }

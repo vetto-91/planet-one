@@ -243,14 +243,18 @@ impl FirAssets {
     ) -> Self {
         let twig = pbr::load_tex(server, "textures/pbr/fir_twig_diff.png".into(), true);
         let nor = pbr::load_tex(server, "textures/pbr/fir_twig_nor.jpg".into(), false);
+        let arm = pbr::load_tex(server, "textures/pbr/fir_twig_arm.jpg".into(), false);
         let needles = [0, 1, 2].map(|_| {
             materials.add(StandardMaterial {
                 base_color_texture: Some(twig.clone()),
                 normal_map_texture: Some(nor.clone()),
+                metallic_roughness_texture: Some(arm.clone()),
+                occlusion_texture: Some(arm.clone()),
+                diffuse_transmission: 0.26,
                 alpha_mode: AlphaMode::Mask(0.3),
                 double_sided: true,
                 cull_mode: None,
-                perceptual_roughness: 0.85,
+                perceptual_roughness: 0.88,
                 ..default()
             })
         });

@@ -113,10 +113,9 @@ pub fn spawn_world(
             color: Color::srgb(1.0, 0.95, 0.85),
             illuminance: 4000.0,
             shadow_maps_enabled: true,
-            // Bias alzati per evitare "shadow acne" sul player: con la luce
-            // quasi verticale le facce frontali finivano in ombra propria.
-            shadow_depth_bias: 0.05,
-            shadow_normal_bias: 3.0,
+            contact_shadows_enabled: true,
+            shadow_depth_bias: 0.03,
+            shadow_normal_bias: 1.8,
             ..Default::default()
         },
         bevy::light::CascadeShadowConfigBuilder {

@@ -57,6 +57,9 @@ pub struct Pose {
     current: PoseKind,
     weight: f32,
     phase: f32,
+    /// Sguardo procedurale smorzato di collo e testa (rad) verso l'interlocutore.
+    look_yaw: f32,
+    look_pitch: f32,
 }
 
 impl Pose {
@@ -342,15 +345,17 @@ fn model_rotation(
     locals: &Query<&mut Transform>,
     parents: &Query<&ChildOf>,
 ) -> Quat {
-    let mut chain = Vec::with_capacity(8);
-    while e != model {
+    let mut chain = [Entity::PLACEHOLDER; 12];
+    let mut len = 0usize;
+    while e != model && len < chain.len() {
         let Ok(p) = parents.get(e) else {
             break;
         };
-        chain.push(e);
+        chain[len] = e;
+        len += 1;
         e = p.parent();
     }
-    chain
+    chain[..len]
         .iter()
         .rev()
         .filter_map(|b| locals.get(*b).ok())
@@ -416,69 +421,217 @@ pub fn sleepers(
     }
 }
 
-/// Sistema (PostUpdate, dopo le animazioni): avanza le pose e gira le ossa.
+/// Calcola gli angoli `(yaw, pitch)` in radianti nello spazio del modello (`+Z` avanti, `+X`
+/// sinistra, `+Y` alto) per voltare con naturalezza collo e testa verso un interlocutore.
+pub fn head_look_angles(model_to_target: Vec3, max_dist: f32, force_front: bool) -> (f32, f32) {
+    let dist = model_to_target.length();
+    if !(0.25..=max_dist).contains(&dist) {
+        return (0.0, 0.0);
+    }
+    let dir = model_to_target / dist;
+    if !force_front && dir.z < 0.18 {
+        return (0.0, 0.0);
+    }
+    let yaw = dir.x.atan2(dir.z.max(0.15)).clamp(-0.70, 0.70);
+    let flat = Vec2::new(dir.x, dir.z).length().max(0.10);
+    let pitch = (-dir.y.atan2(flat)).clamp(-0.30, 0.34);
+    (yaw, pitch)
+}
+
+/// Applica una singola rotazione nello spazio del modello (`+Y` alto, `+Z` avanti, `+X` sinistra).
+fn apply_model_turn(
+    rig: &Rig,
+    bone: Bone,
+    axis: Vec3,
+    angle: f32,
+    locals: &mut Query<&mut Transform>,
+    parents: &Query<&ChildOf>,
+) {
+    if angle.abs() < 1e-4 {
+        return;
+    }
+    let Some((bone_e, _)) = rig.bone(bone) else {
+        return;
+    };
+    let Ok(parent) = parents.get(bone_e).map(ChildOf::parent) else {
+        return;
+    };
+    let parent_rot = model_rotation(parent, rig.model, locals, parents);
+    let r = Quat::from_axis_angle(axis, angle);
+    if let Ok(mut t) = locals.get_mut(bone_e) {
+        t.rotation = parent_rot.inverse() * r * parent_rot * t.rotation;
+    }
+}
+
+/// Sistema (PostUpdate, dopo le animazioni): avanza le pose, aggiunge micro-respiro asincrono e
+/// orienta dolcemente collo e testa degli abitanti verso il giocatore vicino o in dialogo.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn apply_poses(
     time: Res<Time>,
-    mut bodies: Query<(&Rig, &mut Pose, &Animator)>,
+    dialog: Option<Res<crate::entities::DialogState>>,
+    mut bodies: Query<(Entity, &Rig, &mut Pose, &Animator, &GlobalTransform)>,
+    players: Query<&GlobalTransform, With<crate::player::Player>>,
+    visuals: Query<(), With<crate::player::PlayerVisual>>,
+    enemies: Query<(), With<crate::combat::EnemyHealth>>,
+    cameras: Query<&GlobalTransform, With<Camera3d>>,
     mut locals: Query<&mut Transform>,
     parents: Query<&ChildOf>,
 ) {
     let dt = time.delta_secs();
-    for (rig, mut pose, animator) in &mut bodies {
+    let now = time.elapsed_secs();
+    let cam_pos = cameras
+        .single()
+        .map(|c| c.translation())
+        .unwrap_or_default();
+    let player_pos = players.single().ok().map(|p| p.translation());
+
+    for (entity, rig, mut pose, animator, body_gt) in &mut bodies {
         pose.step(dt);
-        if pose.current == PoseKind::None || pose.weight <= 0.0 {
-            continue;
-        }
-        // `Turn` e `Shift` si sommano a ciò che la clip ha appena scritto: con la clip ferma (lontano
-        // dalla camera) si accumulerebbero. Lì restano solo le pose idempotenti.
-        if animator.paused() && !pose.current.idempotent() {
-            continue;
-        }
-        let w = pose.weight;
-        for op in ops(pose.current, pose.phase, pose.speed > 0.3) {
-            let (bone, child) = match op {
-                Op::Turn(b, ..) | Op::Aim(b, _) | Op::Shift(b, _) => match rig.bone(b) {
-                    Some(x) => x,
-                    None => continue,
-                },
-            };
-            let Ok(parent) = parents.get(bone).map(ChildOf::parent) else {
-                continue;
-            };
-            let parent_rot = model_rotation(parent, rig.model, &locals, &parents);
-            match op {
-                Op::Shift(_, offset) => {
-                    if let Ok(mut t) = locals.get_mut(bone) {
-                        t.translation += parent_rot.inverse() * (offset * w);
-                    }
-                }
-                Op::Turn(_, axis, angle) => {
-                    let r = Quat::from_axis_angle(axis, angle * w);
-                    if let Ok(mut t) = locals.get_mut(bone) {
-                        t.rotation = parent_rot.inverse() * r * parent_rot * t.rotation;
-                    }
-                }
-                Op::Aim(_, target) => {
-                    let Some(child) = child else {
+        if pose.current != PoseKind::None && pose.weight > 0.0 {
+            // `Turn` e `Shift` si sommano a ciò che la clip ha appena scritto: con la clip ferma
+            // (lontano dalla camera) si accumulerebbero. Lì restano solo le pose idempotenti.
+            if !animator.paused() || pose.current.idempotent() {
+                let w = pose.weight;
+                for op in ops(pose.current, pose.phase, pose.speed > 0.3) {
+                    let (bone, child) = match op {
+                        Op::Turn(b, ..) | Op::Aim(b, _) | Op::Shift(b, _) => match rig.bone(b) {
+                            Some(x) => x,
+                            None => continue,
+                        },
+                    };
+                    let Ok(parent) = parents.get(bone).map(ChildOf::parent) else {
                         continue;
                     };
-                    let Ok(offset) = locals.get(child).map(|t| t.translation) else {
-                        continue;
-                    };
-                    let Ok(local) = locals.get(bone).map(|t| t.rotation) else {
-                        continue;
-                    };
-                    let now = (parent_rot * local * offset).normalize_or_zero();
-                    let want = target.normalize_or_zero();
-                    if now == Vec3::ZERO || want == Vec3::ZERO {
-                        continue;
-                    }
-                    let r = Quat::IDENTITY.slerp(Quat::from_rotation_arc(now, want), w);
-                    if let Ok(mut t) = locals.get_mut(bone) {
-                        t.rotation = parent_rot.inverse() * r * parent_rot * t.rotation;
+                    let parent_rot = model_rotation(parent, rig.model, &locals, &parents);
+                    match op {
+                        Op::Shift(_, offset) => {
+                            if let Ok(mut t) = locals.get_mut(bone) {
+                                t.translation += parent_rot.inverse() * (offset * w);
+                            }
+                        }
+                        Op::Turn(_, axis, angle) => {
+                            let r = Quat::from_axis_angle(axis, angle * w);
+                            if let Ok(mut t) = locals.get_mut(bone) {
+                                t.rotation = parent_rot.inverse() * r * parent_rot * t.rotation;
+                            }
+                        }
+                        Op::Aim(_, target) => {
+                            let Some(child) = child else {
+                                continue;
+                            };
+                            let Ok(offset) = locals.get(child).map(|t| t.translation) else {
+                                continue;
+                            };
+                            let Ok(local) = locals.get(bone).map(|t| t.rotation) else {
+                                continue;
+                            };
+                            let now_dir = (parent_rot * local * offset).normalize_or_zero();
+                            let want = target.normalize_or_zero();
+                            if now_dir == Vec3::ZERO || want == Vec3::ZERO {
+                                continue;
+                            }
+                            let r = Quat::IDENTITY.slerp(Quat::from_rotation_arc(now_dir, want), w);
+                            if let Ok(mut t) = locals.get_mut(bone) {
+                                t.rotation = parent_rot.inverse() * r * parent_rot * t.rotation;
+                            }
+                        }
                     }
                 }
             }
+        }
+
+        // Micro-respiro desincronizzato e sguardo naturale solo per i personaggi davvero vicini
+        // alla camera (entro 7,5 m, dove respiro e contatto visivo sono percepibili).
+        let body_pos = body_gt.translation();
+        if animator.paused()
+            || !matches!(pose.current, PoseKind::None | PoseKind::Sit)
+            || body_gt.up().y < 0.75
+            || body_pos.distance_squared(cam_pos) > 7.5 * 7.5
+        {
+            pose.look_yaw = 0.0;
+            pose.look_pitch = 0.0;
+            continue;
+        }
+
+        let seed = (entity.to_bits() as u32 as f32) * 1.37;
+        if pose.speed < 0.35 && !animator.running() {
+            let breath = (now * 1.75 + seed).sin();
+            let sway = (now * 0.68 + seed * 0.7).sin();
+            apply_model_turn(
+                rig,
+                Bone::Spine2,
+                X,
+                -1.3 * DEG * breath,
+                &mut locals,
+                &parents,
+            );
+            apply_model_turn(
+                rig,
+                Bone::Neck,
+                X,
+                1.0 * DEG * breath,
+                &mut locals,
+                &parents,
+            );
+            apply_model_turn(
+                rig,
+                Bone::Spine1,
+                Vec3::Z,
+                0.7 * DEG * sway,
+                &mut locals,
+                &parents,
+            );
+        }
+
+        let is_npc = !visuals.contains(entity) && !enemies.contains(entity);
+        let (want_yaw, want_pitch) = if is_npc && let Some(p_pos) = player_pos {
+            let speaking = dialog
+                .as_deref()
+                .is_some_and(|d| d.open && d.speaker_entity == Some(entity));
+            let local_body = body_gt.rotation().inverse() * (p_pos - body_pos);
+            // `CharacterModel` è ruotato di 180° su Y rispetto al corpo (`-Z` corpo = `+Z` modello).
+            let model_v = Vec3::new(-local_body.x, local_body.y - 0.05, -local_body.z);
+            head_look_angles(model_v, if speaking { 7.0 } else { 4.2 }, speaking)
+        } else {
+            (0.0, 0.0)
+        };
+        let k = (5.5 * dt).clamp(0.0, 1.0);
+        pose.look_yaw += (want_yaw - pose.look_yaw) * k;
+        pose.look_pitch += (want_pitch - pose.look_pitch) * k;
+
+        if pose.look_yaw.abs() > 0.002 || pose.look_pitch.abs() > 0.002 {
+            apply_model_turn(
+                rig,
+                Bone::Neck,
+                Vec3::Y,
+                pose.look_yaw * 0.35,
+                &mut locals,
+                &parents,
+            );
+            apply_model_turn(
+                rig,
+                Bone::Neck,
+                X,
+                pose.look_pitch * 0.35,
+                &mut locals,
+                &parents,
+            );
+            apply_model_turn(
+                rig,
+                Bone::Head,
+                Vec3::Y,
+                pose.look_yaw * 0.65,
+                &mut locals,
+                &parents,
+            );
+            apply_model_turn(
+                rig,
+                Bone::Head,
+                X,
+                pose.look_pitch * 0.65,
+                &mut locals,
+                &parents,
+            );
         }
     }
 }
@@ -553,5 +706,19 @@ mod tests {
         let (l, r) = (aim(Bone::ThighL).unwrap(), aim(Bone::ThighR).unwrap());
         assert!((l.x + r.x).abs() < 1e-5 && l.y < -0.9 && r.y < -0.9);
         assert!(PoseKind::Sleep.idempotent());
+    }
+
+    #[test]
+    fn head_look_turns_toward_front_target_and_ignores_behind() {
+        let (yaw_l, pitch_down) = head_look_angles(Vec3::new(1.0, -0.5, 2.0), 4.5, false);
+        assert!(yaw_l > 0.2 && pitch_down > 0.1);
+        assert_eq!(
+            head_look_angles(Vec3::new(0.0, 0.0, -2.0), 4.5, false),
+            (0.0, 0.0)
+        );
+        assert_eq!(
+            head_look_angles(Vec3::new(0.0, 0.0, 8.0), 4.5, false),
+            (0.0, 0.0)
+        );
     }
 }

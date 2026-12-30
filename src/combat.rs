@@ -291,6 +291,82 @@ pub fn surrenders(current: f32, max: f32, talent: bool, thief: bool) -> bool {
     talent && !thief && current > 0.0 && current < max * 0.3
 }
 
+/// Mesh scolpita di una freccia (asta sottile in legno, punta d'acciaio e tre penne d'impennaggio).
+fn arrow_mesh(fletch_col: [f32; 4]) -> Mesh {
+    use bevy::asset::RenderAssetUsages;
+    use bevy::mesh::{Indices, PrimitiveTopology};
+    let (mut pos, mut nor, mut col, mut idx) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    let mut quad = |a: Vec3, b: Vec3, c: Vec3, d: Vec3, tint: [f32; 4]| {
+        let n = (b - a).cross(c - a).normalize_or(Vec3::Y);
+        let base = pos.len() as u32;
+        for p in [a, b, c, d] {
+            pos.push(p.to_array());
+            nor.push(n.to_array());
+            col.push(tint);
+        }
+        idx.extend([base, base + 1, base + 2, base, base + 2, base + 3]);
+    };
+    // Asta lungo -Z (avanti in `looking_to`): da z = +0.34 (cocca) a z = -0.32 (innesto punta).
+    let wood = [0.76, 0.62, 0.38, 1.0];
+    let r = 0.0065f32;
+    let sides = 6usize;
+    for k in 0..sides {
+        let a0 = k as f32 / sides as f32 * std::f32::consts::TAU;
+        let a1 = (k + 1) as f32 / sides as f32 * std::f32::consts::TAU;
+        let p0 = Vec2::new(a0.cos() * r, a0.sin() * r);
+        let p1 = Vec2::new(a1.cos() * r, a1.sin() * r);
+        quad(
+            Vec3::new(p0.x, p0.y, 0.34),
+            Vec3::new(p1.x, p1.y, 0.34),
+            Vec3::new(p1.x, p1.y, -0.32),
+            Vec3::new(p0.x, p0.y, -0.32),
+            wood,
+        );
+    }
+    // Tre alette di penna a 120° in coda.
+    for k in 0..3 {
+        let a = k as f32 / 3.0 * std::f32::consts::TAU;
+        let out = Vec3::new(a.cos(), a.sin(), 0.0);
+        quad(
+            Vec3::new(0.0, 0.0, 0.19),
+            out * 0.026 + Vec3::Z * 0.23,
+            out * 0.030 + Vec3::Z * 0.33,
+            Vec3::new(0.0, 0.0, 0.335),
+            fletch_col,
+        );
+    }
+    // Punta d'acciaio piramidale acuminata a 4 facce verso -Z.
+    let steel = [0.80, 0.83, 0.88, 1.0];
+    let hr = 0.015f32;
+    let tip = Vec3::new(0.0, 0.0, -0.43);
+    let corners = [
+        Vec3::new(hr, 0.0, -0.31),
+        Vec3::new(0.0, hr, -0.31),
+        Vec3::new(-hr, 0.0, -0.31),
+        Vec3::new(0.0, -hr, -0.31),
+    ];
+    for i in 0..4 {
+        let (c0, c1) = (corners[i], corners[(i + 1) % 4]);
+        let n = (c1 - tip).cross(c0 - tip).normalize_or(Vec3::Y);
+        let base = pos.len() as u32;
+        for p in [tip, c1, c0] {
+            pos.push(p.to_array());
+            nor.push(n.to_array());
+            col.push(steel);
+        }
+        idx.extend([base, base + 1, base + 2]);
+    }
+    let mut m = Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    m.insert_attribute(Mesh::ATTRIBUTE_POSITION, pos);
+    m.insert_attribute(Mesh::ATTRIBUTE_NORMAL, nor);
+    m.insert_attribute(Mesh::ATTRIBUTE_COLOR, col);
+    m.insert_indices(Indices::U32(idx));
+    m
+}
+
 /// Scocca una freccia del giocatore da `start` verso `dir`.
 pub fn loose(
     commands: &mut Commands,
@@ -308,9 +384,12 @@ pub fn loose(
             life: 3.0,
             power,
         },
-        Mesh3d(meshes.add(Cuboid::new(0.04, 0.04, 0.7))),
+        Mesh3d(meshes.add(arrow_mesh([0.92, 0.90, 0.84, 1.0]))),
         MeshMaterial3d(materials.add(StandardMaterial {
-            base_color: Color::srgb(0.85, 0.78, 0.55),
+            base_color: Color::WHITE,
+            perceptual_roughness: 0.55,
+            double_sided: true,
+            cull_mode: None,
             ..default()
         })),
         Transform::from_translation(start).looking_to(dir, Vec3::Y),
@@ -686,9 +765,12 @@ pub fn enemy_ai(
     let target = me.translation() + Vec3::Y * 0.9;
     let (mesh, mat) = assets.get_or_insert_with(|| {
         (
-            meshes.add(Cuboid::new(0.05, 0.05, 0.7)),
+            meshes.add(arrow_mesh([0.68, 0.22, 0.16, 1.0])),
             materials.add(StandardMaterial {
-                base_color: Color::srgb(0.55, 0.4, 0.22),
+                base_color: Color::WHITE,
+                perceptual_roughness: 0.6,
+                double_sided: true,
+                cull_mode: None,
                 ..default()
             }),
         )

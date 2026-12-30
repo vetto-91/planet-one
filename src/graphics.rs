@@ -5,9 +5,15 @@
 
 use crate::audio::AudioSettings;
 use crate::daynight::Sun;
-use bevy::anti_alias::smaa::Smaa;
-use bevy::light::{CascadeShadowConfig, CascadeShadowConfigBuilder, DirectionalLightShadowMap};
-use bevy::pbr::ScreenSpaceAmbientOcclusion;
+use bevy::anti_alias::contrast_adaptive_sharpening::ContrastAdaptiveSharpening;
+use bevy::anti_alias::smaa::{Smaa, SmaaPreset};
+use bevy::light::{
+    CascadeShadowConfig, CascadeShadowConfigBuilder, DirectionalLightShadowMap,
+    ShadowFilteringMethod,
+};
+use bevy::pbr::{
+    ContactShadows, ScreenSpaceAmbientOcclusion, ScreenSpaceAmbientOcclusionQualityLevel,
+};
 use bevy::post_process::bloom::Bloom;
 use bevy::prelude::*;
 use bevy::window::{PresentMode, PrimaryWindow};
@@ -61,7 +67,7 @@ impl Shadows {
             Shadows::Minimal => (1, 1024, 40.0),
             Shadows::Low => (2, 1024, 60.0),
             Shadows::Medium => (3, 2048, 100.0),
-            Shadows::High => (4, 4096, 180.0),
+            Shadows::High => (3, 4096, 145.0),
         }
     }
 }
@@ -396,35 +402,82 @@ pub fn apply_graphics(
     if shadow_map.size != size {
         shadow_map.size = size;
     }
+    let contact_shadows = gfx.ssao
+        && matches!(gfx.shadows, Shadows::High | Shadows::Medium)
+        && cascades > 0
+        && !optimization_off("ombre-contatto");
     for (mut light, mut config) in &mut suns {
         // `PLANET_ONE_OMBRE=0,…` (solo misure): il sole senza ombre, le luci puntiformi come prima.
         light.shadow_maps_enabled = gfx.shadows != Shadows::Off && cascades > 0;
+        light.contact_shadows_enabled = contact_shadows;
+        light.shadow_depth_bias = 0.03;
+        light.shadow_normal_bias = 1.8;
         let cascades = cascades.max(1);
         *config = CascadeShadowConfigBuilder {
             num_cascades: cascades,
-            minimum_distance: 0.5,
-            first_cascade_far_bound: (distance / 15.0).max(4.0),
+            minimum_distance: 0.35,
+            first_cascade_far_bound: (distance / 15.0).max(4.5),
             maximum_distance: distance,
-            overlap_proportion: 0.2,
+            overlap_proportion: 0.22,
         }
         .build();
     }
     for cam in &cameras {
         let mut c = commands.entity(cam);
+        let filter = match gfx.shadows {
+            Shadows::High | Shadows::Medium => ShadowFilteringMethod::Gaussian,
+            _ => ShadowFilteringMethod::Hardware2x2,
+        };
+        c.insert(filter);
         if gfx.ssao {
-            c.insert(ScreenSpaceAmbientOcclusion::default());
+            c.insert(ScreenSpaceAmbientOcclusion {
+                quality_level: ScreenSpaceAmbientOcclusionQualityLevel::High,
+                radius: if gfx.shadows == Shadows::High {
+                    0.82
+                } else {
+                    0.7285
+                },
+                constant_object_thickness: 0.22,
+            });
         } else {
             c.remove::<ScreenSpaceAmbientOcclusion>();
         }
+        if contact_shadows {
+            c.insert(ContactShadows {
+                linear_steps: if gfx.shadows == Shadows::High { 16 } else { 14 },
+                thickness: 0.12,
+                length: 0.36,
+            });
+        } else {
+            c.remove::<ContactShadows>();
+        }
         if gfx.bloom {
-            c.insert(Bloom::NATURAL);
+            c.insert(Bloom {
+                intensity: 0.11,
+                ..Bloom::NATURAL
+            });
         } else {
             c.remove::<Bloom>();
         }
         if gfx.antialias {
-            c.insert(Smaa::default());
+            c.insert(Smaa {
+                preset: if gfx.shadows == Shadows::High {
+                    SmaaPreset::Ultra
+                } else {
+                    SmaaPreset::High
+                },
+            });
         } else {
             c.remove::<Smaa>();
+        }
+        if (gfx.antialias || gfx.render_scale < 100) && !optimization_off("nitidezza") {
+            c.insert(ContrastAdaptiveSharpening {
+                enabled: true,
+                sharpening_strength: if gfx.render_scale < 100 { 0.42 } else { 0.24 },
+                denoise: false,
+            });
+        } else {
+            c.remove::<ContrastAdaptiveSharpening>();
         }
     }
     info!("[GRAFICA] opzioni applicate: {gfx:?}");
@@ -655,11 +708,29 @@ pub fn budget_point_shadows(
     }));
     picks.sort_by(|a, b| a.0.total_cmp(&b.0));
     // `PLANET_ONE_OMBRE_PUNTI=n` (solo misure, Fase 5): quante luci puntiformi fanno ombra.
-    let budget = std::env::var("PLANET_ONE_OMBRE_PUNTI")
+    let explicit_budget = std::env::var("PLANET_ONE_OMBRE_PUNTI")
         .ok()
-        .and_then(|v| v.trim().parse().ok())
-        .unwrap_or_else(|| point_shadow_budget(settings.gfx.shadows));
+        .and_then(|v| v.trim().parse().ok());
+    let explicit_range = std::env::var("PLANET_ONE_RAGGIO_PUNTI")
+        .ok()
+        .and_then(|v| v.trim().parse::<f32>().ok())
+        .is_some();
+    let budget = explicit_budget.unwrap_or_else(|| point_shadow_budget(settings.gfx.shadows));
     picks.truncate(budget);
+    // Nel preset Alto la seconda luce con ombra (sei viste extra) si accende solo quando è
+    // vicinissima alla camera (es. lanterna o lume tenuto in prima persona accanto a una lampada,
+    // entro 2,2 m): così il lampadario del piano di sopra oltre il solaio o un secondo lampione in
+    // fondo alla piazza non sprecano sei viste CPU (ADR 0073).
+    if explicit_budget.is_none() && !explicit_range && picks.len() > 1 {
+        picks.retain({
+            let mut idx = 0usize;
+            move |(d, _)| {
+                let keep = idx == 0 || *d <= 2.2;
+                idx += 1;
+                keep
+            }
+        });
+    }
     for (e, mut l, ..) in &mut lights {
         let on = picks.iter().any(|(_, p)| *p == e);
         if l.shadow_maps_enabled != on {
