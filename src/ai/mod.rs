@@ -21,8 +21,8 @@ use crate::AppState;
 use crate::audio::AudioSettings;
 use crate::daynight::GameClock;
 use crate::quests::denaro_rubato::QuestState;
-use bevy::prelude::*;
 use ollama::{Probe, Reply, Turn};
+use one_engine::prelude::*;
 use std::sync::{Mutex, mpsc};
 
 /// Ogni quanti secondi si ricontrolla il servizio.

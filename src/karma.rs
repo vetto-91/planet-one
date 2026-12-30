@@ -13,7 +13,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Mutex;
 
-use bevy::prelude::*;
+use one_engine::prelude::*;
 
 use crate::inventory::{ItemKind, Relic};
 use crate::region::Region;

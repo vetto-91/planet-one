@@ -10,8 +10,8 @@ use crate::hut::{PropKind, PropState};
 use crate::inventory::{Equipment, Inventory, ItemKind, ItemStack};
 use crate::inventory_ui::{ItemIcons, normalize, paint_icon};
 use crate::thievery::Thievery;
-use bevy::prelude::*;
-use bevy_egui::{EguiContexts, egui};
+use one_engine::prelude::*;
+use one_engine::ui::{EguiContexts, egui};
 use std::collections::HashMap;
 
 /// Riferimento per le capienze: quanto porta il giocatore (kg). Non è un limite applicato a lui.

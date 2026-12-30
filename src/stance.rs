@@ -6,8 +6,8 @@
 //! sopra c'è un soffitto. In acqua profonda si sta sempre «in piedi»: si nuota.
 
 use crate::player::{GroundedState, Player};
-use avian3d::prelude::*;
-use bevy::prelude::*;
+use one_engine::physics::prelude::*;
+use one_engine::prelude::*;
 use std::sync::atomic::{AtomicU8, Ordering};
 
 /// Posizione del giocatore.

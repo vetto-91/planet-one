@@ -7,7 +7,7 @@
 //! Legname e pietra si raccolgono a due passi dal terreno, col tasto `R`: la catasta al margine
 //! del bosco (serve un'ascia) e l'affioramento di roccia. Ogni colpo costa vigore.
 
-use bevy::prelude::*;
+use one_engine::prelude::*;
 
 use crate::inventory::{Inventory, ItemKind};
 use crate::region::Region;
@@ -282,12 +282,12 @@ pub fn sync_site(
             });
             if solid {
                 e.insert((
-                    avian3d::prelude::RigidBody::Static,
+                    one_engine::physics::prelude::RigidBody::Static,
                     crate::camera::BlocksCamera,
                 ))
                 .with_children(|c| {
                     c.spawn((
-                        avian3d::prelude::Collider::cuboid(size.x, size.y, size.z),
+                        one_engine::physics::prelude::Collider::cuboid(size.x, size.y, size.z),
                         Transform::from_translation(Vec3::Y * size.y / 2.0),
                     ));
                 });

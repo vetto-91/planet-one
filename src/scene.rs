@@ -16,10 +16,10 @@ use crate::{
     AppState, camera::OrbitCamera, entities, hut, inventory, player,
     quests::denaro_rubato as quest, sky, terrain,
 };
-use bevy::image::Image;
-use bevy::light::Skybox;
-use bevy::prelude::*;
-use bevy::render::view::Tonemapping;
+use one_engine::image::Image;
+use one_engine::light::Skybox;
+use one_engine::prelude::*;
+use one_engine::render::view::Tonemapping;
 
 /// Marker sulle entità radice della scena, soggette al reset.
 #[derive(Component)]
@@ -50,8 +50,8 @@ pub fn spawn_camera(
     commands.insert_resource(sky::SkyTexture(
         asset_server
             .load_builder()
-            .with_settings(|s: &mut bevy::image::ImageLoaderSettings| {
-                s.asset_usage = bevy::asset::RenderAssetUsages::MAIN_WORLD;
+            .with_settings(|s: &mut one_engine::image::ImageLoaderSettings| {
+                s.asset_usage = one_engine::asset::RenderAssetUsages::MAIN_WORLD;
             })
             .load("textures/sky.png"),
     ));
@@ -59,14 +59,14 @@ pub fn spawn_camera(
     let skybox = images.add(sky::gradient_skybox());
 
     let mut camera = commands.spawn((
-        Camera3d::default(),
+        Camera3d,
         // Resa fisica: HDR, tonemapping, bagliore delle luci, occlusione ambientale (ADR 0016).
-        bevy::camera::Hdr,
+        one_engine::camera::Hdr,
         Tonemapping::TonyMcMapface,
-        bevy::post_process::bloom::Bloom::NATURAL,
+        one_engine::post_process::bloom::Bloom::NATURAL,
         Msaa::Off,
-        bevy::anti_alias::smaa::Smaa::default(),
-        bevy::pbr::ScreenSpaceAmbientOcclusion::default(),
+        one_engine::anti_alias::smaa::Smaa::default(),
+        one_engine::pbr::ScreenSpaceAmbientOcclusion::default(),
         Transform::from_xyz(-4.0, 3.5, 6.0),
         // Orecchie dell'audio posizionale (vedi `audio::listener`).
         crate::audio::listener(),
@@ -81,8 +81,8 @@ pub fn spawn_camera(
         let target = crate::devtools::headless_target(&mut images);
         // Senza finestra Bevy non sa da dove scegliere il dettaglio delle ombre: è la camera.
         camera.insert((
-            bevy::camera::RenderTarget::Image(target.clone().into()),
-            bevy::camera::ShadowLodOrigin,
+            one_engine::camera::RenderTarget::Image(target.clone().into()),
+            one_engine::camera::ShadowLodOrigin,
         ));
         commands.insert_resource(crate::devtools::HeadlessTarget(target));
     }
@@ -118,7 +118,7 @@ pub fn spawn_world(
             shadow_normal_bias: 1.8,
             ..Default::default()
         },
-        bevy::light::CascadeShadowConfigBuilder {
+        one_engine::light::CascadeShadowConfigBuilder {
             num_cascades: 4,
             minimum_distance: 0.5,
             first_cascade_far_bound: 12.0,
@@ -128,7 +128,7 @@ pub fn spawn_world(
         .build(),
         Transform::from_xyz(4.0, 10.0, 4.0).looking_at(Vec3::ZERO, Vec3::Y),
         // Il sole fa ombra anche con la testa del giocatore, nascosta alla camera in prima persona.
-        bevy::camera::visibility::RenderLayers::from_layers(&[0, crate::camera::HEAD_LAYER]),
+        one_engine::camera::visibility::RenderLayers::from_layers(&[0, crate::camera::HEAD_LAYER]),
     ));
 
     // Luna: luce direzionale bluastra, senza ombre (regolata da `daynight::update_sky`).

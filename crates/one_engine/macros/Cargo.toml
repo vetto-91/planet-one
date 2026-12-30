@@ -1,0 +1,15 @@
+[package]
+name = "one_engine_macros"
+version = "0.1.0"
+edition = "2024"
+description = "Macro procedurali derive per OneEngine (Component, Resource, Message, States, SystemSet, Asset, SystemParam)"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/vetto-91/One-Engine"
+
+[lib]
+proc-macro = true
+
+[dependencies]
+proc-macro2 = "1.0.107"
+quote = "1.0.47"
+syn = { version = "2.0.119", features = ["full", "extra-traits"] }

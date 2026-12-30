@@ -13,8 +13,8 @@ use crate::entities::Interactable;
 use crate::hut::{DoorCollider, Hinge, PropKind, PropState};
 use crate::scene::SceneNode;
 use crate::terrain::TerrainField;
-use avian3d::prelude::*;
-use bevy::prelude::*;
+use one_engine::physics::prelude::*;
+use one_engine::prelude::*;
 
 #[cfg(test)]
 const SPEC: &str = include_str!("../assets/world/villaggio.txt");
@@ -1058,7 +1058,7 @@ pub fn sync_village(
                     crate::seasons::SeasonSnowRoof,
                     Mesh3d(meshes.add(snow)),
                     MeshMaterial3d(snow_mat.clone()),
-                    bevy::light::NotShadowCaster,
+                    one_engine::light::NotShadowCaster,
                     Visibility::Hidden,
                 ));
             }
@@ -1512,7 +1512,7 @@ fn scan_walls(
     time: Res<Time>,
     info: Res<VillageInfo>,
     field: Option<Res<crate::terrain::TerrainField>>,
-    spatial: avian3d::prelude::SpatialQuery,
+    spatial: one_engine::physics::prelude::SpatialQuery,
     mut done: Local<bool>,
 ) {
     let Some(field) = field else {
@@ -1553,7 +1553,7 @@ fn scan_walls(
                     d,
                     13.0,
                     true,
-                    &avian3d::prelude::SpatialQueryFilter::default(),
+                    &one_engine::physics::prelude::SpatialQueryFilter::default(),
                 );
                 if hit.is_none() {
                     holes += 1;
@@ -1593,7 +1593,7 @@ fn scan_walls(
                             Dir3::NEG_Y,
                             14.0,
                             true,
-                            &avian3d::prelude::SpatialQueryFilter::default(),
+                            &one_engine::physics::prelude::SpatialQueryFilter::default(),
                         )
                         .is_some_and(|h| origin.y - h.distance > field.height_at(q.x, q.y) + 2.5)
                 })

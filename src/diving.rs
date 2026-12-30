@@ -7,7 +7,7 @@
 //! perde vita finché non si torna su. Al largo della spiaggia del relitto c'è una cassa sommersa.
 
 use crate::skills::Skill;
-use bevy::prelude::*;
+use one_engine::prelude::*;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 /// Secondi di fiato di chiunque (ADR 0067: sott'acqua scendono tutti).

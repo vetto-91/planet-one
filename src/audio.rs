@@ -6,8 +6,8 @@
 //! delle sole musiche si regola dal
 //! menu Esc e viene salvato in `planet-one/settings.txt` nella cartella di configurazione dell'utente.
 
-use bevy::audio::Volume;
-use bevy::prelude::*;
+use one_engine::audio::Volume;
+use one_engine::prelude::*;
 use std::path::PathBuf;
 
 /// Brano diurno (OGG Vorbis in `assets/`).
@@ -221,8 +221,8 @@ pub const EAR_GAP: f32 = 0.3;
 /// Scambiate di proposito: in rodio 0.22 (`Spatial::set_positions`) il canale di un orecchio
 /// diventa più forte quando quell'orecchio è più LONTANO dal suono, quindi con le orecchie
 /// al loro posto una campana a sinistra si sentiva a destra (verificato registrando).
-pub fn listener() -> bevy::audio::SpatialListener {
-    bevy::audio::SpatialListener {
+pub fn listener() -> one_engine::audio::SpatialListener {
+    one_engine::audio::SpatialListener {
         left_ear_offset: Vec3::X * EAR_GAP / 2.0,
         right_ear_offset: Vec3::X * EAR_GAP / -2.0,
     }

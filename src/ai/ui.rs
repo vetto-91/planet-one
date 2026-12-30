@@ -1,7 +1,7 @@
 //! Pannello egui della chat con l'NPC (stato `AppState::Chat`).
 
 use super::{AiChat, AiStatus, ChatAction};
-use bevy_egui::egui;
+use one_engine::ui::egui;
 
 const GOLD: egui::Color32 = egui::Color32::from_rgb(255, 214, 102);
 

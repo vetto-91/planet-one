@@ -10,17 +10,16 @@ use crate::camera::BlocksCamera;
 use crate::entities::Interactable;
 use crate::props::SnapToGround;
 use crate::scene::SceneNode;
-use avian3d::prelude::*;
-use bevy::asset::RenderAssetUsages;
-use bevy::image::{
+use one_engine::asset::RenderAssetUsages;
+use one_engine::image::{
     ImageAddressMode, ImageFilterMode, ImageLoaderSettings, ImageSampler, ImageSamplerDescriptor,
 };
-use bevy::light::NotShadowCaster;
-use bevy::mesh::{Indices, PrimitiveTopology};
-use bevy::pbr::{ExtendedMaterial, MaterialExtension};
-use bevy::prelude::*;
-use bevy::render::render_resource::AsBindGroup;
-use bevy::shader::ShaderRef;
+use one_engine::light::NotShadowCaster;
+use one_engine::mesh::{Indices, PrimitiveTopology};
+use one_engine::pbr::{ExtendedMaterial, MaterialExtension};
+use one_engine::physics::prelude::*;
+use one_engine::prelude::*;
+use one_engine::shader::ShaderRef;
 
 /// Larghezza (x) e profondità (z) della pianta, altezza delle pareti (m).
 const W: f32 = 4.0;
@@ -260,18 +259,11 @@ impl MaterialExtension for SmokeWisp {
         "shaders/smoke_wisp.wesl".into()
     }
 
-    fn specialize(
-        _pipeline: &bevy::pbr::MaterialExtensionPipeline,
-        descriptor: &mut bevy::render::render_resource::RenderPipelineDescriptor,
-        _layout: &bevy::mesh::MeshVertexBufferLayoutRef,
-        _key: bevy::pbr::MaterialExtensionKey<Self>,
-    ) -> Result<(), bevy::render::render_resource::SpecializedMeshPipelineError> {
-        if let Some(fragment) = descriptor.fragment.as_mut() {
-            fragment
-                .shader_defs
-                .retain(|d| d != &bevy::shader::ShaderDefVal::from("LOAD_PREPASS_NORMALS"));
+    fn custom_shader_kind(&self) -> one_engine::render::CustomShaderKind {
+        one_engine::render::CustomShaderKind::VolumetricSmoke {
+            color: [self.params.x, self.params.y, self.params.z, self.params.w],
+            params: self.params.to_array(),
         }
-        Ok(())
     }
 }
 
@@ -299,7 +291,7 @@ impl SmokePalette {
 /// mai la sagoma geometrica di una sfera perfetta.
 fn smoke_puff_mesh() -> Mesh {
     let mut mesh = Sphere::new(0.5).mesh().ico(2).expect("icosfera fumo");
-    if let Some(bevy::mesh::VertexAttributeValues::Float32x3(pos)) =
+    if let Some(one_engine::mesh::VertexAttributeValues::Float32x3(pos)) =
         mesh.attribute_mut(Mesh::ATTRIBUTE_POSITION)
     {
         for p in pos.iter_mut() {

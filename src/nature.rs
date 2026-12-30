@@ -7,20 +7,22 @@ use crate::debug_place::DebugPlace;
 use crate::scene::SceneNode;
 use crate::seasons::{SeasonGround, SeasonLeaf, SeasonLook, SeasonSnowRoof};
 use crate::terrain::{TerrainField, noise2};
-use crate::trees::{FirAssets, broadleaf_foliage, broadleaf_trunk, bush, fir_foliage_far};
+use crate::trees::{
+    FirAssets, botanical_oak_foliage, botanical_oak_trunk, botanical_oak_trunk_far, broadleaf_bush,
+    broadleaf_trunk, bush, fir_foliage_far,
+};
 use crate::village::{VillageInfo, dist_to_segment, in_polygon};
 use crate::water::{Forest, ForestKind, IslandSpec};
 use crate::world_props::hash01;
-use avian3d::prelude::*;
-use bevy::asset::RenderAssetUsages;
-use bevy::light::NotShadowCaster;
-use bevy::mesh::{
+use one_engine::asset::RenderAssetUsages;
+use one_engine::light::NotShadowCaster;
+use one_engine::mesh::{
     Indices, MeshVertexAttribute, Meshable, PrimitiveTopology, VertexAttributeValues,
 };
-use bevy::pbr::{ExtendedMaterial, MaterialExtension};
-use bevy::prelude::*;
-use bevy::render::render_resource::AsBindGroup;
-use bevy::shader::ShaderRef;
+use one_engine::pbr::{ExtendedMaterial, MaterialExtension};
+use one_engine::physics::prelude::*;
+use one_engine::prelude::*;
+use one_engine::shader::ShaderRef;
 use std::collections::BTreeMap;
 
 /// Materiale esteso per chiome, cespugli, erba e fiori mossi dal vento direttamente su GPU.
@@ -60,6 +62,18 @@ impl MaterialExtension for WindSway {
 
     fn prepass_vertex_shader() -> ShaderRef {
         "shaders/foliage_wind_prepass.wesl".into()
+    }
+
+    fn custom_shader_kind(&self) -> one_engine::render::CustomShaderKind {
+        one_engine::render::CustomShaderKind::FoliageWind {
+            params: Vec4::new(
+                self.wind_params.z * 6.0,
+                self.wind_params.w,
+                self.wind_params.x,
+                self.wind_params.y,
+            )
+            .to_array(),
+        }
     }
 }
 
@@ -101,6 +115,7 @@ const LEAFY_MODELS: [(&str, &str, &str); 3] = [
 ];
 
 /// Un albero importato: corteccia e foglie, da vicino e da lontano.
+#[allow(dead_code)]
 struct LeafyTree {
     bark: Proto,
     leaves: Proto,
@@ -252,28 +267,41 @@ impl Proto {
     }
 
     /// Peso di oscillazione al vento per chiome d'albero e cespugli (0 vicino a terra/tronco, 1 sulle punte).
+    /// Codifica anche `0.5 + 0.49 * w` in `col.a` così il vento su GPU resta ancorato al suolo a qualsiasi quota.
     fn with_canopy_wind(mut self, min_y: f32, span_y: f32, radial_ref: f32) -> Self {
-        self.sway = Some(
-            self.pos
-                .iter()
-                .map(|p| {
-                    let h = ((p.y - min_y) / span_y).clamp(0.0, 1.0);
-                    let r = (p.xz().length() / radial_ref).clamp(0.0, 1.0);
-                    (h * (0.28 + 0.72 * r)).clamp(0.0, 1.0)
-                })
-                .collect(),
-        );
+        let weights: Vec<f32> = self
+            .pos
+            .iter()
+            .map(|p| {
+                let h = ((p.y - min_y) / span_y).clamp(0.0, 1.0);
+                let r = (p.xz().length() / radial_ref).clamp(0.0, 1.0);
+                (h * (0.28 + 0.72 * r)).clamp(0.0, 1.0)
+            })
+            .collect();
+        let cols = self
+            .col
+            .get_or_insert_with(|| vec![[1.0, 1.0, 1.0, 1.0]; weights.len()]);
+        for (c, &w) in cols.iter_mut().zip(&weights) {
+            c[3] = (0.5 + 0.49 * w).clamp(0.5, 0.99);
+        }
+        self.sway = Some(weights);
         self
     }
 
     /// Peso di oscillazione al vento per steli d'erba e fiori (0 alle radici, curva flessibile fino alla cima).
     fn with_stem_wind(mut self, top_y: f32) -> Self {
-        self.sway = Some(
-            self.pos
-                .iter()
-                .map(|p| (p.y / top_y).clamp(0.0, 1.0).powf(1.45))
-                .collect(),
-        );
+        let weights: Vec<f32> = self
+            .pos
+            .iter()
+            .map(|p| (p.y / top_y).clamp(0.0, 1.0).powf(1.45))
+            .collect();
+        let cols = self
+            .col
+            .get_or_insert_with(|| vec![[1.0, 1.0, 1.0, 1.0]; weights.len()]);
+        for (c, &w) in cols.iter_mut().zip(&weights) {
+            c[3] = (0.5 + 0.49 * w).clamp(0.5, 0.99);
+        }
+        self.sway = Some(weights);
         self
     }
 }
@@ -973,10 +1001,11 @@ fn make_kit(
     let (birch_nor, birch_arm) = crate::pbr::bark_detail_maps(images, true);
     let (oak_nor, oak_arm) = crate::pbr::bark_detail_maps(images, false);
     let (leaf_nor, leaf_arm) = crate::pbr::leaf_detail_maps(images);
+    let (oak_sprig_diff, oak_sprig_nor, oak_sprig_arm) = crate::pbr::oak_sprig_maps(images);
     let models = LEAFY_MODELS.map(|(name, ..)| load_leafy(name));
     let mut broad_bark = [firs.bark.clone(), firs.bark.clone(), firs.bark.clone()];
     for (v, (model, bark, leaf)) in LEAFY_MODELS.iter().enumerate().map(|(v, m)| (v, *m)) {
-        if models[v].is_none() {
+        if v != 1 && models[v].is_none() {
             warn!("[NATURE] modello {model} assente: uso la latifoglia generata");
             continue;
         }
@@ -991,7 +1020,7 @@ fn make_kit(
             (
                 oak_nor.clone(),
                 oak_arm.clone(),
-                Color::srgb(0.92, 0.87, 0.79),
+                Color::srgb(0.86, 0.80, 0.72),
             )
         };
         broad_bark[v] = materials.add(StandardMaterial {
@@ -1007,18 +1036,24 @@ fn make_kit(
             perceptual_roughness: 1.0,
             ..default()
         });
+        let leaf_species_tint = match v {
+            0 => Color::srgb(0.95, 1.02, 0.86),
+            1 => Color::WHITE,
+            _ => Color::srgb(0.90, 0.94, 0.78),
+        };
+        let _ = (&leaf, &leaf_nor, &leaf_arm);
+        // Tutte le latifoglie (Betulla, Quercia, Faggio/Castagno) usano l'atlante botanico 512×512 con foglie lobate e venature.
         leaves_base[v] = StandardMaterial {
-            base_color_texture: Some(crate::pbr::load_tex(
-                server,
-                format!("textures/alberi/{leaf}"),
-                true,
-            )),
-            normal_map_texture: Some(leaf_nor.clone()),
-            metallic_roughness_texture: Some(leaf_arm.clone()),
-            occlusion_texture: Some(leaf_arm.clone()),
-            diffuse_transmission: 0.34,
-            perceptual_roughness: 0.88,
-            alpha_mode: AlphaMode::Mask(0.32),
+            base_color: leaf_species_tint,
+            base_color_texture: Some(oak_sprig_diff.clone()),
+            normal_map_texture: Some(oak_sprig_nor.clone()),
+            metallic_roughness_texture: Some(oak_sprig_arm.clone()),
+            occlusion_texture: Some(oak_sprig_arm.clone()),
+            diffuse_transmission: 0.38,
+            shading_domain: one_engine::render::ShadingDomain::Foliage,
+            subsurface_strength: 0.78,
+            perceptual_roughness: 0.74,
+            alpha_mode: AlphaMode::Mask(0.36),
             cull_mode: None,
             double_sided: true,
             ..default()
@@ -1030,9 +1065,14 @@ fn make_kit(
             extension: WindSway::canopy(),
         })
     });
+    let bush_bases = [
+        leaves_base[1].clone(),
+        needles_base[1].clone(),
+        leaves_base[1].clone(),
+    ];
     let bushes = [0, 1, 2].map(|i| {
         wind_materials.add(FoliageWindMaterial {
-            base: needles_base[i].clone(),
+            base: bush_bases[i].clone(),
             extension: WindSway::bush(),
         })
     });
@@ -1060,8 +1100,10 @@ fn make_kit(
     let meadow_mat = |wind_materials: &mut Assets<FoliageWindMaterial>, trans: f32| {
         wind_materials.add(FoliageWindMaterial {
             base: StandardMaterial {
-                perceptual_roughness: 0.82,
+                perceptual_roughness: 0.80,
                 diffuse_transmission: trans,
+                shading_domain: one_engine::render::ShadingDomain::Foliage,
+                subsurface_strength: 0.68,
                 double_sided: true,
                 cull_mode: None,
                 ..default()
@@ -1076,6 +1118,7 @@ fn make_kit(
     };
     let seeds = [0.3, 2.1, 4.4];
     let trunk = || Proto::of(&broadleaf_trunk());
+    let _ = (&models, &part, &trunk);
     let protos = Protos {
         fir_trunk: copy(&firs.trunk, meshes).with_trunk_ao(),
         fir: [0, 1, 2].map(|i| {
@@ -1088,27 +1131,49 @@ fn make_kit(
                 .with_canopy_ao()
                 .with_canopy_wind(1.1, 5.2, 1.8)
         }),
-        broad_bark: [0, 1, 2].map(|v| part(v, |t| &t.bark, &trunk).with_trunk_ao()),
-        broad_bark_far: [0, 1, 2].map(|v| part(v, |t| &t.bark_far, &trunk).with_trunk_ao()),
-        broad: [0, 1, 2].map(|v| {
-            part(v, |t| &t.leaves, &|| {
-                Proto::of(&broadleaf_foliage(seeds[v], 130))
-            })
-            .with_canopy_ao()
-            .with_canopy_wind(1.8, 6.2, 2.4)
-        }),
-        broad_far: [0, 1, 2].map(|v| {
-            part(v, |t| &t.leaves_far, &|| {
-                Proto::of(&broadleaf_foliage(seeds[v], 34))
-            })
-            .with_canopy_ao()
-            .with_canopy_wind(1.8, 6.2, 2.4)
-        }),
-        bush: [0.5, 1.9, 3.3].map(|s| {
-            Proto::of(&bush(s))
+        broad_bark: [
+            Proto::of(&botanical_oak_trunk(seeds[0])).with_trunk_ao(),
+            Proto::of(&botanical_oak_trunk(seeds[1])).with_trunk_ao(),
+            Proto::of(&botanical_oak_trunk(seeds[2])).with_trunk_ao(),
+        ],
+        broad_bark_far: [
+            Proto::of(&botanical_oak_trunk_far(seeds[0])).with_trunk_ao(),
+            Proto::of(&botanical_oak_trunk_far(seeds[1])).with_trunk_ao(),
+            Proto::of(&botanical_oak_trunk_far(seeds[2])).with_trunk_ao(),
+        ],
+        broad: [
+            Proto::of(&botanical_oak_foliage(seeds[0], 12))
                 .with_canopy_ao()
-                .with_canopy_wind(0.05, 0.95, 0.75)
-        }),
+                .with_canopy_wind(1.8, 5.6, 2.6),
+            Proto::of(&botanical_oak_foliage(seeds[1], 14))
+                .with_canopy_ao()
+                .with_canopy_wind(1.9, 5.4, 2.8),
+            Proto::of(&botanical_oak_foliage(seeds[2], 14))
+                .with_canopy_ao()
+                .with_canopy_wind(1.8, 5.5, 2.7),
+        ],
+        broad_far: [
+            Proto::of(&botanical_oak_foliage(seeds[0], 4))
+                .with_canopy_ao()
+                .with_canopy_wind(1.8, 5.6, 2.6),
+            Proto::of(&botanical_oak_foliage(seeds[1], 4))
+                .with_canopy_ao()
+                .with_canopy_wind(1.9, 5.4, 2.8),
+            Proto::of(&botanical_oak_foliage(seeds[2], 4))
+                .with_canopy_ao()
+                .with_canopy_wind(1.8, 5.5, 2.7),
+        ],
+        bush: [
+            Proto::of(&broadleaf_bush(0.5))
+                .with_canopy_ao()
+                .with_canopy_wind(0.05, 0.95, 0.75),
+            Proto::of(&bush(1.9))
+                .with_canopy_ao()
+                .with_canopy_wind(0.05, 0.95, 0.75),
+            Proto::of(&broadleaf_bush(3.3))
+                .with_canopy_ao()
+                .with_canopy_wind(0.05, 0.95, 0.75),
+        ],
         rock: [0.7, 2.9, 5.1].map(|s| Proto::of(&rock(s))),
         rock_far: [0.7, 2.9, 5.1].map(|s| Proto::of(&rock_lod(s, 1))),
         grass: Proto::of(&grass_tuft(0.4)).with_stem_wind(0.42),
@@ -1693,7 +1758,7 @@ fn update_wind_sway(
         return;
     }
     *last = wind.0;
-    for (_, mat) in materials.iter_mut() {
+    for (_, mut mat) in materials.iter_mut() {
         mat.extension.wind_params.x = wind.0.x;
         mat.extension.wind_params.y = wind.0.y;
     }

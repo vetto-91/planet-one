@@ -5,19 +5,19 @@
 
 use crate::audio::AudioSettings;
 use crate::daynight::Sun;
-use bevy::anti_alias::contrast_adaptive_sharpening::ContrastAdaptiveSharpening;
-use bevy::anti_alias::smaa::{Smaa, SmaaPreset};
-use bevy::light::{
+use one_engine::anti_alias::contrast_adaptive_sharpening::ContrastAdaptiveSharpening;
+use one_engine::anti_alias::smaa::{Smaa, SmaaPreset};
+use one_engine::light::{
     CascadeShadowConfig, CascadeShadowConfigBuilder, DirectionalLightShadowMap,
     ShadowFilteringMethod,
 };
-use bevy::pbr::{
+use one_engine::pbr::{
     ContactShadows, ScreenSpaceAmbientOcclusion, ScreenSpaceAmbientOcclusionQualityLevel,
 };
-use bevy::post_process::bloom::Bloom;
-use bevy::prelude::*;
-use bevy::window::{PresentMode, PrimaryWindow};
-use bevy_egui::egui;
+use one_engine::post_process::bloom::Bloom;
+use one_engine::prelude::*;
+use one_engine::ui::egui;
+use one_engine::window::{PresentMode, PrimaryWindow};
 use std::time::{Duration, Instant};
 
 /// Qualità delle ombre del sole.
@@ -368,7 +368,8 @@ pub fn apply_graphics(
     mut commands: Commands,
     settings: Res<AudioSettings>,
     mut shadow_map: ResMut<DirectionalLightShadowMap>,
-    mut point_map: ResMut<bevy::light::PointLightShadowMap>,
+    mut point_map: ResMut<one_engine::light::PointLightShadowMap>,
+    mut gpu_grass: Option<ResMut<GpuGrassSettings>>,
     cameras: Query<Entity, With<Camera3d>>,
     mut suns: Query<(&mut DirectionalLight, &mut CascadeShadowConfig), With<Sun>>,
     fresh: Query<(), Added<Sun>>,
@@ -480,6 +481,28 @@ pub fn apply_graphics(
             c.remove::<ContrastAdaptiveSharpening>();
         }
     }
+    if let Some(ref mut grass) = gpu_grass {
+        let veg = f32::from(gfx.vegetation) / 100.0;
+        if veg <= 0.05 || gfx.shadows == Shadows::Off {
+            grass.enabled = veg > 0.05 && gfx.grass_distance != 12;
+            grass.blade_count = 16_384;
+            grass.radius = 24.0;
+        } else if gfx.shadows == Shadows::High
+            && (gfx.grass_distance == 0 || gfx.grass_distance >= 42)
+        {
+            grass.enabled = true;
+            grass.blade_count = (131_072.0 * veg.clamp(0.35, 1.0)).round() as u32;
+            grass.radius = 78.0;
+        } else {
+            grass.enabled = true;
+            grass.blade_count = (65_536.0 * veg.clamp(0.35, 1.0)).round() as u32;
+            grass.radius = if gfx.grass_distance == 0 {
+                54.0
+            } else {
+                f32::from(gfx.grass_distance).clamp(26.0, 56.0)
+            };
+        }
+    }
     info!("[GRAFICA] opzioni applicate: {gfx:?}");
     crate::perf::event(crate::perf::Event::Graphics, "opzioni applicate");
 }
@@ -493,7 +516,7 @@ pub fn wants_light_preset(kind: &str) -> bool {
 /// Sistema (prima dello startup, prima di caricare le texture): su una scheda integrata, se la
 /// grafica non è mai stata scelta, propone il preset «Integrata». Una scelta salvata non si tocca.
 pub fn pick_preset_for_adapter(
-    info: Option<Res<bevy::render::renderer::RenderAdapterInfo>>,
+    info: Option<Res<one_engine::render::renderer::RenderAdapterInfo>>,
     mut settings: ResMut<AudioSettings>,
 ) {
     if let Some(info) = info {
@@ -743,7 +766,7 @@ pub fn budget_point_shadows(
 type CulledLitMesh = (
     With<PointLight>,
     With<Mesh3d>,
-    Without<bevy::camera::visibility::NoFrustumCulling>,
+    Without<one_engine::camera::visibility::NoFrustumCulling>,
 );
 
 /// Una luce puntiforme sulla stessa entità di una mesh (sfera di luce, dardi, lanterne) si accende
@@ -756,7 +779,7 @@ fn keep_lit_meshes_visible(mut commands: Commands, lit: Query<Entity, CulledLitM
     for e in &lit {
         commands
             .entity(e)
-            .insert(bevy::camera::visibility::NoFrustumCulling);
+            .insert(one_engine::camera::visibility::NoFrustumCulling);
     }
 }
 
@@ -845,55 +868,7 @@ fn hide_dark_lights(
     }
 }
 
-/// Aggira un difetto di Bevy 0.20.1: `extract_lights` considera solo le luci cambiate in questo
-/// fotogramma e toglie le liste di visibilità delle ombre a tutte le altre, mentre le viste delle
-/// facce esistono ancora e vanno in panic («Failed to get point light visible entities»).
-/// Segnare ogni luce con ombre come cambiata a ogni fotogramma evita il panic.
-fn keep_shadow_lights_extracted(mut lights: Query<&mut PointLight>) {
-    for mut light in &mut lights {
-        if light.shadow_maps_enabled {
-            light.set_changed();
-        }
-    }
-}
-
-/// Aggira un altro difetto di Bevy 0.20.1, nel mondo del render: una luce puntiforme o spot che fa
-/// ombra ha sei viste (una per faccia del cubo; una sola per lo spot). Quando la luce esce dalla
-/// vista della camera, `extract_lights` le toglie `ExtractedPointLight` e `prepare_lights`, che
-/// guarda solo le luci estratte, non toglie più quelle viste: restano finché la luce esiste, cioè
-/// fino al viaggio che rifà la scena. Ogni luce che per un momento aveva fatto ombra lasciava così
-/// sei viste in più, e il render le ripassava tutte a ogni fotogramma: nella prova su Windows del
-/// 2026-11-28 le viste sono salite da 6 a 54 e i tick del render da 849 a 2860, con gli FPS a 2K da
-/// 165 a 80; dopo il viaggio sono tornate a 6. Qui si tolgono le viste delle luci che non sono più
-/// estratte o non fanno più ombra; se la luce torna a fare ombra, `prepare_lights` le ricrea.
-fn drop_stale_light_views(
-    mut commands: Commands,
-    mut lights: Query<(
-        &mut bevy::pbr::PointAndSpotLightViewEntities,
-        Option<&bevy::pbr::ExtractedPointLight>,
-    )>,
-) {
-    for (mut views, light) in &mut lights {
-        if views.is_empty() || light.is_some_and(|l| l.shadow_maps_enabled) {
-            continue;
-        }
-        for view in views.drain(..) {
-            if let Ok(mut view) = commands.get_entity(view) {
-                view.despawn();
-            }
-        }
-    }
-}
-
 pub fn plugin(app: &mut App) {
-    if let Some(render) = app.get_sub_app_mut(bevy::render::RenderApp) {
-        render.add_systems(
-            bevy::render::Render,
-            drop_stale_light_views
-                .in_set(bevy::render::RenderSystems::CreateViews)
-                .before(bevy::pbr::prepare_lights),
-        );
-    }
     app.add_systems(PreStartup, pick_preset_for_adapter)
         .add_systems(
             Update,
@@ -902,7 +877,6 @@ pub fn plugin(app: &mut App) {
                 apply_present_mode,
                 budget_point_shadows,
                 keep_lit_meshes_visible,
-                keep_shadow_lights_extracted.after(budget_point_shadows),
                 hide_dark_lights
                     .after(budget_point_shadows)
                     .run_if(|| !optimization_off("luci-spente")),

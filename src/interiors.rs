@@ -5,7 +5,7 @@
 
 use crate::buildings::{B, Col, Interior};
 use crate::containers::{ContainerKind, ContainerSpot};
-use bevy::prelude::*;
+use one_engine::prelude::*;
 
 const WOOD: Col = [0.42, 0.28, 0.16, 1.0];
 const WOOD_DARK: Col = [0.28, 0.19, 0.11, 1.0];
@@ -450,17 +450,57 @@ fn table(b: &mut B, int: &mut Interior, x: f32, z: f32, y: f32, lx: f32, lz: f32
         Vec3::new(lx, 0.06, lz),
         WOOD,
     );
-    for (sx, sz) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
+    // Fascia perimetrale sotto il piano + gambe tornite collegate da traversa ad H.
+    let ox = lx / 2.0 - 0.08;
+    let oz = lz / 2.0 - 0.08;
+    for sz in [-1.0f32, 1.0] {
         b.cuboid_c(
-            Vec3::new(
-                x + sx * (lx / 2.0 - 0.07),
-                y + 0.365,
-                z + sz * (lz / 2.0 - 0.07),
-            ),
-            Vec3::new(0.09, 0.73, 0.09),
+            Vec3::new(x, top - 0.09, z + sz * oz),
+            Vec3::new((lx - 0.16).max(0.2), 0.07, 0.035),
             WOOD_DARK,
         );
     }
+    for sx in [-1.0f32, 1.0] {
+        b.cuboid_c(
+            Vec3::new(x + sx * ox, top - 0.09, z),
+            Vec3::new(0.035, 0.07, (lz - 0.16).max(0.2)),
+            WOOD_DARK,
+        );
+        b.cuboid_c(
+            Vec3::new(x + sx * ox, y + 0.16, z),
+            Vec3::new(0.045, 0.045, (lz - 0.16).max(0.2)),
+            WOOD_DARK,
+        );
+    }
+    b.cuboid_c(
+        Vec3::new(x, y + 0.16, z),
+        Vec3::new((lx - 0.16).max(0.2), 0.045, 0.05),
+        WOOD_DARK,
+    );
+    for (sx, sz) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
+        b.cuboid_c(
+            Vec3::new(x + sx * ox, y + 0.365, z + sz * oz),
+            Vec3::new(0.085, 0.73, 0.085),
+            WOOD_DARK,
+        );
+    }
+    // Stoviglie di peltro, boccale e pagnotta apparecchiati sul tavolo (solo mesh visiva).
+    let hash = ((x * 13.7 + z * 29.3).sin() * 43758.5).fract().abs();
+    b.cuboid_c(
+        Vec3::new(x - lx * 0.22, top + 0.012, z + lz * 0.16),
+        Vec3::new(0.22, 0.022, 0.22),
+        IRON,
+    );
+    b.cuboid_c(
+        Vec3::new(x - lx * 0.04, top + 0.065, z - lz * 0.14),
+        Vec3::new(0.09, 0.13, 0.09),
+        if hash > 0.5 { IRON } else { WOOD_DARK },
+    );
+    b.cuboid_c(
+        Vec3::new(x + lx * 0.20, top + 0.042, z + 0.02),
+        Vec3::new(0.20, 0.085, 0.14),
+        STRAW,
+    );
 }
 
 fn bench(b: &mut B, int: &mut Interior, x: f32, z: f32, y: f32, lx: f32) {
@@ -493,9 +533,22 @@ pub(crate) fn chest(b: &mut B, int: &mut Interior, x: f32, z: f32, y: f32) {
         Vec3::new(0.85, 0.52, 0.5),
         WOOD,
     );
+    // Coperchio bombato con fasce in ferro battuto, cantonali e bocchetta della serratura.
+    b.cuboid_c(
+        Vec3::new(x, y + 0.535, z),
+        Vec3::new(0.87, 0.05, 0.52),
+        WOOD_DARK,
+    );
+    for sx in [-0.31f32, 0.31] {
+        b.cuboid_c(
+            Vec3::new(x + sx, y + 0.28, z),
+            Vec3::new(0.045, 0.56, 0.525),
+            IRON,
+        );
+    }
     b.cuboid_c(
         Vec3::new(x, y + 0.42, z + 0.26),
-        Vec3::new(0.14, 0.14, 0.04),
+        Vec3::new(0.13, 0.15, 0.035),
         IRON,
     );
     container(int, Vec3::new(x, y + 0.62, z), ContainerKind::Chest);
@@ -510,9 +563,29 @@ fn wardrobe(b: &mut B, int: &mut Interior, x: f32, z: f32, y: f32, facing: f32) 
         Vec3::new(1.0, 1.9, 0.5),
         WOOD_DARK,
     );
+    // Cappello modanato superiore, bugne delle due ante e cerniere/pomelli in ferro.
     b.cuboid_c(
-        Vec3::new(x, y + 1.0, z + facing * 0.26),
-        Vec3::new(0.02, 1.7, 0.02),
+        Vec3::new(x, y + 1.93, z + facing * 0.015),
+        Vec3::new(1.08, 0.07, 0.56),
+        WOOD_DARK,
+    );
+    for sx in [-0.24f32, 0.24] {
+        b.cuboid_c(
+            Vec3::new(x + sx, y + 0.96, z + facing * 0.255),
+            Vec3::new(0.38, 1.62, 0.025),
+            WOOD,
+        );
+        for hy in [0.38f32, 1.54] {
+            b.cuboid_c(
+                Vec3::new(x + sx * 1.85, y + hy, z + facing * 0.265),
+                Vec3::new(0.07, 0.04, 0.02),
+                IRON,
+            );
+        }
+    }
+    b.cuboid_c(
+        Vec3::new(x, y + 1.0, z + facing * 0.265),
+        Vec3::new(0.025, 1.72, 0.025),
         IRON,
     );
     container(
@@ -702,16 +775,43 @@ fn bed(b: &mut B, int: &mut Interior, r: &Room, x: f32, z: f32, head: Vec3, tint
         axis(1.95, 0.95) + Vec3::Y * 0.4,
         WOOD_DARK,
     );
-    b.force = Some(crate::pbr::Mat::Cloth);
-    b.cuboid_c(c + Vec3::Y * 0.46, axis(1.87, 0.87) + Vec3::Y * 0.14, LINEN);
+    // Testiera e pediera in legno intagliato con colonnine d'angolo (dentro l'ingombro del letto).
+    let side_vec = Vec3::new(head.z.abs(), 0.0, head.x.abs());
     b.cuboid_c(
-        c - head * 0.34 + Vec3::Y * 0.56,
-        axis(1.2, 0.97) + Vec3::Y * 0.08,
-        BLANKET[tint % 4],
+        c + head * 0.93 + Vec3::Y * 0.66,
+        axis(0.07, 0.93) + Vec3::Y * 0.44,
+        WOOD_DARK,
     );
     b.cuboid_c(
-        c + head * 0.72 + Vec3::Y * 0.59,
-        axis(0.38, 0.7) + Vec3::Y * 0.12,
+        c - head * 0.93 + Vec3::Y * 0.52,
+        axis(0.07, 0.93) + Vec3::Y * 0.20,
+        WOOD_DARK,
+    );
+    for (end_s, post_h) in [(1.0f32, 0.92f32), (-1.0, 0.66)] {
+        for lat_s in [-1.0f32, 1.0] {
+            b.cuboid_c(
+                c + head * (end_s * 0.93) + side_vec * (lat_s * 0.44) + Vec3::Y * (post_h * 0.5),
+                Vec3::new(0.085, post_h, 0.085),
+                WOOD,
+            );
+        }
+    }
+    b.force = Some(crate::pbr::Mat::Cloth);
+    b.cuboid_c(c + Vec3::Y * 0.46, axis(1.85, 0.87) + Vec3::Y * 0.14, LINEN);
+    b.cuboid_c(
+        c - head * 0.30 + Vec3::Y * 0.56,
+        axis(1.18, 0.94) + Vec3::Y * 0.08,
+        BLANKET[tint % 4],
+    );
+    // Risvolto del lenzuolo ripiegato sopra la coperta + cuscino imbottito.
+    b.cuboid_c(
+        c + head * 0.32 + Vec3::Y * 0.57,
+        axis(0.16, 0.93) + Vec3::Y * 0.085,
+        LINEN,
+    );
+    b.cuboid_c(
+        c + head * 0.68 + Vec3::Y * 0.59,
+        axis(0.36, 0.70) + Vec3::Y * 0.12,
         LINEN,
     );
     b.force = None;
@@ -779,12 +879,31 @@ fn hearth_back(b: &mut B, int: &mut Interior, r: &Room) {
         Vec3::new(xr, y + 1.8, zf),
         STONE_FIRE,
     );
-    // Architrave di legno sulla bocca.
+    // Architrave di legno sulla bocca + mensola del camino su modiglioni in pietra e alari in ferro.
     b.cuboid(
         Vec3::new(xl - 0.04, mouth_top - 0.02, zf - 0.02),
         Vec3::new(xr + 0.04, mouth_top + 0.14, zf + 0.06),
         WOOD_DARK,
     );
+    b.cuboid(
+        Vec3::new(xl - 0.08, mouth_top + 0.14, zf - 0.04),
+        Vec3::new(xr + 0.08, mouth_top + 0.22, zf + 0.14),
+        STONE_FIRE,
+    );
+    for sx in [xl + 0.10, xr - 0.10] {
+        b.cuboid_c(
+            Vec3::new(sx, mouth_top + 0.08, zf + 0.09),
+            Vec3::new(0.10, 0.12, 0.10),
+            STONE_FIRE,
+        );
+    }
+    for sx in [-0.22f32, 0.22] {
+        b.cuboid_c(
+            Vec3::new(x + sx, y + 0.17, z + 0.04),
+            Vec3::new(0.04, 0.14, 0.28),
+            IRON,
+        );
+    }
     // Dentro la bocca: fuliggine sul fondo e sul cielo del focolare, ceppi sul piano.
     b.force = Some(crate::pbr::Mat::Plain);
     b.quad(
@@ -818,6 +937,20 @@ fn home_floor(b: &mut B, int: &mut Interior, r: &Room, floor: usize, seed: u32) 
     let y = r.y;
     let tint = seed as usize;
     let mid = r.z(0.5);
+    // Travi del soffitto a vista in quercia scura sotto il solaio superiore.
+    let joist_y = y + 2.5 - SLAB - 0.045;
+    let span_x = r.x1 - r.x0;
+    if span_x > 1.8 {
+        let count = ((span_x / 1.15).round() as usize).max(2);
+        for ji in 1..count {
+            let jx = r.x0 + span_x * (ji as f32 / count as f32);
+            b.cuboid_c(
+                Vec3::new(jx, joist_y, mid),
+                Vec3::new(0.11, 0.09, (r.z1 - r.z0 - 0.12).max(0.4)),
+                WOOD_DARK,
+            );
+        }
+    }
     if floor == 0 {
         hearth_back(b, int, r);
         let x = r.x1 - 1.0;

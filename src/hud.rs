@@ -7,8 +7,8 @@ use crate::combat::EnemyHealth;
 use crate::entities::Enemy;
 use crate::inventory::Inventory;
 use crate::player::PlayerHealth;
-use bevy::prelude::*;
-use bevy_egui::egui;
+use one_engine::prelude::*;
+use one_engine::ui::egui;
 
 /// Colori delle tre riserve: (pieno, scuro di fondo).
 const HEALTH_COLOR: egui::Color32 = egui::Color32::from_rgb(196, 58, 52);
@@ -415,49 +415,38 @@ type Occludable = Or<(With<crate::entities::Npc>, With<crate::entities::Enemy>)>
 pub fn update_occlusion(
     cameras: Query<&GlobalTransform, With<Camera3d>>,
     targets: Query<(Entity, &GlobalTransform), Occludable>,
-    spatial: avian3d::prelude::SpatialQuery,
+    spatial: one_engine::physics::prelude::SpatialQuery,
     blockers: Query<(), With<crate::camera::BlocksCamera>>,
     mut occluded: ResMut<Occluded>,
     barks: Res<crate::quests::Barks>,
-    mut found: Local<bevy::utils::Parallel<Vec<Entity>>>,
 ) {
     occluded.0.clear();
     let Ok(cam) = cameras.single() else {
         return;
     };
     let origin = cam.translation();
-    // Fase 5: i raggi servono solo a chi può avere una targhetta (entro LABEL_DIST dal giocatore,
-    // con la camera qualche metro dietro) o un fumetto. Prima si lanciavano per tutti gli abitanti
-    // e i nemici dell'isola, tre a testa, a ogni fotogramma.
     let all = crate::graphics::optimization_off("occlusione-vicina");
     let near = LABEL_DIST + 15.0;
-    // I raggi di ogni personaggio sono indipendenti: si lanciano in parallelo e si raccolgono
-    // in liste per thread; l'insieme risultante è lo stesso del ciclo in serie (ADR 0056).
-    targets.par_iter().for_each(|(e, t)| {
+    let filter = SpatialQueryFilter::default();
+    for (e, t) in &targets {
         if !all && t.translation().distance(origin) > near && !barks.has(e) {
-            return;
+            continue;
         }
         let hidden = [0.3, 0.9, 1.4].into_iter().all(|h| {
             let to = t.translation() + Vec3::Y * h - origin;
             let dist = to.length();
             Dir3::new(to).is_ok_and(|d| {
                 spatial
-                    .cast_ray_predicate(
-                        origin,
-                        d,
-                        dist,
-                        true,
-                        &avian3d::prelude::SpatialQueryFilter::default(),
-                        &|ent| blockers.contains(ent),
-                    )
+                    .cast_ray_predicate(origin, d, dist, true, &filter, &|ent| {
+                        blockers.contains(ent)
+                    })
                     .is_some_and(|hit| hit.distance < dist - 0.15)
             })
         });
         if hidden {
-            found.borrow_local_mut().push(e);
+            occluded.0.insert(e);
         }
-    });
-    occluded.0.extend(found.drain());
+    }
 }
 
 /// Altezza (m, sopra il centro) del punto di ancoraggio della targhetta del

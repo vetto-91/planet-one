@@ -1,12 +1,15 @@
+[workspace]
+members = [".", "crates/one_engine", "crates/one_engine/macros"]
+
 [package]
 name = "planet-one"
-version = "0.0.100"
+version = "0.0.101"
 edition = "2024"
-description = "Planet One — RPG 3D open source, cel-shaded (Rust + Bevy)"
+description = "Planet One — RPG 3D open source PBR HDR (Rust + OneEngine)"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/vetto-91/planet-one"
 readme = "README.md"
-keywords = ["gamedev", "rpg", "bevy"]
+keywords = ["gamedev", "rpg", "one-engine", "wgpu"]
 categories = ["game"]
 
 # Nota versioning: il formato del progetto è vMAJOR.MINOR.FEATURE.BUGFIX
@@ -16,12 +19,11 @@ categories = ["game"]
 # Fase 5: `cargo build --release --features profiling` scrive i tempi di ogni sistema in un file
 # trace-*.json (formato di Chrome), da riassumere con scripts/riassumi_trace.py.
 [features]
-profiling = ["bevy/trace_chrome"]
+profiling = []
 
 [dependencies]
-bevy = { version = "0.20.1", features = ["file_watcher", "wav", "jpeg"] }
-avian3d = { version = "0.8.0", features = ["debug-plugin"] }
-bevy_egui = "0.43.1"
+one_engine = { path = "crates/one_engine" }
+rayon = "1.12.0"
 ureq = { version = "2", default-features = false }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"

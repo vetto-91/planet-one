@@ -16,8 +16,8 @@
 use crate::combat::CombatState;
 use crate::scene::{Ground, SceneNode};
 use crate::skills::{self, Skill};
-use avian3d::prelude::*;
-use bevy::prelude::*;
+use one_engine::physics::prelude::*;
+use one_engine::prelude::*;
 
 /// Marker del corpo del giocatore.
 #[derive(Component)]
@@ -885,16 +885,26 @@ pub fn turn_lean_target(yaw_rate: f32, speed: f32, grounded_upright: bool) -> f3
 ///   (comportamento standard RPG), oppure verso la direzione della camera
 ///   quando il player è fermo, così il "naso" punta verso il crosshair.
 /// - In 1a persona: il corpo (senza testa) ruota con lo yaw della camera, sempre dritto.
+#[allow(clippy::type_complexity)]
 pub fn facing(
-    mut visuals: Query<&mut Transform, With<PlayerVisual>>,
-    players: Query<(&LinearVelocity, &GroundedState), With<Player>>,
+    mut visuals: Query<&mut Transform, (With<PlayerVisual>, Without<Player>)>,
+    players: Query<
+        (&Transform, &LinearVelocity, &GroundedState),
+        (With<Player>, Without<PlayerVisual>),
+    >,
     orbit: Res<crate::camera::OrbitCamera>,
     time: Res<Time>,
+    mut atmo: Option<ResMut<AtmosphereRenderSettings>>,
     // (yaw precedente, piega laterale filtrata, era a terra, max caduta verticale, flessione atterraggio)
     mut kin: Local<(Option<f32>, f32, bool, f32, f32)>,
 ) {
     let dt = time.delta_secs().max(1e-4);
     let mode = orbit.mode;
+    if let Ok((p_tf, ..)) = players.single()
+        && let Some(ref mut atmo) = atmo
+    {
+        atmo.player_world_pos = p_tf.translation;
+    }
 
     // In 1a persona il corpo gira con lo sguardo ma resta dritto: guardando in basso non si piega
     // in avanti (si vedrebbe la schiena; ADR 0059).
@@ -911,7 +921,7 @@ pub fn facing(
 
     // 3a persona: se ci si muove, ruota verso la direzione del movimento;
     // se fermi, ruota verso la direzione della camera (verso il crosshair).
-    let Ok((velocity, state)) = players.single() else {
+    let Ok((_, velocity, state)) = players.single() else {
         return;
     };
     let horizontal = Vec2::new(velocity.x, velocity.z);

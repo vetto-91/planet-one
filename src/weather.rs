@@ -8,11 +8,11 @@
 use crate::audio::AudioSettings;
 use crate::daynight::{GameClock, GameDate};
 use crate::seasons::Wind;
-use avian3d::prelude::*;
-use bevy::audio::{AudioSink, AudioSource, Volume};
-use bevy::light::NotShadowCaster;
-use bevy::pbr::{DistanceFog, FogFalloff};
-use bevy::prelude::*;
+use one_engine::audio::{AudioSink, AudioSource, Volume};
+use one_engine::light::NotShadowCaster;
+use one_engine::pbr::{DistanceFog, FogFalloff};
+use one_engine::physics::prelude::*;
+use one_engine::prelude::*;
 
 /// Tipo di meteo.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -264,6 +264,7 @@ pub fn update_weather(
     mut state: ResMut<WeatherState>,
     mut cover: ResMut<SnowCover>,
     mut wind: ResMut<Wind>,
+    mut atmo: Option<ResMut<AtmosphereRenderSettings>>,
     spatial: SpatialQuery,
     cameras: Query<&GlobalTransform, With<Camera3d>>,
     players: Query<(), With<crate::player::Player>>,
@@ -338,6 +339,15 @@ pub fn update_weather(
         Vec2::new(0.93, 0.36)
     };
     wind.0 = dir * state.wind;
+    if let Some(ref mut atmo) = atmo {
+        atmo.cloud_coverage = (0.18 + state.cloud * 0.78).clamp(0.12, 0.96);
+        atmo.cloud_density = (0.68 + state.cloud * 0.52 + state.rain * 0.25).clamp(0.45, 1.45);
+        atmo.cloud_shadow_strength =
+            ((0.22 + state.cloud * 0.44) * (1.0 - state.fog * 0.7)).clamp(0.0, 0.65);
+        atmo.rain_intensity = state.rain.clamp(0.0, 1.0);
+        atmo.wind_dir = dir;
+        atmo.wind_strength = state.wind;
+    }
 
     // Lampi e tuoni durante il temporale.
     if kind == Kind::Storm && active && state.rain > 0.5 {
@@ -895,6 +905,7 @@ pub fn update_surface_wetness(
     mut materials: ResMut<Assets<StandardMaterial>>,
     surfaces: Query<(&crate::pbr::WetSurface, &MeshMaterial3d<StandardMaterial>)>,
     fresh: Query<(), Added<crate::pbr::WetSurface>>,
+    mut atmo: Option<ResMut<AtmosphereRenderSettings>>,
     mut wetness: Local<f32>,
     mut last_step: Local<i32>,
 ) {
@@ -906,6 +917,9 @@ pub fn update_surface_wetness(
     *wetness += (target - *wetness) * (1.0 - (-dt * rate).exp());
     if *wetness < 0.004 && target == 0.0 {
         *wetness = 0.0;
+    }
+    if let Some(ref mut atmo) = atmo {
+        atmo.wetness = (*wetness).clamp(0.0, 1.0);
     }
     let step = (*wetness * 50.0).round() as i32;
     if step == *last_step && fresh.is_empty() {

@@ -15,7 +15,7 @@
 //! velocità del corpo.
 
 use crate::animation::Animator;
-use bevy::prelude::*;
+use one_engine::prelude::*;
 use std::f32::consts::{PI, TAU};
 
 /// Durata (s) della dissolvenza fra una posa e l'altra.
@@ -640,8 +640,8 @@ pub fn plugin(app: &mut App) {
     app.add_systems(Update, (build_rigs, sleepers)).add_systems(
         PostUpdate,
         apply_poses
-            .after(bevy::app::AnimationSystems)
-            .before(bevy::transform::TransformSystems::Propagate),
+            .after(one_engine::app::AnimationSystems)
+            .before(one_engine::transform::TransformSystems::Propagate),
     );
 }
 

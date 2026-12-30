@@ -14,9 +14,9 @@
 use crate::entities::{Enemy, Npc};
 use crate::player::Player;
 use crate::stance::Stance;
-use avian3d::prelude::*;
-use bevy::prelude::*;
-use bevy_egui::egui;
+use one_engine::physics::prelude::*;
+use one_engine::prelude::*;
+use one_engine::ui::egui;
 use std::collections::HashMap;
 
 /// Quanto vede un osservatore (m) se si è in piedi, alla luce del giorno.
@@ -136,7 +136,14 @@ pub fn observe(
     ),
     spatial: SpatialQuery,
     mut awareness: ResMut<Awareness>,
-    players: Query<(Entity, &GlobalTransform, &avian3d::prelude::LinearVelocity), With<Player>>,
+    players: Query<
+        (
+            Entity,
+            &GlobalTransform,
+            &one_engine::physics::prelude::LinearVelocity,
+        ),
+        With<Player>,
+    >,
     observers: Query<
         (
             Entity,

@@ -32,9 +32,9 @@
 
 use crate::camera::OrbitCamera;
 use crate::player::{Player, PlayerHealth};
-use bevy::diagnostic::{DiagnosticsStore, FrameTimeDiagnosticsPlugin};
-use bevy::prelude::*;
-use bevy::render::view::screenshot::{Screenshot, save_to_disk};
+use one_engine::diagnostic::{DiagnosticsStore, FrameTimeDiagnosticsPlugin};
+use one_engine::prelude::*;
+use one_engine::render::view::screenshot::{Screenshot, save_to_disk};
 use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::path::PathBuf;
@@ -491,7 +491,7 @@ pub fn evaluate(state: &Value, expr: &str) -> Result<(), String> {
 
 /// Pannelli egui che il pilota comanda passando dalla logica del gioco (egui non riceve i tasti
 /// simulati in `ButtonInput`): negozio, mobili, chiusura dei pannelli.
-#[derive(bevy::ecs::system::SystemParam)]
+#[derive(one_engine::ecs::system::SystemParam)]
 pub struct PilotUi<'w, 's> {
     shop: ResMut<'w, crate::shop::ShopState>,
     containers: ResMut<'w, crate::containers::Containers>,
@@ -1028,7 +1028,7 @@ pub fn take_photos(
 /// Quante cose vive tiene il gioco: asset caricati e entità che costano a ogni fotogramma (mesh,
 /// luci, suoni). Servono a trovare ciò che cresce durante una partita lunga e fa calare gli FPS.
 fn resource_counts(world: &mut World) -> Value {
-    fn count<F: bevy::ecs::query::QueryFilter>(world: &mut World) -> usize {
+    fn count<F: one_engine::ecs::query::QueryFilter>(world: &mut World) -> usize {
         world.query_filtered::<(), F>().iter(world).count()
     }
     let assets = |world: &World| {
@@ -1098,15 +1098,15 @@ pub fn snapshot(world: &mut World) -> Value {
             .get_resource::<crate::terrain::TerrainField>()
             .map(|f| f.height_at(p.x, p.z))
     };
-    let mut q = world.query_filtered::<(&Transform, &PlayerHealth), With<Player>>();
+    let q = world.query_filtered::<(&Transform, &PlayerHealth), With<Player>>();
     let player = q
         .iter(world)
         .next()
         .map(|(t, hp)| (t.translation, hp.current, hp.max));
     let pos = player.map_or(Vec3::ZERO, |p| p.0);
-    let mut grounded = world.query_filtered::<&crate::player::GroundedState, With<Player>>();
+    let grounded = world.query_filtered::<&crate::player::GroundedState, With<Player>>();
     let on_ground = grounded.iter(world).next().map(|g| g.grounded_now);
-    let mut anims =
+    let anims =
         world.query_filtered::<&crate::animation::Animator, With<crate::player::PlayerVisual>>();
     let anim = anims.iter(world).next().map(|a| a.current_clip());
     let quest = world.resource::<crate::quests::denaro_rubato::QuestState>();
@@ -1216,7 +1216,7 @@ pub fn snapshot(world: &mut World) -> Value {
     });
     // Dintorni (25 m): personaggi, nemici e oggetti con stato.
     let mut near: Vec<(f32, Value)> = Vec::new();
-    let mut npcs = world.query::<(
+    let npcs = world.query::<(
         &GlobalTransform,
         &crate::entities::Npc,
         Option<&crate::villagers::Villager>,
@@ -1246,7 +1246,7 @@ pub fn snapshot(world: &mut World) -> Value {
         }
     }
     // Tutti gli abitanti, ovunque siano: servono a trovare chi resta bloccato.
-    let mut folks = world.query::<(
+    let folks = world.query::<(
         &GlobalTransform,
         &crate::entities::Npc,
         &crate::villagers::Villager,
@@ -1267,7 +1267,7 @@ pub fn snapshot(world: &mut World) -> Value {
             })
         })
         .collect();
-    let mut enemies = world.query::<(&GlobalTransform, &crate::combat::EnemyHealth)>();
+    let enemies = world.query::<(&GlobalTransform, &crate::combat::EnemyHealth)>();
     for (g, hp) in enemies.iter(world) {
         let p = g.translation();
         let dist = p.distance(pos);
@@ -1283,7 +1283,7 @@ pub fn snapshot(world: &mut World) -> Value {
             ));
         }
     }
-    let mut props = world.query::<(
+    let props = world.query::<(
         &GlobalTransform,
         &crate::hut::PropKind,
         &crate::hut::PropState,
@@ -1501,7 +1501,7 @@ pub fn snapshot(world: &mut World) -> Value {
         .next()
         .and_then(|c| c.physical_target_size());
     let window = world
-        .query_filtered::<&Window, With<bevy::window::PrimaryWindow>>()
+        .query_filtered::<&Window, With<one_engine::window::PrimaryWindow>>()
         .iter(world)
         .next()
         .map(|w| w.physical_width());
@@ -1521,7 +1521,7 @@ pub fn snapshot(world: &mut World) -> Value {
     // Le luci puntiformi (Fase 5): quante ce ne sono, quante visibili (le estrae il render) e quante
     // accese davvero (intensità sopra zero), più quelle che fanno ombra.
     let (mut total, mut visible, mut lit, mut shadows) = (0, 0, 0, 0);
-    let mut lights = world.query::<(&PointLight, &InheritedVisibility)>();
+    let lights = world.query::<(&PointLight, &InheritedVisibility)>();
     for (l, v) in lights.iter(world) {
         total += 1;
         if v.get() {
@@ -1673,7 +1673,10 @@ pub fn start_autopilot(mut pilot: ResMut<Autopilot>, mut time: ResMut<Time<Virtu
 pub fn plugin(app: &mut App) {
     app.init_resource::<Autopilot>()
         .add_systems(Startup, start_autopilot)
-        .add_systems(PreUpdate, run_autopilot.after(bevy::input::InputSystems))
+        .add_systems(
+            PreUpdate,
+            run_autopilot.after(one_engine::input::InputSystems),
+        )
         .add_systems(
             Update,
             (

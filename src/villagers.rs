@@ -10,8 +10,8 @@ use crate::entities::{DialogState, Interactable, Npc, NpcMode};
 use crate::scene::SceneNode;
 use crate::terrain::TerrainField;
 use crate::village::{Road, VillageInfo};
-use avian3d::prelude::*;
-use bevy::prelude::*;
+use one_engine::physics::prelude::*;
+use one_engine::prelude::*;
 use std::collections::VecDeque;
 
 #[cfg(test)]
@@ -1988,7 +1988,7 @@ pub fn upright_spears(
         let rot = yaw * Quat::from_rotation_x(-0.12);
         let grip = bone.translation() + ahead * 0.05;
         let center = grip + rot * Vec3::Y * 0.42;
-        let world = bevy::math::Affine3A::from_rotation_translation(rot, center);
+        let world = one_engine::math::Affine3A::from_rotation_translation(rot, center);
         let local = bone.affine().inverse() * world;
         let want = Transform::from_matrix(local.into());
         if tf.translation.distance(want.translation) > 1e-4
@@ -2085,8 +2085,8 @@ pub fn plugin(app: &mut App) {
     app.add_systems(
         PostUpdate,
         bend_spear_arms
-            .after(bevy::app::AnimationSystems)
-            .before(bevy::transform::TransformSystems::Propagate),
+            .after(one_engine::app::AnimationSystems)
+            .before(one_engine::transform::TransformSystems::Propagate),
     );
     app.add_systems(
         Update,

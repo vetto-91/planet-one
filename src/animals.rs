@@ -15,12 +15,12 @@ use crate::village::VillageInfo;
 use crate::water::IslandSpec;
 use crate::weather::{Noise, WeatherState};
 use crate::world_props::hash01;
-use avian3d::prelude::*;
-use bevy::asset::RenderAssetUsages;
-use bevy::light::NotShadowCaster;
-use bevy::mesh::{Indices, PrimitiveTopology};
-use bevy::prelude::*;
-use bevy::world_serialization::WorldInstanceReady;
+use one_engine::asset::RenderAssetUsages;
+use one_engine::light::NotShadowCaster;
+use one_engine::mesh::{Indices, PrimitiveTopology};
+use one_engine::physics::prelude::*;
+use one_engine::prelude::*;
+use one_engine::world_serialization::WorldInstanceReady;
 use std::f32::consts::{PI, TAU};
 use std::time::Duration;
 
@@ -433,7 +433,7 @@ fn lofted_body_mesh(rings: &[(f32, f32, f32, f32, f32)], segs: usize) -> Mesh {
 fn hen_comb_wattle_mesh() -> Mesh {
     let (mut pos, mut nor, mut idx) = (Vec::new(), Vec::new(), Vec::new());
     let mut add_part = |part: Mesh, tf: Transform| {
-        use bevy::mesh::VertexAttributeValues;
+        use one_engine::mesh::VertexAttributeValues;
         let (Some(VertexAttributeValues::Float32x3(p)), Some(VertexAttributeValues::Float32x3(n))) = (
             part.attribute(Mesh::ATTRIBUTE_POSITION),
             part.attribute(Mesh::ATTRIBUTE_NORMAL),
@@ -486,7 +486,7 @@ fn hen_comb_wattle_mesh() -> Mesh {
 fn hen_beak_legs_mesh() -> Mesh {
     let (mut pos, mut nor, mut idx) = (Vec::new(), Vec::new(), Vec::new());
     let mut add_part = |part: Mesh, tf: Transform| {
-        use bevy::mesh::VertexAttributeValues;
+        use one_engine::mesh::VertexAttributeValues;
         let (Some(VertexAttributeValues::Float32x3(p)), Some(VertexAttributeValues::Float32x3(n))) = (
             part.attribute(Mesh::ATTRIBUTE_POSITION),
             part.attribute(Mesh::ATTRIBUTE_NORMAL),
@@ -617,7 +617,7 @@ fn setup(
 /// Morbidezza anatomica sui modelli `.glb` sfaccettati: salda le normali dei vertici coincidenti
 /// entro 75° di piega e genera UV corporee + tangenti per la micro-mappa di lana o pelo.
 fn smooth_grazer_mesh(mesh: &mut Mesh, assign_body_uv: bool) {
-    use bevy::mesh::VertexAttributeValues;
+    use one_engine::mesh::VertexAttributeValues;
     let (Some(pos), Some(old_nor)) = (
         mesh.attribute(Mesh::ATTRIBUTE_POSITION).and_then(|a| {
             if let VertexAttributeValues::Float32x3(v) = a {

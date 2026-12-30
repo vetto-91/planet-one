@@ -5,8 +5,8 @@
 //! - chi si scotta dice «ahi», «oooh», «caldo caldo», «brucia»…: clip di Piper con la voce del
 //!   giocatore (profilo «Giocatore», `scripts/gen_voci_giocatore.py`).
 
-use bevy::audio::Volume;
-use bevy::prelude::*;
+use one_engine::audio::Volume;
+use one_engine::prelude::*;
 use std::sync::Mutex;
 
 /// Le esclamazioni del giocatore che si scotta, come i file in `assets/audio/voci/giocatore/`.

@@ -12,8 +12,8 @@
 
 use crate::quests::missions::Missions;
 use crate::region::Region;
-use avian3d::prelude::*;
-use bevy::prelude::*;
+use one_engine::physics::prelude::*;
+use one_engine::prelude::*;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// La fonte a gradoni sul continente (centro), a una trentina di metri dal porto.

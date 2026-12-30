@@ -7,7 +7,7 @@
 use crate::quests::missions::Missions;
 use crate::region::Region;
 use crate::terrain::TerrainField;
-use bevy::prelude::*;
+use one_engine::prelude::*;
 
 /// Come si presenta una cassa della trama.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -435,8 +435,8 @@ fn talking_stones(
                     Transform::from_xyz(at.x, ground, at.y)
                         .with_rotation(Quat::from_rotation_y(i as f32 * 1.7)),
                     Visibility::default(),
-                    avian3d::prelude::RigidBody::Static,
-                    avian3d::prelude::Collider::sphere(0.7),
+                    one_engine::physics::prelude::RigidBody::Static,
+                    one_engine::physics::prelude::Collider::sphere(0.7),
                 ))
                 .id();
             let body = commands

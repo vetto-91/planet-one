@@ -8,8 +8,8 @@ use crate::entities::DialogState;
 use crate::figure::{CLIPS, CharacterAnims};
 use crate::inventory::{Equipment, ItemKind};
 use crate::player::{GroundedState, Player, PlayerHealth, PlayerVisual};
-use avian3d::prelude::LinearVelocity;
-use bevy::prelude::*;
+use one_engine::physics::prelude::LinearVelocity;
+use one_engine::prelude::*;
 use std::time::Duration;
 
 /// Stato di animazione: ciascuno corrisponde a una clip di `CLIPS`.

@@ -13,10 +13,10 @@ use crate::{
         denaro_rubato::{QuestStage, QuestState},
     },
 };
-use bevy::diagnostic::{DiagnosticsStore, FrameTimeDiagnosticsPlugin};
-use bevy::ecs::system::SystemParam;
-use bevy::prelude::*;
-use bevy_egui::{EguiContexts, egui};
+use one_engine::diagnostic::{DiagnosticsStore, FrameTimeDiagnosticsPlugin};
+use one_engine::ecs::system::SystemParam;
+use one_engine::prelude::*;
+use one_engine::ui::{EguiContexts, egui};
 
 /// Risorsa che decide se mostrare il contatore FPS (default: sì).
 #[derive(Resource)]

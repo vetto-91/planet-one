@@ -3,8 +3,8 @@
 //! testa nei solai, il test lo dice e indica dove.
 
 use crate::buildings::{Interior, model};
-use avian3d::prelude::*;
-use bevy::prelude::*;
+use one_engine::physics::prelude::*;
+use one_engine::prelude::*;
 use std::time::Duration;
 
 /// Velocità del passo d'abitante (m/s); le prove di corsa usano quella del giocatore in scatto.
@@ -132,18 +132,13 @@ pub fn can_walk(int: &Interior, path: &[Vec3]) -> Result<(), String> {
 /// fisici di fila fatti senza appoggio.
 pub fn can_walk_at(int: &Interior, path: &[Vec3], speed: f32) -> Result<u32, String> {
     let mut app = App::new();
-    app.add_plugins((
-        MinimalPlugins,
-        TransformPlugin,
-        AssetPlugin::default(),
-        PhysicsPlugins::default(),
-    ))
-    .init_asset::<Mesh>()
-    .insert_resource(Time::<Fixed>::from_seconds(STEP as f64))
-    .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
-        Duration::from_secs_f32(STEP),
-    ))
-    .add_systems(FixedUpdate, walk);
+    app.add_plugins((MinimalPlugins, TransformPlugin, AssetPlugin, PhysicsPlugins))
+        .init_asset::<Mesh>()
+        .insert_resource(Time::<Fixed>::from_seconds(STEP as f64))
+        .insert_resource(one_engine::time::TimeUpdateStrategy::ManualDuration(
+            Duration::from_secs_f32(STEP),
+        ))
+        .add_systems(FixedUpdate, walk);
     for (c, rot, s) in &int.ramps {
         app.world_mut().spawn((
             RigidBody::Static,
@@ -553,18 +548,13 @@ fn climb(
 /// 0,8 m; restituisce la quota dei piedi dopo 8 secondi.
 pub fn enemy_climbs(rise: f32, steps: usize) -> f32 {
     let mut app = App::new();
-    app.add_plugins((
-        MinimalPlugins,
-        TransformPlugin,
-        AssetPlugin::default(),
-        PhysicsPlugins::default(),
-    ))
-    .init_asset::<Mesh>()
-    .insert_resource(Time::<Fixed>::from_seconds(STEP as f64))
-    .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
-        Duration::from_secs_f32(STEP),
-    ))
-    .add_systems(FixedUpdate, climb);
+    app.add_plugins((MinimalPlugins, TransformPlugin, AssetPlugin, PhysicsPlugins))
+        .init_asset::<Mesh>()
+        .insert_resource(Time::<Fixed>::from_seconds(STEP as f64))
+        .insert_resource(one_engine::time::TimeUpdateStrategy::ManualDuration(
+            Duration::from_secs_f32(STEP),
+        ))
+        .add_systems(FixedUpdate, climb);
     // Prato largo sotto, poi i gradini pieni fino a terra.
     app.world_mut().spawn((
         RigidBody::Static,

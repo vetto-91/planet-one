@@ -2,9 +2,9 @@
 
 use crate::inventory::{Equipment, ItemKind};
 use crate::player::PlayerVisual;
-use bevy::asset::RenderAssetUsages;
-use bevy::mesh::{Indices, PrimitiveTopology};
-use bevy::prelude::*;
+use one_engine::asset::RenderAssetUsages;
+use one_engine::mesh::{Indices, PrimitiveTopology};
+use one_engine::prelude::*;
 
 /// Marker dei pezzi impugnati (arma e scudo).
 #[derive(Component)]
@@ -109,7 +109,7 @@ pub fn first_person_weapon(
     orbit: Res<crate::camera::OrbitCamera>,
     equip: Res<Equipment>,
     cameras: Query<Entity, With<Camera3d>>,
-    players: Query<&avian3d::prelude::LinearVelocity, With<crate::player::Player>>,
+    players: Query<&one_engine::physics::prelude::LinearVelocity, With<crate::player::Player>>,
     mut held: Query<(&mut Visibility, Option<&Children>), With<HeldWeapon>>,
     parts: Query<(&Mesh3d, &MeshMaterial3d<StandardMaterial>, &Transform), Without<ViewModel>>,
     mut views: Query<(Entity, &ViewModel, &mut Transform), Without<HeldWeapon>>,
@@ -179,7 +179,7 @@ pub fn first_person_weapon(
                 mesh.clone(),
                 mat.clone(),
                 *tf,
-                bevy::light::NotShadowCaster,
+                one_engine::light::NotShadowCaster,
                 ChildOf(root),
             ));
         }
@@ -477,14 +477,14 @@ pub fn carried_lantern(
                 ..default()
             },
             Transform::from_translation(at),
-            bevy::light::NotShadowCaster,
+            one_engine::light::NotShadowCaster,
         ))
         .with_children(|c| {
             c.spawn((
                 Mesh3d(cage),
                 MeshMaterial3d(lantern_iron),
                 Transform::default(),
-                bevy::light::NotShadowCaster,
+                one_engine::light::NotShadowCaster,
             ));
         });
     info!("[INVENTORY] lanterna di Tiro accesa");

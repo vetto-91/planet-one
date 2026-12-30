@@ -9,7 +9,7 @@
 
 use std::sync::Mutex;
 
-use bevy::prelude::*;
+use one_engine::prelude::*;
 
 use crate::character::{Stat, Stats};
 

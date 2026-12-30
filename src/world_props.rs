@@ -10,8 +10,8 @@ use crate::daynight::GameClock;
 use crate::debug_place::DebugPlace;
 use crate::props::SnapToGround;
 use crate::scene::SceneNode;
-use avian3d::prelude::*;
-use bevy::prelude::*;
+use one_engine::physics::prelude::*;
+use one_engine::prelude::*;
 
 /// Seduta della panchina (m) e quota del suo piano (centro).
 pub const BENCH_SEAT: Vec3 = Vec3::new(1.5, 0.08, 0.45);
@@ -632,7 +632,7 @@ pub fn sync_world_props(
                             crate::seasons::SeasonSnowRoof,
                             Mesh3d(meshes.add(model.snow)),
                             MeshMaterial3d(snow_mat.clone()),
-                            bevy::light::NotShadowCaster,
+                            one_engine::light::NotShadowCaster,
                             Visibility::Hidden,
                         ));
                     }
@@ -790,8 +790,10 @@ pub fn sync_world_props(
                                     Mesh3d(shutter_mesh.clone()),
                                     MeshMaterial3d(leaf_mat),
                                     Transform::from_xyz(-sign * 0.165, 0.0, 0.0),
-                                    bevy::light::NotShadowCaster,
-                                    bevy::camera::visibility::VisibilityRange::abrupt(0.0, 90.0),
+                                    one_engine::light::NotShadowCaster,
+                                    one_engine::camera::visibility::VisibilityRange::abrupt(
+                                        0.0, 90.0,
+                                    ),
                                 ));
                             });
                         }
@@ -840,8 +842,8 @@ pub fn sync_world_props(
                             Mesh3d(pane_mesh.clone()),
                             MeshMaterial3d(glass_mat.clone()),
                             Transform::from_translation(pane).with_rotation(frame),
-                            bevy::light::NotShadowCaster,
-                            bevy::camera::visibility::VisibilityRange::abrupt(0.0, 45.0),
+                            one_engine::light::NotShadowCaster,
+                            one_engine::camera::visibility::VisibilityRange::abrupt(0.0, 45.0),
                         ));
                     }
                     let works = matches!(kind.as_str(), "forno" | "fabbro" | "locanda");
@@ -888,14 +890,14 @@ pub fn sync_world_props(
                             MeshMaterial3d(flame_mat.clone()),
                             Transform::from_translation(Vec3::new(h.x, h.y - 1.8 + 0.42, h.z)),
                             Visibility::Hidden,
-                            bevy::light::NotShadowCaster,
+                            one_engine::light::NotShadowCaster,
                         ))
                         .with_children(|f| {
                             f.spawn((
                                 Mesh3d(flame_core.clone()),
                                 MeshMaterial3d(flame_core_mat.clone()),
                                 Transform::from_xyz(0.0, -0.05, 0.03),
-                                bevy::light::NotShadowCaster,
+                                one_engine::light::NotShadowCaster,
                             ));
                         });
                         hearth_ids.push(state);
@@ -919,7 +921,7 @@ pub fn sync_world_props(
                             Mesh3d(meshes.add(Plane3d::new(Vec3::Y, *half))),
                             MeshMaterial3d(water_mat.clone()),
                             Transform::from_translation(*at),
-                            bevy::light::NotShadowCaster,
+                            one_engine::light::NotShadowCaster,
                         ));
                     }
                     for at in interior.fires {
@@ -950,7 +952,7 @@ pub fn sync_world_props(
                             Mesh3d(shop_sign_face.clone()),
                             MeshMaterial3d(sign_mat),
                             Transform::from_translation(*at),
-                            bevy::light::NotShadowCaster,
+                            one_engine::light::NotShadowCaster,
                         ));
                     }
                     if kind == "mulino" {
@@ -976,7 +978,7 @@ pub fn sync_world_props(
                                 Mesh3d(meshes.add(Cuboid::new(0.12, 0.18, 0.03))),
                                 MeshMaterial3d(pbr.get(crate::pbr::Mat::Planks)),
                                 Transform::from_translation(at),
-                                bevy::light::NotShadowCaster,
+                                one_engine::light::NotShadowCaster,
                             ));
                             c.spawn((
                                 crate::hut::PropKind::Light,
@@ -1002,14 +1004,14 @@ pub fn sync_world_props(
                             Mesh3d(k.iron_mesh.clone()),
                             MeshMaterial3d(k.iron.clone()),
                             Transform::from_translation(chand_pos),
-                            bevy::light::NotShadowCaster,
+                            one_engine::light::NotShadowCaster,
                         ));
                         c.spawn((
                             crate::graphics::InnerMesh,
                             Mesh3d(k.candles_mesh.clone()),
                             MeshMaterial3d(k.wax.clone()),
                             Transform::from_translation(chand_pos),
-                            bevy::light::NotShadowCaster,
+                            one_engine::light::NotShadowCaster,
                         ));
                         let mut light = c.spawn((
                             InteriorLight,
@@ -1031,7 +1033,7 @@ pub fn sync_world_props(
                                 Mesh3d(k.flames_mesh.clone()),
                                 MeshMaterial3d(k.fire.clone()),
                                 Transform::IDENTITY,
-                                bevy::light::NotShadowCaster,
+                                one_engine::light::NotShadowCaster,
                             ));
                         });
                         if let Some(state) = switch {
@@ -1117,7 +1119,7 @@ pub fn sync_world_props(
                                     MeshMaterial3d(iron.clone()),
                                     Transform::from_translation(mid)
                                         .with_scale(Vec3::new(along, 1.0, 1.0)),
-                                    bevy::light::NotShadowCaster,
+                                    one_engine::light::NotShadowCaster,
                                 ));
                                 d.spawn((
                                     crate::hut::DoorCollider,
@@ -1167,7 +1169,7 @@ pub fn sync_world_props(
                                 Mesh3d(meshes.add(beam_mesh(CONE_LEN, CONE_LEN * 0.09))),
                                 MeshMaterial3d(cone_mat),
                                 Transform::default().looking_to(aim, Vec3::Y),
-                                bevy::light::NotShadowCaster,
+                                one_engine::light::NotShadowCaster,
                                 Visibility::Hidden,
                             ));
                         });
@@ -1195,7 +1197,7 @@ pub fn sync_world_props(
                                 ..default()
                             })),
                             Transform::from_xyz(0.0, fire - 0.12, 0.0),
-                            bevy::light::NotShadowCaster,
+                            one_engine::light::NotShadowCaster,
                         ));
                         let flame_mat = materials.add(StandardMaterial {
                             base_color: Color::srgba(1.0, 0.6, 0.18, 0.85),
@@ -1224,7 +1226,7 @@ pub fn sync_world_props(
                                 MeshMaterial3d(flame_mat.clone()),
                                 Transform::from_xyz(x, fire + 0.25 * s, z)
                                     .with_scale(Vec3::splat(s)),
-                                bevy::light::NotShadowCaster,
+                                one_engine::light::NotShadowCaster,
                                 Visibility::Hidden,
                             ));
                         }
@@ -1291,7 +1293,7 @@ pub fn sync_world_props(
                                 Mesh3d(sign_face.clone()),
                                 MeshMaterial3d(sign_mat),
                                 Transform::from_xyz(0.0, 2.05, 0.04),
-                                bevy::light::NotShadowCaster,
+                                one_engine::light::NotShadowCaster,
                             ));
                             c.spawn((
                                 Collider::cuboid(0.3, 2.8, 0.3),
@@ -1357,7 +1359,7 @@ pub fn sync_world_props(
                                 MeshMaterial3d(firs.snow.clone()),
                                 Transform::from_xyz(0.0, 0.04, 0.0),
                                 Visibility::Hidden,
-                                bevy::light::NotShadowCaster,
+                                one_engine::light::NotShadowCaster,
                             ));
                             // Tronco alto due volte e mezza il giocatore: prima finiva a 2 m e
                             // sopra si passava fra i rami (segnalazione 2026-11-28_19-42-00).
@@ -1386,15 +1388,19 @@ pub fn sync_world_props(
                                     Mesh3d(stem_mesh.clone()),
                                     MeshMaterial3d(stem.clone()),
                                     Transform::from_translation(off + Vec3::Y * 0.145),
-                                    bevy::light::NotShadowCaster,
-                                    bevy::camera::visibility::VisibilityRange::abrupt(0.0, 55.0),
+                                    one_engine::light::NotShadowCaster,
+                                    one_engine::camera::visibility::VisibilityRange::abrupt(
+                                        0.0, 55.0,
+                                    ),
                                 ));
                                 c.spawn((
                                     Mesh3d(head_mesh.clone()),
                                     MeshMaterial3d(petal),
                                     Transform::from_translation(off + Vec3::Y * 0.37),
-                                    bevy::light::NotShadowCaster,
-                                    bevy::camera::visibility::VisibilityRange::abrupt(0.0, 55.0),
+                                    one_engine::light::NotShadowCaster,
+                                    one_engine::camera::visibility::VisibilityRange::abrupt(
+                                        0.0, 55.0,
+                                    ),
                                 ));
                             }
                         });
@@ -1430,7 +1436,7 @@ pub fn sync_world_props(
                             // Il lampione non fa ombra: palo e lanterna, attorno alla sua luce,
                             // facevano un'ombra spezzata o piena proprio sotto (segnalazione
                             // 2026-11-19_20-41-42). Le ombre restano a chi passa nella luce.
-                            use bevy::light::NotShadowCaster;
+                            use one_engine::light::NotShadowCaster;
                             c.spawn((
                                 Mesh3d(lamp_frame_mesh.clone()),
                                 MeshMaterial3d(iron.clone()),
@@ -1483,7 +1489,7 @@ fn push_transformed_mesh(
     part: Mesh,
     tf: Transform,
 ) {
-    use bevy::mesh::{Indices, VertexAttributeValues};
+    use one_engine::mesh::{Indices, VertexAttributeValues};
     let (Some(VertexAttributeValues::Float32x3(p)), Some(VertexAttributeValues::Float32x3(n))) = (
         part.attribute(Mesh::ATTRIBUTE_POSITION),
         part.attribute(Mesh::ATTRIBUTE_NORMAL),
@@ -1515,8 +1521,8 @@ fn finish_merged_prop(
     uv: Vec<[f32; 2]>,
     idx: Vec<u32>,
 ) -> Mesh {
-    use bevy::asset::RenderAssetUsages;
-    use bevy::mesh::{Indices, PrimitiveTopology};
+    use one_engine::asset::RenderAssetUsages;
+    use one_engine::mesh::{Indices, PrimitiveTopology};
     let mut m = Mesh::new(
         PrimitiveTopology::TriangleList,
         RenderAssetUsages::RENDER_WORLD,
@@ -2148,12 +2154,12 @@ fn dish_mesh(radius: f32, depth: f32) -> Mesh {
         }
     }
     let mut m = Mesh::new(
-        bevy::mesh::PrimitiveTopology::TriangleList,
-        bevy::asset::RenderAssetUsages::default(),
+        one_engine::mesh::PrimitiveTopology::TriangleList,
+        one_engine::asset::RenderAssetUsages::default(),
     );
     m.insert_attribute(Mesh::ATTRIBUTE_POSITION, pos);
     m.insert_attribute(Mesh::ATTRIBUTE_NORMAL, nor);
-    m.insert_indices(bevy::mesh::Indices::U32(idx));
+    m.insert_indices(one_engine::mesh::Indices::U32(idx));
     m
 }
 
@@ -2189,13 +2195,13 @@ fn beam_mesh(len: f32, radius: f32) -> Mesh {
     }
     let n = pos.len();
     let mut m = Mesh::new(
-        bevy::mesh::PrimitiveTopology::TriangleList,
-        bevy::asset::RenderAssetUsages::default(),
+        one_engine::mesh::PrimitiveTopology::TriangleList,
+        one_engine::asset::RenderAssetUsages::default(),
     );
     m.insert_attribute(Mesh::ATTRIBUTE_POSITION, pos);
     m.insert_attribute(Mesh::ATTRIBUTE_NORMAL, vec![[0.0f32, 1.0, 0.0]; n]);
     m.insert_attribute(Mesh::ATTRIBUTE_COLOR, col);
-    m.insert_indices(bevy::mesh::Indices::U32(idx));
+    m.insert_indices(one_engine::mesh::Indices::U32(idx));
     m
 }
 

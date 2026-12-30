@@ -19,7 +19,7 @@
 
 use crate::camera::OrbitCamera;
 use crate::player::Player;
-use bevy::prelude::*;
+use one_engine::prelude::*;
 
 /// Dimensione della finestra: `PLANET_ONE_SIZE=LxA` (es. `1280x720`), altrimenti 1280×720.
 pub fn window_size() -> (u32, u32) {
@@ -61,11 +61,11 @@ pub fn headless_target(images: &mut Assets<Image>) -> Handle<Image> {
     let mut image = Image::new_target_texture(
         w,
         h,
-        bevy::render::render_resource::TextureFormat::Rgba8UnormSrgb,
+        one_engine::render::render_resource::TextureFormat::Rgba8UnormSrgb,
         None,
     );
     // Le foto copiano l'immagine dalla GPU.
-    image.texture_descriptor.usage |= bevy::render::render_resource::TextureUsages::COPY_SRC;
+    image.texture_descriptor.usage |= one_engine::render::render_resource::TextureUsages::COPY_SRC;
     images.add(image)
 }
 

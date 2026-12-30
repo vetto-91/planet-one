@@ -4,7 +4,7 @@
 //! scaricare), `ram:` e `vram:` (GB consigliati), `descrizione:`, e `predefinito: si` su uno solo.
 //! Il file si modifica a mano; se manca, vale la copia incorporata nel gioco.
 
-use bevy::prelude::*;
+use one_engine::prelude::*;
 use std::sync::OnceLock;
 
 const BUILTIN: &str = include_str!("../../assets/ai/modelli.txt");

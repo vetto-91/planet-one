@@ -11,8 +11,8 @@
 use crate::quests::missions::Missions;
 use crate::region::Region;
 use crate::villagers::Villager;
-use avian3d::prelude::*;
-use bevy::prelude::*;
+use one_engine::physics::prelude::*;
+use one_engine::prelude::*;
 
 /// QS-09: il posto del duello, fuori da Porta Sud (Dino guarda verso la porta).
 pub const DUEL_SPOT: (Vec2, Vec2) = (Vec2::new(0.4, 46.5), Vec2::new(0.0, -1.0));

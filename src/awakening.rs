@@ -9,8 +9,8 @@
 //!
 //! Le tappe della missione `mp01` aspettano le tre fasi (`quando: conta risveglio <n>`).
 
-use bevy::prelude::*;
-use bevy_egui::{EguiContexts, egui};
+use one_engine::prelude::*;
+use one_engine::ui::{EguiContexts, egui};
 
 use crate::AppState;
 use crate::character::{AWAKE, Age, CUSTOM_POINTS, Character, Class, STAT_MAX, Stat, Stats};
@@ -195,7 +195,7 @@ pub fn stage_beach(
             .get(&rock)
             .cloned()
             .map(|mut m| {
-                m.uv_transform = bevy::math::Affine2::from_scale(Vec2::new(2.4, 0.48));
+                m.uv_transform = one_engine::math::Affine2::from_scale(Vec2::new(2.4, 0.48));
                 materials.add(m)
             })
             .unwrap_or_else(|| rock.clone());
@@ -214,7 +214,7 @@ pub fn stage_beach(
                 crate::scene::SceneNode,
                 Transform::from_translation(g),
                 Visibility::default(),
-                avian3d::prelude::RigidBody::Static,
+                one_engine::physics::prelude::RigidBody::Static,
             ))
             .with_children(|c| {
                 // Un pozzo vero (segnalazione 2026-11-18_22-36-48: «non sembra un pozzo, non è
@@ -297,7 +297,7 @@ pub fn stage_beach(
                     Mesh3d(meshes.add(Circle::new(inner + 0.05))),
                     MeshMaterial3d(water),
                     Transform::from_xyz(0.0, -POOL_WATER_DEPTH, 0.0).with_rotation(upright),
-                    bevy::light::NotShadowCaster,
+                    one_engine::light::NotShadowCaster,
                 ));
                 // Montanti, traversa, corda e secchio.
                 let post = meshes.add(crate::pbr::with_tangents(Cuboid::new(0.12, 1.7, 0.12)));
@@ -325,7 +325,7 @@ pub fn stage_beach(
                 ));
                 // Solido: il parapetto non si attraversa.
                 c.spawn((
-                    avian3d::prelude::Collider::cylinder(0.95, RIM_H + 0.08),
+                    one_engine::physics::prelude::Collider::cylinder(0.95, RIM_H + 0.08),
                     Transform::from_xyz(0.0, (RIM_H + 0.08) / 2.0, 0.0),
                     crate::camera::BlocksCamera,
                 ));

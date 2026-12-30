@@ -6,8 +6,8 @@
 //! parte la clip di riposo, `animation.rs` prende il controllo e le ossa delle mani diventano disponibili per
 //! gli oggetti impugnati.
 
-use bevy::prelude::*;
-use bevy::world_serialization::WorldInstanceReady;
+use one_engine::prelude::*;
+use one_engine::world_serialization::WorldInstanceReady;
 use std::time::Duration;
 
 /// Altezza del centro del corpo sul terreno (capsula da 1,7 m).

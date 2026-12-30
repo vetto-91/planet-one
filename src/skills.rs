@@ -10,7 +10,7 @@
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU8, Ordering};
 
-use bevy::prelude::*;
+use one_engine::prelude::*;
 
 pub const COUNT: usize = 16;
 pub const MAX_GRADE: u8 = 100;

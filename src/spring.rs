@@ -3,7 +3,7 @@
 //! le pietre attorno, l'acqua che ribolle in mezzo, goccioline che saltano e un gorgoglio
 //! sintetizzato in locale (`ambience::synth_spring`) che si sente da vicino.
 
-use bevy::prelude::*;
+use one_engine::prelude::*;
 
 /// Le cose della sorgente, figlie di un solo nodo della scena.
 #[derive(Component)]
@@ -200,7 +200,7 @@ fn spawn_spring(
                         foam.clone()
                     }),
                     Transform::from_xyz(off.x, 0.015, off.y).with_rotation(flat),
-                    bevy::light::NotShadowCaster,
+                    one_engine::light::NotShadowCaster,
                 ));
             }
             // Goccioline che saltano su dal ribollire.
@@ -218,7 +218,7 @@ fn spawn_spring(
                     MeshMaterial3d(droplet.clone()),
                     Transform::from_xyz(well.x, 0.0, well.y),
                     Visibility::Hidden,
-                    bevy::light::NotShadowCaster,
+                    one_engine::light::NotShadowCaster,
                 ));
             }
             root.spawn((

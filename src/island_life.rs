@@ -12,8 +12,8 @@
 //! - **La disputa del mercato** (EC-08): in tarda mattinata Tonio e Nina litigano ad alta voce in
 //!   piazza finché non fai da giudice.
 
-use avian3d::prelude::*;
-use bevy::prelude::*;
+use one_engine::physics::prelude::*;
+use one_engine::prelude::*;
 
 use crate::containers::{ContainerKind, Containers};
 use crate::region::Region;

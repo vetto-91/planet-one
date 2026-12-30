@@ -8,8 +8,8 @@ use crate::audio::AudioSettings;
 use crate::daynight::GameClock;
 use crate::debug_place::DebugPlace;
 use crate::player::Player;
-use bevy::audio::{AudioSinkPlayback, AudioSource, SpatialAudioSink, Volume};
-use bevy::prelude::*;
+use one_engine::audio::{AudioSinkPlayback, AudioSource, SpatialAudioSink, Volume};
+use one_engine::prelude::*;
 
 /// Distanza (m) oltre cui la campana non si sente.
 const HEARING_RANGE: f32 = 190.0;

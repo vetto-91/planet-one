@@ -17,10 +17,10 @@ use crate::quests::denaro_rubato::{
 use crate::region::Region;
 use crate::villagers::{Villager, VillagerSave};
 use crate::weather::{Kind as WeatherKind, WeatherState};
-use avian3d::prelude::*;
-use bevy::ecs::system::SystemParam;
-use bevy::prelude::*;
-use bevy::window::WindowCloseRequested;
+use one_engine::ecs::system::SystemParam;
+use one_engine::physics::prelude::*;
+use one_engine::prelude::*;
+use one_engine::window::WindowCloseRequested;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -2091,9 +2091,9 @@ fn start_session(session: &mut Session, name: &str, played: f32) {
 pub fn draw_notice(
     time: Res<Time<Real>>,
     mut session: ResMut<Session>,
-    mut contexts: bevy_egui::EguiContexts,
+    mut contexts: one_engine::ui::EguiContexts,
 ) {
-    use bevy_egui::egui;
+    use one_engine::ui::egui;
     // Tempo reale: in pausa l'avviso non resta bloccato a metà.
     session.tick_notice(time.delta_secs());
     let Some((text, _)) = session.notice.clone() else {

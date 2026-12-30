@@ -1,0 +1,32 @@
+[package]
+name = "one_engine"
+version = "0.1.0"
+edition = "2024"
+description = "OneEngine — Motore 3D PBR HDR in Rust (wgpu Vulkan/DX12/Metal, ECS sparse-set, fisica 3D, animazioni glTF + Foot-IK, audio spaziale 3D e UI egui)"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/vetto-91/One-Engine"
+readme = "README.md"
+keywords = ["gamedev", "engine", "3d", "wgpu", "ecs"]
+categories = ["game-engines", "graphics", "rendering::engine"]
+
+[dependencies]
+one_engine_macros = { path = "macros", version = "0.1.0" }
+wgpu = { version = "30.0.1", default-features = false, features = ["std", "parking_lot", "vulkan", "dx12", "metal", "wgsl"] }
+winit = { version = "0.30.13", default-features = false, features = ["rwh_06", "x11", "wayland", "wayland-dlopen", "wayland-csd-adwaita"] }
+glam = { version = "0.33.12", features = ["bytemuck", "serde"] }
+egui = { version = "0.36.2", default-features = false, features = ["default_fonts", "bytemuck"] }
+gltf = { version = "1.4.1", default-features = false, features = ["utils", "names"] }
+parry3d = { version = "0.31.1", default-features = false, features = ["required-features", "std", "spade"] }
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg"] }
+rodio = { version = "0.22.2", default-features = false, features = ["playback", "lewton", "hound"] }
+cpal = "0.17.3"
+rayon = "1.12.0"
+bytemuck = { version = "1.25.2", features = ["derive"] }
+smallvec = "1.16.4"
+hashbrown = "0.16.1"
+bitflags = "2.13.2"
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", default-features = false, features = ["fmt", "std", "ansi"] }
+arboard = "3.7.0"
+futures-lite = "2.6.1"
+serde = { version = "1.0.229", features = ["derive"] }

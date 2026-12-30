@@ -4,8 +4,8 @@ use crate::AppState;
 use crate::character::Character;
 use crate::save::{LoadRequest, SaveData, SaveEntry, list_saves, saves_root};
 use crate::settings_ui::SettingsPanel;
-use bevy::prelude::*;
-use bevy_egui::{EguiContexts, egui};
+use one_engine::prelude::*;
+use one_engine::ui::{EguiContexts, egui};
 use std::path::PathBuf;
 
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]

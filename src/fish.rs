@@ -6,11 +6,11 @@
 //! e piccole alborelle in gruppo.
 
 use crate::scene::SceneNode;
-use bevy::asset::RenderAssetUsages;
-use bevy::image::{ImageAddressMode, ImageSampler, ImageSamplerDescriptor};
-use bevy::mesh::{Indices, PrimitiveTopology};
-use bevy::prelude::*;
-use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+use one_engine::asset::RenderAssetUsages;
+use one_engine::image::{ImageAddressMode, ImageSampler, ImageSamplerDescriptor};
+use one_engine::mesh::{Indices, PrimitiveTopology};
+use one_engine::prelude::*;
+use one_engine::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use std::f32::consts::{PI, TAU};
 
 /// Un pesce: gira attorno al centro del laghetto a una sua quota.
@@ -404,7 +404,7 @@ fn spawn_fish(
                 Mesh3d(kit.bodies[species].clone()),
                 MeshMaterial3d(kit.skin.clone()),
                 Transform::from_xyz(center.x, level - 0.3, center.y).with_scale(Vec3::splat(size)),
-                bevy::light::NotShadowCaster,
+                one_engine::light::NotShadowCaster,
             ))
             .with_children(|p| {
                 p.spawn((
@@ -415,7 +415,7 @@ fn spawn_fish(
                     Mesh3d(kit.tails[species].clone()),
                     MeshMaterial3d(kit.fin.clone()),
                     Transform::from_xyz(0.0, 0.0, -0.5),
-                    bevy::light::NotShadowCaster,
+                    one_engine::light::NotShadowCaster,
                 ));
                 for s in [-1.0f32, 1.0] {
                     p.spawn((
@@ -423,7 +423,7 @@ fn spawn_fish(
                         MeshMaterial3d(kit.dark.clone()),
                         Transform::from_xyz(s * w * 0.92, h * 0.25, 0.38)
                             .with_scale(Vec3::splat(0.022)),
-                        bevy::light::NotShadowCaster,
+                        one_engine::light::NotShadowCaster,
                     ));
                 }
             });
