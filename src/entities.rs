@@ -15,8 +15,8 @@
 use crate::combat::EnemyHealth;
 use crate::player::Player;
 use crate::scene::SceneNode;
-use avian3d::prelude::*;
-use bevy::prelude::*;
+use one_engine::physics::prelude::*;
+use one_engine::prelude::*;
 
 /// Marker per entità interagibili (NPC, oggetti, ecc.).
 #[derive(Component)]

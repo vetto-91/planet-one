@@ -7,7 +7,7 @@
 
 use crate::AppState;
 use crate::audio::AudioSettings;
-use bevy::prelude::*;
+use one_engine::prelude::*;
 
 /// Secondi di assestamento dopo ogni cambio (shader, mesh che spariscono).
 const SETTLE: f32 = 1.0;
@@ -133,7 +133,7 @@ pub fn report_line(part: Part, base_ms: f64, ms: f64) -> String {
     )
 }
 
-fn hide<F: bevy::ecs::query::QueryFilter>(world: &mut World, saved: &mut Saved) {
+fn hide<F: one_engine::ecs::query::QueryFilter>(world: &mut World, saved: &mut Saved) {
     let mut q = world.query_filtered::<(Entity, &mut Visibility), F>();
     for (e, mut v) in q.iter_mut(world) {
         saved.hidden.push((e, *v));
@@ -266,8 +266,8 @@ pub fn run_diagnosis(world: &mut World) {
 }
 
 /// Sistema (egui): il contatore della diagnosi in alto al centro, e l'avviso di fine.
-pub fn overlay(mut contexts: bevy_egui::EguiContexts, d: Res<Diagnosis>) {
-    use bevy_egui::egui;
+pub fn overlay(mut contexts: one_engine::ui::EguiContexts, d: Res<Diagnosis>) {
+    use one_engine::ui::egui;
     let text = match d.phase {
         Some(Phase::Waiting) => "Diagnosi: chiudi la shell per cominciare".to_string(),
         Some(phase) => {

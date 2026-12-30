@@ -8,12 +8,12 @@ use crate::entities::{DialogState, Npc};
 use crate::inventory::{Inventory, ItemKind};
 use crate::player::Player;
 use crate::villagers::NpcInventory;
-use avian3d::prelude::*;
-use bevy::ecs::system::SystemParam;
-use bevy::input::ButtonState;
-use bevy::input::keyboard::{Key, KeyboardInput};
-use bevy::prelude::*;
-use bevy_egui::{EguiContexts, egui};
+use one_engine::ecs::system::SystemParam;
+use one_engine::input::ButtonState;
+use one_engine::input::keyboard::{Key, KeyboardInput};
+use one_engine::physics::prelude::*;
+use one_engine::prelude::*;
+use one_engine::ui::{EguiContexts, egui};
 
 /// L'elenco dei comandi: (comando, spiegazione), uno per riga.
 const HELP: &[(&str, &str)] = &[
@@ -795,7 +795,7 @@ pub struct ShellCtx<'w, 's> {
     fast_travel: ResMut<'w, crate::places::FastTravel>,
     diagnosis: ResMut<'w, crate::diagnosis::Diagnosis>,
     audit: ResMut<'w, crate::props::AuditRequest>,
-    diagnostics: Res<'w, bevy::diagnostic::DiagnosticsStore>,
+    diagnostics: Res<'w, one_engine::diagnostic::DiagnosticsStore>,
     every: Query<'w, 's, Entity>,
     enemies: Query<'w, 's, EnemyData, EnemyFilter>,
     orbit: ResMut<'w, crate::camera::OrbitCamera>,
@@ -1149,7 +1149,7 @@ fn run(cmd: Cmd, shell: &mut Shell, ctx: &mut ShellCtx) {
         Cmd::Fps => {
             let fps = ctx
                 .diagnostics
-                .get(&bevy::diagnostic::FrameTimeDiagnosticsPlugin::FPS)
+                .get(&one_engine::diagnostic::FrameTimeDiagnosticsPlugin::FPS)
                 .and_then(|d| d.smoothed());
             shell.say(match fps {
                 Some(f) => format!("FPS: {f:.0}"),

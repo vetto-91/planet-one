@@ -7,9 +7,9 @@
 //! costa e oltre si nuotava all'infinito; davanti alle scogliere un muro invisibile chiudeva il mare
 //! (segnalazioni 2026-11-28_20-23-58, 20-24-56).
 
-use avian3d::prelude::*;
-use bevy::mesh::{Indices, PrimitiveTopology};
-use bevy::prelude::*;
+use one_engine::mesh::{Indices, PrimitiveTopology};
+use one_engine::physics::prelude::*;
+use one_engine::prelude::*;
 
 /// Fondale sotto la riva (m): fin qui arrivava il vecchio mare.
 pub const SHELF: f32 = -3.5;
@@ -115,7 +115,7 @@ pub fn ring_mesh() -> Mesh {
     }
     let mut mesh = Mesh::new(
         PrimitiveTopology::TriangleList,
-        bevy::asset::RenderAssetUsages::default(),
+        one_engine::asset::RenderAssetUsages::default(),
     );
     mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, pos);
     mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, uv);
@@ -124,7 +124,7 @@ pub fn ring_mesh() -> Mesh {
     mesh.with_generated_tangents().unwrap_or_else(|_| {
         let mut m = Mesh::new(
             PrimitiveTopology::TriangleList,
-            bevy::asset::RenderAssetUsages::default(),
+            one_engine::asset::RenderAssetUsages::default(),
         );
         m.insert_attribute(Mesh::ATTRIBUTE_POSITION, Vec::<[f32; 3]>::new());
         m

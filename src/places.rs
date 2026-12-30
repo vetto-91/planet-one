@@ -10,7 +10,7 @@ use crate::entities::{Enemy, PatrolState};
 use crate::interiors as rooms;
 use crate::pbr::Mat;
 use crate::terrain::TerrainField;
-use bevy::prelude::*;
+use one_engine::prelude::*;
 
 const ASH: Col = [0.12, 0.11, 0.1, 1.0];
 const LOG: Col = [0.3, 0.2, 0.12, 1.0];
@@ -658,7 +658,7 @@ pub fn resonance_cable(
                     MeshMaterial3d(spark),
                     Transform::from_xyz(CABLE_FROM, CABLE_Y, 0.0),
                     Visibility::Hidden,
-                    bevy::light::NotShadowCaster,
+                    one_engine::light::NotShadowCaster,
                 ))
                 .id(),
         );
@@ -834,7 +834,14 @@ pub struct WellGrate;
 pub fn well_grate(
     mut commands: Commands,
     wells: Query<(Entity, &Children), With<WellMouth>>,
-    mut grates: Query<(Entity, &mut Transform, Has<avian3d::prelude::Collider>), With<WellGrate>>,
+    mut grates: Query<
+        (
+            Entity,
+            &mut Transform,
+            Has<one_engine::physics::prelude::Collider>,
+        ),
+        With<WellGrate>,
+    >,
     missions: Res<crate::quests::missions::Missions>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
@@ -872,7 +879,9 @@ pub fn well_grate(
                 Visibility::default(),
             ));
             if !open {
-                grate.insert(avian3d::prelude::Collider::cuboid(size.x, 0.1, size.y));
+                grate.insert(one_engine::physics::prelude::Collider::cuboid(
+                    size.x, 0.1, size.y,
+                ));
             }
             grate.with_children(|g| {
                 // Le sbarre: sette di traverso, più la cornice.
@@ -911,7 +920,9 @@ pub fn well_grate(
     }
     for (e, mut tf, solid) in &mut grates {
         if open && solid {
-            commands.entity(e).remove::<avian3d::prelude::Collider>();
+            commands
+                .entity(e)
+                .remove::<one_engine::physics::prelude::Collider>();
             *tf = open_tf;
             crate::sfx::play(crate::sfx::Sfx::Grind);
             info!("[MONDO] la grata del pozzo si apre: si scende nella Camera di Risonanza");
@@ -1032,7 +1043,11 @@ pub fn fill_cave_hill(
             }
             for (min, max) in columns {
                 c.spawn((
-                    avian3d::prelude::Collider::cuboid(max.x - min.x, max.y - min.y, max.z - min.z),
+                    one_engine::physics::prelude::Collider::cuboid(
+                        max.x - min.x,
+                        max.y - min.y,
+                        max.z - min.z,
+                    ),
                     Transform::from_translation((min + max) / 2.0),
                     crate::camera::BlocksCamera,
                 ));
@@ -1100,7 +1115,9 @@ pub fn sunken_door(
                 Visibility::default(),
             ));
             if !unlocked {
-                slab.insert(avian3d::prelude::Collider::cuboid(w, SUNKEN_H, 0.22));
+                slab.insert(one_engine::physics::prelude::Collider::cuboid(
+                    w, SUNKEN_H, 0.22,
+                ));
             }
             slab.with_children(|s| {
                 // Fasce di rame e un disco al centro, sul lato della nicchia.
@@ -1140,7 +1157,9 @@ pub fn sunken_door(
     for (e, mut door, mut tf) in &mut doors {
         if unlocked && door.open < 1.0 {
             if door.open == 0.0 {
-                commands.entity(e).remove::<avian3d::prelude::Collider>();
+                commands
+                    .entity(e)
+                    .remove::<one_engine::physics::prelude::Collider>();
                 crate::sfx::play(crate::sfx::Sfx::Grind);
                 info!("[MONDO] la Porta Sommersa si apre");
             }
@@ -1785,7 +1804,10 @@ pub fn fast_travel(
     mut next: ResMut<NextState<crate::AppState>>,
     minds: Query<(&GlobalTransform, &crate::entities::EnemyMind), With<Enemy>>,
     mut players: Query<
-        (&mut Transform, &mut avian3d::prelude::LinearVelocity),
+        (
+            &mut Transform,
+            &mut one_engine::physics::prelude::LinearVelocity,
+        ),
         With<crate::player::Player>,
     >,
 ) {

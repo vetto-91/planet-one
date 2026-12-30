@@ -6,8 +6,8 @@ use super::hardware::{self, Level};
 use super::install::{self, Job, StepState};
 use super::{AiState, catalog, ollama, server, tts};
 use crate::audio::AudioSettings;
-use bevy::prelude::*;
-use bevy_egui::{EguiContexts, egui};
+use one_engine::prelude::*;
+use one_engine::ui::{EguiContexts, egui};
 use std::sync::{Arc, Mutex};
 
 /// Che cosa mostra la finestra.

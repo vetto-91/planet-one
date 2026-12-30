@@ -14,15 +14,14 @@
 
 use crate::scene::{Ground, SceneNode};
 use crate::village::{Road, VillageInfo, dist_to_segment, signed_distance};
-use avian3d::prelude::*;
-use bevy::asset::AssetEvent;
-use bevy::image::Image;
-use bevy::math::{UVec3, Vec2};
-use bevy::pbr::{ExtendedMaterial, MaterialExtension};
-use bevy::prelude::*;
-use bevy::render::mesh::{Indices, PrimitiveTopology, VertexAttributeValues};
-use bevy::render::render_resource::AsBindGroup;
-use bevy::shader::ShaderRef;
+use one_engine::asset::AssetEvent;
+use one_engine::image::Image;
+use one_engine::math::{UVec3, Vec2};
+use one_engine::pbr::{ExtendedMaterial, MaterialExtension};
+use one_engine::physics::prelude::*;
+use one_engine::prelude::*;
+use one_engine::render::mesh::{Indices, PrimitiveTopology, VertexAttributeValues};
+use one_engine::shader::ShaderRef;
 
 /// Estensione del terreno sul piano XZ (m): il piano è centrato in origine.
 /// È un'isola: il quadrato centrale di `HEIGHTMAP_SIZE` m usa la heightmap, il
@@ -47,9 +46,8 @@ const WAVE_LINE: f32 = -0.3;
 /// Scala verticale della heightmap: i valori 0..255 diventano -1..+1 e poi
 /// vengono moltiplicati per `HEIGHT_SCALE` (m).
 const HEIGHT_SCALE: f32 = 4.0;
-/// Lato (m) di un tile della texture erba e dei sentieri di terra battuta.
+/// Lato (m) di un tile della texture erba.
 const GRASS_TILE_M: f32 = 4.0;
-const DIRT_TILE_M: f32 = 2.4;
 /// Segno della bitangente per la griglia del terreno (V cresce verso +Z).
 const TANGENT_W: f32 = 1.0;
 
@@ -70,21 +68,10 @@ impl MaterialExtension for DistanceFade {
         "shaders/distance_fade.wesl".into()
     }
 
-    /// Niente normali dal prepass: Bevy le fa leggere anche ai materiali trasparenti, e il mare
-    /// prendeva quelle del fondale che ha sotto (oltre l'isola, dove sotto non c'è nulla, una
-    /// normale verso il basso): era la fascia chiara del mare lontano (beta v0.0.63, n. 22).
-    fn specialize(
-        _pipeline: &bevy::pbr::MaterialExtensionPipeline,
-        descriptor: &mut bevy::render::render_resource::RenderPipelineDescriptor,
-        _layout: &bevy::mesh::MeshVertexBufferLayoutRef,
-        _key: bevy::pbr::MaterialExtensionKey<Self>,
-    ) -> Result<(), bevy::render::render_resource::SpecializedMeshPipelineError> {
-        if let Some(fragment) = descriptor.fragment.as_mut() {
-            fragment
-                .shader_defs
-                .retain(|d| d != &bevy::shader::ShaderDefVal::from("LOAD_PREPASS_NORMALS"));
+    fn custom_shader_kind(&self) -> one_engine::render::CustomShaderKind {
+        one_engine::render::CustomShaderKind::OceanOrFade {
+            params: self.params.to_array(),
         }
-        Ok(())
     }
 }
 
@@ -106,19 +93,10 @@ impl MaterialExtension for StreamFlow {
         "shaders/stream.wesl".into()
     }
 
-    /// Come il mare: niente normali dal prepass, che sarebbero quelle del fondo sotto l'acqua.
-    fn specialize(
-        _pipeline: &bevy::pbr::MaterialExtensionPipeline,
-        descriptor: &mut bevy::render::render_resource::RenderPipelineDescriptor,
-        _layout: &bevy::mesh::MeshVertexBufferLayoutRef,
-        _key: bevy::pbr::MaterialExtensionKey<Self>,
-    ) -> Result<(), bevy::render::render_resource::SpecializedMeshPipelineError> {
-        if let Some(fragment) = descriptor.fragment.as_mut() {
-            fragment
-                .shader_defs
-                .retain(|d| d != &bevy::shader::ShaderDefVal::from("LOAD_PREPASS_NORMALS"));
+    fn custom_shader_kind(&self) -> one_engine::render::CustomShaderKind {
+        one_engine::render::CustomShaderKind::Stream {
+            params: self.params.to_array(),
         }
-        Ok(())
     }
 }
 
@@ -145,6 +123,7 @@ impl DistanceFade {
     }
 
     /// Schiuma di battigia e frangenti costieri animati (`params.x` = moto onde).
+    #[allow(dead_code)]
     pub fn foam() -> Self {
         Self {
             params: Vec4::new(1.0, 0.0, 0.0, 2.0),
@@ -351,12 +330,8 @@ fn nearest(points: &[Vec2], p: Vec2) -> f32 {
         .sqrt()
 }
 
-/// Lato (m) di una piastrella della texture sabbia e del selciato.
+/// Lato (m) di una piastrella della texture sabbia sul fondale esterno.
 const SAND_TILE_M: f32 = 12.0;
-const ROAD_TILE_M: f32 = 2.4;
-const ROCK_TILE_M: f32 = 6.0;
-/// Lato (m) di una piastrella dei sassi del letto del ruscello.
-const BED_TILE_M: f32 = 2.5;
 
 /// Carica la heightmap e inserisce la resource [`TerrainAssets`].
 ///
@@ -386,6 +361,12 @@ pub fn spawn_terrain(
         ..Default::default()
     });
 
+    let mut base_terrain_mat =
+        crate::pbr::material(asset_server, "grass", Vec2::splat(size() / GRASS_TILE_M));
+    base_terrain_mat.custom_shader_kind = one_engine::render::CustomShaderKind::TerrainSplat;
+    base_terrain_mat.perceptual_roughness = 0.88;
+    base_terrain_mat.metallic = 0.0;
+
     commands.spawn((
         SceneNode,
         Ground,
@@ -397,11 +378,7 @@ pub fn spawn_terrain(
         DebugRender::none(),
         Collider::cuboid(size(), 1.0, size()),
         Mesh3d(placeholder_mesh),
-        MeshMaterial3d(materials.add(crate::pbr::material(
-            asset_server,
-            "grass",
-            Vec2::splat(size() / GRASS_TILE_M),
-        ))),
+        MeshMaterial3d(materials.add(base_terrain_mat)),
     ));
 }
 
@@ -426,6 +403,8 @@ pub fn update_terrain(
     dbg: Option<Res<crate::debug_place::DebugPlace>>,
     pbr: Res<crate::pbr::PbrMaterials>,
     mut images: ResMut<Assets<Image>>,
+    mut splat_res: ResMut<TerrainSplatResources>,
+    mut grass_res: ResMut<GpuGrassSettings>,
 ) {
     // Hot-reload: se la heightmap è stata modificata, invalida il mesh attuale.
     for event in events.read() {
@@ -556,21 +535,16 @@ pub fn update_terrain(
         size()
     );
 
-    // Mare solo attorno all'isola (flood-fill dal bordo), sabbia sfumata, barriera di riva.
+    // Mare solo attorno all'isola (flood-fill dal bordo), pesi continui dei biomi e barriera di riva.
     let ocean = flood_ocean(&field, SEA_LEVEL);
     let shore_mask = flood_ocean(&field, SHORE_LEVEL);
     let sand_w = sand_weights(&field, &ocean);
-    let mut sand_mesh = build_sand_mesh(&mesh, &sand_w);
-    tint_wet_shore_sand(&mut sand_mesh);
     let (paved, paths): (Vec<Road>, Vec<Road>) =
         vil.spec.roads.iter().cloned().partition(|r| !r.dirt);
     let road_w = road_weights(&field, &paved);
-    let road_mesh = build_sand_mesh(&mesh, &road_w);
     let dirt_w = road_weights(&field, &paths);
-    let dirt_mesh = build_sand_mesh(&mesh, &dirt_w);
     let rock_w = rock_weights(&field);
-    let rock_mesh = build_sand_mesh(&mesh, &rock_w);
-    let bed_mesh = build_sand_mesh(&mesh, &bed_weights(&field, &water.1));
+    let bed_w = bed_weights(&field, &water.1);
     if let (Some(a), Some(b)) = (water.0.stream.first(), water.0.stream.last()) {
         info!(
             "[TERRAIN] ruscello: {} punti, dalla sorgente ({:.1}, {:.1}) alla foce ({:.1}, {:.1}); \
@@ -594,17 +568,65 @@ pub fn update_terrain(
         Vec3::new(-size() / 2.0, h_min, -size() / 2.0),
         Vec3::new(size() / 2.0, h_max, size() / 2.0),
     );
-    let foam_mesh = build_foam_mesh(&mesh, &field, &ocean);
-    let snow_mesh = build_sand_mesh(&mesh, &snow_weights(&field, &ocean, &sand_w, &road_w));
     let sea_mesh = build_sea_mesh(&field, &ocean);
-    // Quanto sta più in alto il centro della mesh del mare rispetto alla schiuma (vedi sotto).
-    let foam_lift = {
-        let (lo, hi) = field
-            .h
-            .iter()
-            .fold((f32::MAX, f32::MIN), |(a, b), y| (a.min(*y), b.max(*y)));
-        (lo + hi) / 2.0 - SEA_LEVEL
-    };
+
+    // Mappa RGBA8 512×512 per lo splatting multi-bioma continuo su GPU (zero mesh overlay trasparenti!)
+    // e mappa RGBA8 512×512 (quota 16-bit + maschera prato + fiori) per i 131.072 fili d'erba 3D istanziati.
+    let (splat_map, grass_data_map) = build_gpu_splat_and_grass_maps(
+        &field, &ocean, &water.1, &sand_w, &dirt_w, &rock_w, &bed_w, &road_w, &pads, &holes, h_min,
+        h_max,
+    );
+    let (dirt_alb, dirt_nor, _) = crate::pbr::dirt_textures(&mut images);
+    splat_res.enabled = true;
+    splat_res.world_size = size();
+    splat_res.splat_control_map = Some(images.add(splat_map));
+    splat_res.grass_albedo = Some(crate::pbr::load_tex(
+        &asset_server,
+        "textures/pbr/grass_diff.jpg".into(),
+        true,
+    ));
+    splat_res.grass_normal = Some(crate::pbr::load_tex(
+        &asset_server,
+        "textures/pbr/grass_nor.jpg".into(),
+        false,
+    ));
+    splat_res.dirt_albedo = Some(dirt_alb);
+    splat_res.dirt_normal = Some(dirt_nor);
+    splat_res.sand_albedo = Some(crate::pbr::load_tex(
+        &asset_server,
+        "textures/pbr/sand_diff.jpg".into(),
+        true,
+    ));
+    splat_res.sand_normal = Some(crate::pbr::load_tex(
+        &asset_server,
+        "textures/pbr/sand_nor.jpg".into(),
+        false,
+    ));
+    splat_res.rock_albedo = Some(crate::pbr::load_tex(
+        &asset_server,
+        "textures/pbr/stone_diff.jpg".into(),
+        true,
+    ));
+    splat_res.rock_normal = Some(crate::pbr::load_tex(
+        &asset_server,
+        "textures/pbr/stone_nor.jpg".into(),
+        false,
+    ));
+    splat_res.cobble_albedo = Some(crate::pbr::load_tex(
+        &asset_server,
+        "textures/pbr/cobble_diff.jpg".into(),
+        true,
+    ));
+    splat_res.cobble_normal = Some(crate::pbr::load_tex(
+        &asset_server,
+        "textures/pbr/cobble_nor.jpg".into(),
+        false,
+    ));
+
+    grass_res.world_size = size();
+    grass_res.height_min = h_min;
+    grass_res.height_range = (h_max - h_min).max(1.0);
+    grass_res.terrain_data_map = Some(images.add(grass_data_map));
     // I moli (piazzamenti `molo`) interrompono la barriera di riva: ci si cammina sopra.
     let piers: Vec<(Vec2, f32)> = dbg
         .map(|d| {
@@ -691,116 +713,24 @@ pub fn update_terrain(
     for e in &extras {
         commands.entity(e).despawn();
     }
-    commands.spawn((
-        SceneNode,
-        TerrainExtra,
-        crate::seasons::SeasonGround { sand: true },
-        Mesh3d(meshes.add(gpu(sand_mesh))),
-        MeshMaterial3d(materials.add(StandardMaterial {
-            alpha_mode: AlphaMode::Blend,
-            depth_bias: 0.5,
-            ..crate::pbr::material(&asset_server, "sand", Vec2::splat(size() / SAND_TILE_M))
-        })),
-        Transform::default(),
-        bevy::light::NotShadowCaster,
-    ));
-    commands.spawn((
-        SceneNode,
-        TerrainExtra,
-        crate::pbr::WetSurface::new([1.0, 1.0, 1.0], 1.0, 0.5, 0.30, 0.34),
-        Mesh3d(meshes.add(gpu(road_mesh))),
-        MeshMaterial3d(materials.add(StandardMaterial {
-            alpha_mode: AlphaMode::Blend,
-            depth_bias: 1.5,
-            ..crate::pbr::material(&asset_server, "cobble", Vec2::splat(size() / ROAD_TILE_M))
-        })),
-        Transform::default(),
-        bevy::light::NotShadowCaster,
-    ));
-    // Neve: stesso reticolo del terreno, alfa = quantità (la regola `seasons::apply_season`).
-    commands.spawn((
-        SceneNode,
-        TerrainExtra,
-        crate::seasons::SeasonSnowGround,
-        Mesh3d(meshes.add(gpu(snow_mesh))),
-        MeshMaterial3d(materials.add(StandardMaterial {
-            base_color: Color::srgba(0.93, 0.96, 1.0, 0.0),
-            emissive: LinearRgba::rgb(0.22, 0.24, 0.27),
-            perceptual_roughness: 0.9,
-            alpha_mode: AlphaMode::Blend,
-            depth_bias: 2.5,
-            ..Default::default()
-        })),
-        Transform::default(),
-        Visibility::Hidden,
-        bevy::light::NotShadowCaster,
-    ));
-    // Sentieri di terra battuta con ghiaia PBR dedicata e roccia sui pendii ripidi, sopra l'erba.
-    commands.spawn((
-        SceneNode,
-        TerrainExtra,
-        crate::pbr::WetSurface::new([1.0, 1.0, 1.0], 1.0, 0.5, 0.34, 0.38),
-        Mesh3d(meshes.add(gpu(dirt_mesh))),
-        MeshMaterial3d(materials.add(StandardMaterial {
-            alpha_mode: AlphaMode::Blend,
-            depth_bias: 1.2,
-            ..crate::pbr::dirt_material(&mut images, Vec2::splat(size() / DIRT_TILE_M))
-        })),
-        Transform::default(),
-        bevy::light::NotShadowCaster,
-    ));
-    commands.spawn((
-        SceneNode,
-        TerrainExtra,
-        crate::pbr::WetSurface::new([1.0, 1.0, 1.0], 1.0, 0.5, 0.28, 0.36),
-        Mesh3d(meshes.add(gpu(rock_mesh))),
-        MeshMaterial3d(materials.add(StandardMaterial {
-            alpha_mode: AlphaMode::Blend,
-            depth_bias: 0.8,
-            ..crate::pbr::material(&asset_server, "stone", Vec2::splat(size() / ROCK_TILE_M))
-        })),
-        Transform::default(),
-        bevy::light::NotShadowCaster,
-    ));
-    // Il letto di sassi del ruscello, sotto l'acqua: dopo gli altri strati, prima della neve.
-    commands.spawn((
-        SceneNode,
-        TerrainExtra,
-        Mesh3d(meshes.add(gpu(bed_mesh))),
-        MeshMaterial3d(materials.add(StandardMaterial {
-            // Sassi bagnati: più scuri e lucidi.
-            base_color: Color::srgb(0.62, 0.6, 0.56),
-            alpha_mode: AlphaMode::Blend,
-            depth_bias: 2.0,
-            ..crate::pbr::material(&asset_server, "pebbles", Vec2::splat(size() / BED_TILE_M))
-        })),
-        Transform::default(),
-        bevy::light::NotShadowCaster,
-    ));
-    // Mare, ruscello e schiuma condividono la stessa mappa delle onde.
+    // Mare 3D Gerstner con SSR, caustiche e frangenti costieri dinamici + ruscello.
     let mut wave_map = crate::water::wave_normals(256);
-    // La mappa delle onde serve solo alla GPU (ADR 0056).
-    wave_map.asset_usage = bevy::asset::RenderAssetUsages::RENDER_WORLD;
+    wave_map.asset_usage = one_engine::asset::RenderAssetUsages::RENDER_WORLD;
     let waves = images.add(wave_map);
     commands.spawn((
         SceneNode,
         TerrainExtra,
         crate::water::SeaSurface,
         Mesh3d(meshes.add(gpu(sea_mesh))),
-        // Vicino alla camera si vede il fondale; lontano il mare è opaco (ADR 0061).
         MeshMaterial3d(fade_materials.add(FadeMaterial {
             base: StandardMaterial {
                 base_color: Color::srgba(0.05, 0.22, 0.33, 0.86),
                 reflectance: 0.6,
                 alpha_mode: AlphaMode::Blend,
-                // Il mare si disegna dopo sabbia e strade (anche dall'alto, nella mappa): l'ordine
-                // dei trasparenti usa il centro della mesh più questo bias, e la mesh del mare ha il
-                // centro alla quota degli strati del terreno (`build_sea_mesh`).
                 depth_bias: 4.0,
-                perceptual_roughness: 0.2,
+                perceptual_roughness: 0.16,
                 metallic: 0.0,
                 normal_map_texture: Some(waves.clone()),
-                // Da sott'acqua si vede la superficie (ADR 0067): prima era un foglio solo da sopra.
                 cull_mode: None,
                 double_sided: true,
                 ..Default::default()
@@ -808,7 +738,7 @@ pub fn update_terrain(
             extension: DistanceFade::sea(),
         })),
         Transform::from_xyz(0.0, SEA_LEVEL, 0.0),
-        bevy::light::NotShadowCaster,
+        one_engine::light::NotShadowCaster,
     ));
     commands.spawn((
         SceneNode,
@@ -818,15 +748,11 @@ pub fn update_terrain(
         MeshMaterial3d(stream_materials.add(StreamMaterial {
             base: StandardMaterial {
                 base_color: Color::srgba(0.08, 0.26, 0.32, 0.84),
-                // Liscia e opaca di luce: con superficie lucida e normali fitte il sole fa
-                // brillantini.
                 reflectance: 0.25,
                 alpha_mode: AlphaMode::Blend,
-                // Dopo tutti gli strati del terreno (il più alto è la neve, 2,5), prima del mare.
                 depth_bias: 3.0,
-                perceptual_roughness: 0.5,
+                perceptual_roughness: 0.42,
                 normal_map_texture: Some(waves),
-                // Si vede anche da sott'acqua.
                 cull_mode: None,
                 double_sided: true,
                 ..Default::default()
@@ -836,32 +762,7 @@ pub fn update_terrain(
             },
         })),
         Transform::default(),
-        bevy::light::NotShadowCaster,
-    ));
-    commands.spawn((
-        SceneNode,
-        TerrainExtra,
-        crate::water::ShoreFoam,
-        Mesh3d(meshes.add(gpu(foam_mesh))),
-        MeshMaterial3d(fade_materials.add(FadeMaterial {
-            base: StandardMaterial {
-                base_color: Color::srgba(0.95, 0.97, 1.0, 0.9),
-                alpha_mode: AlphaMode::Blend,
-                // Dopo il mare: la schiuma è piatta sull'acqua, il mare ha il centro della mesh alzato
-                // alla quota degli strati del terreno (`build_sea_mesh`); il bias recupera la
-                // differenza.
-                depth_bias: 5.0 + foam_lift,
-                perceptual_roughness: 0.75,
-                unlit: false,
-                cull_mode: None,
-                double_sided: true,
-                ..Default::default()
-            },
-            extension: DistanceFade::foam(),
-        })),
-        Transform::default(),
-        Visibility::default(),
-        bevy::light::NotShadowCaster,
+        one_engine::light::NotShadowCaster,
     ));
     // Ponti sul ruscello: tavolato arcuato da sponda a sponda.
     let planks = pbr.get(crate::pbr::Mat::Planks);
@@ -946,7 +847,7 @@ pub fn update_terrain(
                 )
             })),
             Transform::default(),
-            bevy::light::NotShadowCaster,
+            one_engine::light::NotShadowCaster,
         ));
         commands.spawn((
             SceneNode,
@@ -970,7 +871,7 @@ pub fn terrain_debug_gizmos(
     data: Option<Res<TerrainField>>,
     players: Query<&GlobalTransform, With<crate::player::Player>>,
 ) {
-    let (cfg, _) = store.config::<avian3d::prelude::PhysicsGizmos>();
+    let (cfg, _) = store.config::<one_engine::physics::prelude::PhysicsGizmos>();
     let (Some(data), true, Ok(p)) = (data, cfg.enabled, players.single()) else {
         return;
     };
@@ -1338,67 +1239,149 @@ fn ocean_shore_cells(n: usize, ocean: &[bool], max_cells: u16) -> Vec<u16> {
     dist
 }
 
-/// Scurisce dolcemente la fascia di sabbia bagnata lambita dalle onde lungo il bagnasciuga.
-fn tint_wet_shore_sand(mesh: &mut Mesh) {
-    let Some(VertexAttributeValues::Float32x3(positions)) =
-        mesh.attribute(Mesh::ATTRIBUTE_POSITION)
-    else {
-        return;
+/// Genera in parallelo le due mappe 512×512 RGBA8 per la GPU:
+/// 1. `splat_control_map`: `R`=sabbia, `G`=sentiero/terra, `B`=roccia/letto ruscello, `A`=selciato paese;
+/// 2. `terrain_data_map`: `R,G`=quota 16-bit normalizzata, `B`=densità erba 3D, `A`=fiori spontanei.
+#[allow(clippy::too_many_arguments)]
+fn build_gpu_splat_and_grass_maps(
+    field: &Field,
+    ocean: &[bool],
+    wet: &[bool],
+    sand_w: &[f32],
+    dirt_w: &[f32],
+    rock_w: &[f32],
+    bed_w: &[f32],
+    road_w: &[f32],
+    pads: &[BuildingPad],
+    holes: &[TerrainHole],
+    h_min: f32,
+    h_max: f32,
+) -> (Image, Image) {
+    use one_engine::image::{
+        Extent3d, ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor,
+        TextureDimension, TextureFormat,
     };
-    let wets: Vec<f32> = positions
-        .iter()
-        .map(|p| 1.0 - smooth(SEA_LEVEL - 0.12, SEA_LEVEL + 0.62, p[1]))
-        .collect();
-    if let Some(VertexAttributeValues::Float32x4(colors)) =
-        mesh.attribute_mut(Mesh::ATTRIBUTE_COLOR)
-    {
-        for (c, wet) in colors.iter_mut().zip(wets) {
-            c[0] = 1.0 - 0.42 * wet;
-            c[1] = 1.0 - 0.45 * wet;
-            c[2] = 1.0 - 0.49 * wet;
-        }
-    }
-}
-
-fn build_foam_mesh(terrain: &Mesh, field: &Field, ocean: &[bool]) -> Mesh {
-    let n = field.n;
+    let map_n = 512usize;
+    let world_sz = size();
+    let half = world_sz * 0.5;
     let st = step();
-    let max_cells = (8.0 / st).ceil() as u16;
-    let dist_cells = ocean_shore_cells(n, ocean, max_cells);
-    let weights: Vec<f32> = (0..n * n)
-        .map(|i| {
-            if !ocean[i] {
-                return 0.0;
-            }
-            let c = dist_cells[i];
-            if c == u16::MAX {
-                return 0.0;
-            }
-            let d = c as f32 * st;
-            // Copre la fascia costiera fino a ~7.5 m dal bagnasciuga per ospitare risacca e frangenti.
-            1.0 - smooth(4.5, 7.8, d)
-        })
-        .collect();
-    let mut mesh = build_sand_mesh(terrain, &weights);
-    let mut uv_b: Vec<[f32; 2]> = Vec::new();
-    if let Some(VertexAttributeValues::Float32x3(positions)) =
-        mesh.attribute_mut(Mesh::ATTRIBUTE_POSITION)
-    {
-        let half = size() / 2.0;
-        uv_b.reserve(positions.len());
-        for p in positions.iter_mut() {
-            let ix = ((p[0] + half) / st).round().clamp(0.0, (n - 1) as f32) as usize;
-            let iz = ((p[2] + half) / st).round().clamp(0.0, (n - 1) as f32) as usize;
-            let c = dist_cells[iz * n + ix];
-            let d = if c == u16::MAX { 8.0 } else { c as f32 * st };
-            uv_b.push([d, 0.0]);
-            p[1] = SEA_LEVEL + 0.03;
+    let grid_max = (field.n - 1) as f32;
+    let h_span = (h_max - h_min).max(1.0);
+    let pad_rots: Vec<(f32, f32)> = pads.iter().map(|p| p.yaw.sin_cos()).collect();
+
+    let rows = crate::par::map(map_n, |py| {
+        let vz = (py as f32 + 0.5) / map_n as f32;
+        let wz = -half + vz * world_sz;
+        let fz = ((wz + half) / st).clamp(0.0, grid_max);
+        let z0 = fz.floor() as usize;
+        let z1 = (z0 + 1).min(field.n - 1);
+        let tz = fz - z0 as f32;
+
+        let mut splat_row = Vec::with_capacity(map_n * 4);
+        let mut grass_row = Vec::with_capacity(map_n * 4);
+
+        for px in 0..map_n {
+            let vx = (px as f32 + 0.5) / map_n as f32;
+            let wx = -half + vx * world_sz;
+            let fx = ((wx + half) / st).clamp(0.0, grid_max);
+            let x0 = fx.floor() as usize;
+            let x1 = (x0 + 1).min(field.n - 1);
+            let tx = fx - x0 as f32;
+
+            let i00 = z0 * field.n + x0;
+            let i10 = z0 * field.n + x1;
+            let i01 = z1 * field.n + x0;
+            let i11 = z1 * field.n + x1;
+
+            let bilerp = |arr: &[f32]| -> f32 {
+                let top = arr[i00] * (1.0 - tx) + arr[i10] * tx;
+                let bot = arr[i01] * (1.0 - tx) + arr[i11] * tx;
+                top * (1.0 - tz) + bot * tz
+            };
+
+            let h = bilerp(&field.h);
+            let s_sand = bilerp(sand_w).clamp(0.0, 1.0);
+            let s_dirt = bilerp(dirt_w).clamp(0.0, 1.0);
+            let s_rock = (bilerp(rock_w) * 0.85 + bilerp(bed_w)).clamp(0.0, 1.0);
+            let s_cob = bilerp(road_w).clamp(0.0, 1.0);
+
+            splat_row.extend_from_slice(&[
+                (s_sand * 255.0).round() as u8,
+                (s_dirt * 255.0).round() as u8,
+                (s_rock * 255.0).round() as u8,
+                (s_cob * 255.0).round() as u8,
+            ]);
+
+            let h_u16 = (((h - h_min) / h_span).clamp(0.0, 1.0) * 65535.0).round() as u16;
+            let is_wet = ocean[i00] || ocean[i11] || wet[i00] || wet[i11];
+            let p2 = Vec2::new(wx, wz);
+            let in_hole = holes.iter().any(|hole| hole.contains(p2));
+            let in_pad = pads.iter().zip(&pad_rots).any(|(pad, &(sin, cos))| {
+                let d = p2 - pad.center;
+                let l = Vec2::new(d.x * cos - d.y * sin, d.x * sin + d.y * cos);
+                l.x.abs() <= pad.half.x + 0.55 && l.y.abs() <= pad.half.y + 0.55
+            });
+
+            // Pendenza locale approssimata per escludere le scogliere verticali dal tappeto d'erba.
+            let dhx = (field.h[i10] - field.h[i00]) / st.max(0.25);
+            let dhz = (field.h[i01] - field.h[i00]) / st.max(0.25);
+            let slope_steep = smooth(0.65, 1.15, (dhx * dhx + dhz * dhz).sqrt());
+
+            let non_grass = s_sand
+                .max(s_cob * 1.15)
+                .max(s_dirt * 0.95)
+                .max(s_rock)
+                .max(slope_steep);
+            let meadow = if is_wet || in_hole || in_pad || h < SEA_LEVEL + 0.45 {
+                0.0
+            } else {
+                let patch = 0.78 + 0.22 * noise2(wx * 0.055 + 11.0, wz * 0.055 + 23.0);
+                ((1.0 - non_grass * 1.12).clamp(0.0, 1.0) * patch).clamp(0.0, 1.0)
+            };
+            let flower_patch =
+                smooth(0.50, 0.74, noise2(wx * 0.075 + 41.0, wz * 0.075 + 17.0)) * meadow;
+
+            grass_row.extend_from_slice(&[
+                (h_u16 >> 8) as u8,
+                (h_u16 & 0xFF) as u8,
+                (meadow * 255.0).round() as u8,
+                (flower_patch.clamp(0.0, 1.0) * 255.0).round() as u8,
+            ]);
         }
+        (splat_row, grass_row)
+    });
+
+    let mut splat_bytes = Vec::with_capacity(map_n * map_n * 4);
+    let mut grass_bytes = Vec::with_capacity(map_n * map_n * 4);
+    for (sr, gr) in rows {
+        splat_bytes.extend_from_slice(&sr);
+        grass_bytes.extend_from_slice(&gr);
     }
-    if !uv_b.is_empty() {
-        mesh.insert_attribute(Mesh::ATTRIBUTE_UV_1, uv_b);
-    }
-    mesh
+
+    let make_tex = |bytes: Vec<u8>| {
+        let mut img = Image::new(
+            Extent3d {
+                width: map_n as u32,
+                height: map_n as u32,
+                depth_or_array_layers: 1,
+            },
+            TextureDimension::D2,
+            bytes,
+            TextureFormat::Rgba8Unorm,
+            one_engine::asset::RenderAssetUsages::RENDER_WORLD,
+        );
+        img.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
+            address_mode_u: ImageAddressMode::ClampToEdge,
+            address_mode_v: ImageAddressMode::ClampToEdge,
+            mag_filter: ImageFilterMode::Linear,
+            min_filter: ImageFilterMode::Linear,
+            mipmap_filter: ImageFilterMode::Nearest,
+            ..Default::default()
+        });
+        img
+    };
+
+    (make_tex(splat_bytes), make_tex(grass_bytes))
 }
 
 /// Impronta di un edificio visitabile: il terreno sotto va spianato (il pavimento è 42 cm sopra la base).
@@ -1750,25 +1733,8 @@ fn sand_weights(field: &Field, ocean: &[bool]) -> Vec<f32> {
     })
 }
 
-/// Peso della neve per vertice: a chiazze, non sul mare, ridotta su sabbia e strade.
-fn snow_weights(field: &Field, ocean: &[bool], sand_w: &[f32], road_w: &[f32]) -> Vec<f32> {
-    let n = field.n;
-    (0..n * n)
-        .map(|i| {
-            if ocean[i] {
-                return 0.0;
-            }
-            let (x, z) = ((i % n) as f32, (i / n) as f32);
-            let noise = 0.85 + 0.15 * (x * 0.37).sin() * (z * 0.29).cos();
-            (noise * (1.0 - sand_w[i]) * (1.0 - 0.7 * road_w[i])).clamp(0.0, 1.0)
-        })
-        .collect()
-}
-
-/// Mesh della sabbia: gli stessi vertici del terreno, solo i triangoli con sabbia, alfa = peso.
-///
-/// Tiene solo i vertici usati dai triangoli rimasti (prima ogni strato copiava l'intera griglia
-/// del terreno): stessi triangoli, nello stesso ordine, con gli stessi valori.
+/// Mesh della sabbia (mantenuto per i test geometrici di compattazione dei triangoli).
+#[cfg(test)]
 fn build_sand_mesh(terrain: &Mesh, weights: &[f32]) -> Mesh {
     // Strato vuoto o senza indici: come prima, la griglia intera senza triangoli.
     let whole = |keep: Vec<u32>| {
@@ -1854,26 +1820,41 @@ fn build_sand_mesh(terrain: &Mesh, weights: &[f32]) -> Mesh {
     mesh
 }
 
-/// Mesh del mare (y = 0 locale): solo i blocchi 1×1 m collegati all'oceano, uniti per
-/// righe, più una cornice enorme fuori dal terreno.
+/// Mesh 3D del mare (`y = 0` locale): suddivisione fine vicino alla costa (`2×2` celle) e media
+/// al largo (`6×6` celle) + fascia costiera esterna suddivisa così le 4 onde trochoidali di
+/// Gerstner 3D (`WATER_3D_WGSL`) flettano morbidamente i vertici senza scalini poligonali.
 fn build_sea_mesh(field: &Field, ocean: &[bool]) -> Mesh {
     let n = field.n;
     let blocks = (n - 1) / 2;
     let mut pos: Vec<[f32; 3]> = Vec::new();
     let mut idx: Vec<u32> = Vec::new();
-    let mut quad = |x0: f32, z0: f32, x1: f32, z1: f32| {
-        let b = pos.len() as u32;
-        pos.extend([[x0, 0.0, z0], [x1, 0.0, z0], [x1, 0.0, z1], [x0, 0.0, z1]]);
-        idx.extend([b, b + 2, b + 1, b, b + 3, b + 2]);
+    let push_quad =
+        |pos: &mut Vec<[f32; 3]>, idx: &mut Vec<u32>, x0: f32, z0: f32, x1: f32, z1: f32| {
+            let b = pos.len() as u32;
+            pos.extend([[x0, 0.0, z0], [x1, 0.0, z0], [x1, 0.0, z1], [x0, 0.0, z1]]);
+            idx.extend([b, b + 2, b + 1, b, b + 3, b + 2]);
+        };
+    let mut subdiv_rect = |x0: f32, z0: f32, x1: f32, z1: f32, max_quad_m: f32| {
+        let nx = (((x1 - x0) / max_quad_m).ceil() as usize).max(1);
+        let nz = (((z1 - z0) / max_quad_m).ceil() as usize).max(1);
+        for iz in 0..nz {
+            let za = z0 + (z1 - z0) * (iz as f32 / nz as f32);
+            let zb = z0 + (z1 - z0) * ((iz + 1) as f32 / nz as f32);
+            for ix in 0..nx {
+                let xa = x0 + (x1 - x0) * (ix as f32 / nx as f32);
+                let xb = x0 + (x1 - x0) * ((ix + 1) as f32 / nx as f32);
+                push_quad(&mut pos, &mut idx, xa, za, xb, zb);
+            }
+        }
     };
     let w = |i: usize| -size() / 2.0 + i as f32 * 2.0 * step();
     let st = step();
     let half = size() / 2.0;
-    let max_shore = (16.0 / st).ceil() as u16;
+    let max_shore = (24.0 / st).ceil() as u16;
     let shore_cells = ocean_shore_cells(n, ocean, max_shore);
     let is_shallow = |gx: usize, gz: usize| {
         let idx_c = gz * n + gx;
-        shore_cells[idx_c] != u16::MAX || (SEA_LEVEL - field.h[idx_c]) < 9.5
+        shore_cells[idx_c] != u16::MAX || (SEA_LEVEL - field.h[idx_c]) < 12.0
     };
     for bz in 0..blocks {
         let mut run: Option<usize> = None;
@@ -1884,14 +1865,14 @@ fn build_sea_mesh(field: &Field, ocean: &[bool]) -> Mesh {
                 sea && (0..3).any(|dz| (0..3).any(|dx| is_shallow(2 * bx + dx, 2 * bz + dz)));
             if split {
                 if let Some(r0) = run.take() {
-                    quad(w(r0), w(bz), w(bx), w(bz + 1));
+                    subdiv_rect(w(r0), w(bz), w(bx), w(bz + 1), 6.0);
                 }
-                quad(w(bx), w(bz), w(bx + 1), w(bz + 1));
+                subdiv_rect(w(bx), w(bz), w(bx + 1), w(bz + 1), 999.0);
             } else {
                 match (sea, run) {
                     (true, None) => run = Some(bx),
                     (false, Some(r0)) => {
-                        quad(w(r0), w(bz), w(bx), w(bz + 1));
+                        subdiv_rect(w(r0), w(bz), w(bx), w(bz + 1), 6.0);
                         run = None;
                     }
                     _ => {}
@@ -1899,11 +1880,17 @@ fn build_sea_mesh(field: &Field, ocean: &[bool]) -> Mesh {
             }
         }
     }
-    let (h, big) = (size() / 2.0, 4000.0);
-    quad(-big, -big, big, -h);
-    quad(-big, h, big, big);
-    quad(-big, -h, -h, h);
-    quad(h, -h, big, h);
+    let (h, mid_ring, big) = (size() / 2.0, size() / 2.0 + 180.0, 4000.0);
+    // Anello intermedio suddiviso (onde 3D visibili fino a 180 m oltre il bordo della griglia).
+    subdiv_rect(-mid_ring, -mid_ring, mid_ring, -h, 12.0);
+    subdiv_rect(-mid_ring, h, mid_ring, mid_ring, 12.0);
+    subdiv_rect(-mid_ring, -h, -h, h, 12.0);
+    subdiv_rect(h, -h, mid_ring, h, 12.0);
+    // Orizzonte oceanico lontano (oltre il fade di spostamento delle onde).
+    subdiv_rect(-big, -big, big, -mid_ring, 5000.0);
+    subdiv_rect(-big, mid_ring, big, big, 5000.0);
+    subdiv_rect(-big, -mid_ring, -mid_ring, mid_ring, 5000.0);
+    subdiv_rect(mid_ring, -mid_ring, big, mid_ring, 5000.0);
     // Un vertice non usato da nessun triangolo porta il centro del riquadro della mesh alla quota
     // del centro degli strati del terreno (sabbia, strade, sentieri, neve). L'ordine dei
     // trasparenti parte da quel centro: con il mare piatto a -1 m, guardando in basso la sabbia
@@ -1917,7 +1904,7 @@ fn build_sea_mesh(field: &Field, ocean: &[bool]) -> Mesh {
     let count = pos.len();
     let mut mesh = Mesh::new(
         PrimitiveTopology::TriangleList,
-        bevy::asset::RenderAssetUsages::default(),
+        one_engine::asset::RenderAssetUsages::default(),
     );
     // UV in metri (una piastrella di onde ogni `SEA_WAVE_TILE_M`) e tangenti per la mappa delle
     // normali. Finché il mare prendeva le normali del fondale (ADR 0061) la piastrella da 16 m non
@@ -2247,7 +2234,7 @@ mod tests {
             }
         }
     }
-    use bevy::mesh::{Mesh, Meshable, VertexAttributeValues};
+    use one_engine::mesh::{Mesh, Meshable, VertexAttributeValues};
 
     /// Le tangenti analitiche devono avere lo stesso segno di quelle generate da mikktspace.
     #[test]

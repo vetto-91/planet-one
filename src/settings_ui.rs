@@ -2,9 +2,9 @@
 
 use crate::AppState;
 use crate::audio::AudioSettings;
-use bevy::ecs::system::SystemParam;
-use bevy::prelude::*;
-use bevy_egui::{EguiContexts, egui};
+use one_engine::ecs::system::SystemParam;
+use one_engine::prelude::*;
+use one_engine::ui::{EguiContexts, egui};
 
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
 pub enum Tab {
@@ -291,7 +291,7 @@ pub fn apply_settings(
     mut orbit: ResMut<crate::camera::OrbitCamera>,
     mut show_fps: ResMut<crate::menu::ShowFps>,
     mut hud_hidden: ResMut<crate::menu::HudHidden>,
-    mut windows: Query<&mut Window, With<bevy::window::PrimaryWindow>>,
+    mut windows: Query<&mut Window, With<one_engine::window::PrimaryWindow>>,
     mut last_fullscreen: Local<Option<bool>>,
 ) {
     orbit.sensitivity = audio.mouse_sensitivity;
@@ -300,7 +300,7 @@ pub fn apply_settings(
     if *last_fullscreen != Some(audio.fullscreen)
         && let Ok(mut window) = windows.single_mut()
     {
-        use bevy::window::{MonitorSelection, VideoModeSelection, WindowMode};
+        use one_engine::window::{MonitorSelection, VideoModeSelection, WindowMode};
         window.mode = if audio.fullscreen {
             WindowMode::Fullscreen(MonitorSelection::Current, VideoModeSelection::Current)
         } else {

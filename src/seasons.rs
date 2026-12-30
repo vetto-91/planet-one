@@ -3,8 +3,8 @@
 //! dell'anno con fotogrammi chiave interpolati (nessuno scatto da una stagione all'altra).
 
 use crate::daynight::GameClock;
-use bevy::light::NotShadowCaster;
-use bevy::prelude::*;
+use one_engine::light::NotShadowCaster;
+use one_engine::prelude::*;
 
 /// Aspetto del mondo in un dato giorno dell'anno.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -317,6 +317,8 @@ pub fn apply_season(
         (&mut Visibility, &MeshMaterial3d<StandardMaterial>),
         (With<SeasonSnowGround>, Without<SeasonSnowRoof>),
     >,
+    mut gpu_grass: Option<ResMut<GpuGrassSettings>>,
+    mut atmo: Option<ResMut<AtmosphereRenderSettings>>,
     fresh: Query<
         (),
         Or<(
@@ -401,6 +403,22 @@ pub fn apply_season(
         if let Some(mut mat) = materials.get_mut(&m.0) {
             mat.base_color = Color::srgba(0.93, 0.96, 1.0, (l.snow * 0.97).min(1.0));
         }
+    }
+    if ground_changed && let Some(ref mut grass) = gpu_grass {
+        let srgb_lin = |v: f32| v.clamp(0.0, 1.5).powf(2.2);
+        grass.base_tint = [
+            srgb_lin(0.35 * l.grass[0]),
+            srgb_lin(0.50 * l.grass[1]),
+            srgb_lin(0.24 * l.grass[2]),
+        ];
+        grass.tip_tint = [
+            srgb_lin(0.58 * l.grass[0]),
+            srgb_lin(0.74 * l.grass[1]),
+            srgb_lin(0.34 * l.grass[2]),
+        ];
+    }
+    if snow_changed && let Some(ref mut atmo) = atmo {
+        atmo.snow_cover = l.snow.clamp(0.0, 1.0);
     }
 }
 

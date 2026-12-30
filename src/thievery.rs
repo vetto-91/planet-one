@@ -13,8 +13,8 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use bevy::prelude::*;
-use bevy_egui::{EguiContexts, egui};
+use one_engine::prelude::*;
+use one_engine::ui::{EguiContexts, egui};
 
 use crate::AppState;
 use crate::containers::{Container, ContainerKind, Containers};
@@ -292,7 +292,7 @@ pub fn open_or_pick(
 }
 
 /// Ciò che serve a `hut::handle_prop_toggle` per aprire o forzare un mobile.
-#[derive(bevy::ecs::system::SystemParam)]
+#[derive(one_engine::ecs::system::SystemParam)]
 pub struct PickParams<'w> {
     pick: ResMut<'w, Lockpicking>,
     session: ResMut<'w, crate::save::Session>,

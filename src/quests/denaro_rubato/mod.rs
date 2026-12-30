@@ -28,8 +28,8 @@ use crate::inventory::{Inventory, ItemKind};
 use crate::player::Player;
 use crate::quests::{Barks, Dialogs, ObjState, QuestEntry, QuestStatus};
 use crate::scene::SceneNode;
-use avian3d::prelude::*;
-use bevy::prelude::*;
+use one_engine::physics::prelude::*;
+use one_engine::prelude::*;
 
 /// Numero di monete da recuperare.
 pub const LOOT_TOTAL: u32 = 12;

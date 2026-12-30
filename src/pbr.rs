@@ -3,14 +3,14 @@
 //! Ogni materiale ha colore, normal (convenzione OpenGL) e una mappa ARM (occlusione, ruvidità, metallo).
 //! Le UV degli edifici sono in metri: `scale_m` dice quanti metri copre una ripetizione della texture.
 
-use bevy::asset::RenderAssetUsages;
-use bevy::image::{
+use one_engine::asset::RenderAssetUsages;
+use one_engine::image::{
     Image, ImageAddressMode, ImageFilterMode, ImageLoaderSettings, ImageSampler,
     ImageSamplerDescriptor,
 };
-use bevy::math::Affine2;
-use bevy::prelude::*;
-use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+use one_engine::math::Affine2;
+use one_engine::prelude::*;
+use one_engine::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use std::collections::HashMap;
 
 /// Materiale di una parte di edificio.
@@ -70,6 +70,7 @@ pub struct WetSurface {
 }
 
 impl WetSurface {
+    #[allow(dead_code)]
     pub const fn new(
         dry_rgb: [f32; 3],
         dry_roughness: f32,
@@ -466,8 +467,8 @@ fn height_to_normal_arm(
     )
 }
 
-/// Materiale PBR ad alto dettaglio per i sentieri di terra battuta con ghiaia e ciottoli incassati.
-pub fn dirt_material(images: &mut Assets<Image>, uv_scale: Vec2) -> StandardMaterial {
+/// Texture PBR `(albedo, normal, arm)` ad alto dettaglio per sentieri di terra battuta, ghiaia e ciottoli.
+pub fn dirt_textures(images: &mut Assets<Image>) -> (Handle<Image>, Handle<Image>, Handle<Image>) {
     let size = 512u32;
     let n = size as usize;
     let rows = crate::par::map(n, |y| {
@@ -524,6 +525,13 @@ pub fn dirt_material(images: &mut Assets<Image>, uv_scale: Vec2) -> StandardMate
     let diff_h = images.add(build_mipmapped_image(size, diff, true, false));
     let nor_h = images.add(nor_img);
     let arm_h = images.add(arm_img);
+    (diff_h, nor_h, arm_h)
+}
+
+/// Materiale PBR ad alto dettaglio per i sentieri di terra battuta con ghiaia e ciottoli incassati.
+#[allow(dead_code)]
+pub fn dirt_material(images: &mut Assets<Image>, uv_scale: Vec2) -> StandardMaterial {
+    let (diff_h, nor_h, arm_h) = dirt_textures(images);
     StandardMaterial {
         base_color: Color::WHITE,
         base_color_texture: Some(diff_h),
@@ -537,6 +545,150 @@ pub fn dirt_material(images: &mut Assets<Image>, uv_scale: Vec2) -> StandardMate
         cull_mode: None,
         ..default()
     }
+}
+
+/// Atlante botanico procedurale 512×512 a 4 quadranti di rametti fogliari di quercia/latifoglia
+/// con picciolo legnoso, lobi seghettati, nervatura centrale, venature secondarie, normal map e ARM.
+pub fn oak_sprig_maps(images: &mut Assets<Image>) -> (Handle<Image>, Handle<Image>, Handle<Image>) {
+    let size = 512u32;
+    let n = size as usize;
+    // Ogni quadrante `(qx, qy)` in 0..2 × 0..2 contiene un rametto verticale `(lu in -1..1, lv in 0..1, punta in v=0)`.
+    let rows = crate::par::map(n, |y| {
+        let gv = y as f32 / size as f32;
+        let qy = usize::from(gv >= 0.5);
+        let lv = (gv - qy as f32 * 0.5) * 2.0; // 0 = punta in alto, 1 = base del rametto
+        let stem_t = 1.0 - lv; // 0 = base, 1 = punta
+        let mut col_row = Vec::with_capacity(n);
+        let mut h_row = Vec::with_capacity(n);
+        for x in 0..n {
+            let gu = x as f32 / size as f32;
+            let qx = usize::from(gu >= 0.5);
+            let variant = (qy * 2 + qx) as f32;
+            let lu = ((gu - qx as f32 * 0.5) * 2.0) * 2.0 - 1.0; // -1..+1
+
+            let mut best_a = 0.0f32;
+            let mut best_col = Vec3::new(0.24, 0.38, 0.14);
+            let mut best_h = 0.0f32;
+
+            // Rametto legnoso centrale leggermente sinuoso.
+            let sway = (stem_t * 4.2 + variant * 1.7).sin() * 0.045 * stem_t;
+            let stem_w = 0.024 * (1.0 - stem_t * 0.68);
+            let d_stem = (lu - sway).abs();
+            if stem_t < 0.90 && d_stem < stem_w {
+                let profile = (1.0 - (d_stem / stem_w).powi(2)).sqrt();
+                best_a = 1.0;
+                best_h = 0.35 + 0.25 * profile;
+                best_col = Vec3::new(0.28, 0.21, 0.13) * (0.78 + 0.28 * profile);
+            }
+
+            // 9 foglie lobate di quercia disposte alternate lungo il rametto + ciuffo apicale.
+            for li in 0..9 {
+                let fl = li as f32;
+                let attach_t = 0.12 + fl * 0.092;
+                let side = if li == 8 {
+                    0.0
+                } else if li % 2 == 0 {
+                    -1.0
+                } else {
+                    1.0
+                };
+                let angle = if li == 8 {
+                    0.04 * (variant - 1.5)
+                } else {
+                    side * (0.78 - attach_t * 0.26) + (fl * 2.3 + variant).sin() * 0.09
+                };
+                let leaf_len = (0.38 - attach_t * 0.11)
+                    * (0.90 + 0.18 * ((fl * 3.7 + variant * 1.9).cos() * 0.5 + 0.5));
+                let leaf_wid = leaf_len * 0.50;
+                let base_x = (attach_t * 4.2 + variant * 1.7).sin() * 0.045 * attach_t;
+                let base_y = attach_t;
+
+                let dx = lu - base_x;
+                let dy = stem_t - base_y;
+                let (sa, ca) = angle.sin_cos();
+                // Asse della foglia: `along` da 0 (picciolo) a `leaf_len` (apice), `across` trasversale.
+                let along = dx * sa + dy * ca;
+                let across = dx * ca - dy * sa;
+                if along < -0.015 || along > leaf_len * 1.06 {
+                    continue;
+                }
+                let s = (along / leaf_len).clamp(0.0, 1.06);
+                if s > 1.0 {
+                    continue;
+                }
+                // Sagoma obovata con 4 paia di lobi arrotondati tipici della quercia.
+                let envelope = (s * std::f32::consts::PI).sin().powf(0.68) * (0.75 + 0.38 * s);
+                let lobes = 1.0 + 0.24 * (s * std::f32::consts::TAU * 3.5).cos();
+                let half_w = (leaf_wid * envelope * lobes).max(0.008);
+                let aw = across.abs();
+                if aw <= half_w {
+                    let edge = ((half_w - aw) / 0.022).clamp(0.0, 1.0);
+                    // Nervatura centrale + venature pennate a spina di pesce.
+                    let midrib = (-aw / 0.014).exp();
+                    let vein_phase = (s * 22.0 - (aw / half_w) * 4.8).sin().abs();
+                    let sec_vein = (1.0 - vein_phase).powi(5) * (1.0 - (aw / half_w).powi(2));
+                    let blade_dome = (1.0 - (aw / half_w).powi(2)).sqrt();
+                    let h_leaf =
+                        0.42 + 0.30 * blade_dome + 0.16 * midrib + 0.08 * sec_vein - 0.05 * s;
+
+                    let hue_shift = ((fl * 1.9 + variant * 2.7).sin() * 0.5 + 0.5) * 0.24;
+                    let base_green =
+                        Vec3::new(0.19 + hue_shift * 0.22, 0.37 + hue_shift * 0.18, 0.11);
+                    let tip_green =
+                        Vec3::new(0.30 + hue_shift * 0.24, 0.49 + hue_shift * 0.16, 0.15);
+                    let mut c = base_green.lerp(tip_green, s * 0.85);
+                    c = c.lerp(
+                        Vec3::new(0.42, 0.56, 0.22),
+                        (midrib * 0.55 + sec_vein * 0.32).clamp(0.0, 0.75),
+                    );
+                    c *= 0.84 + 0.22 * blade_dome;
+
+                    if edge >= best_a || h_leaf > best_h + 0.04 {
+                        best_a = best_a.max(edge);
+                        best_h = h_leaf;
+                        best_col = c;
+                    }
+                }
+            }
+
+            h_row.push(best_h);
+            col_row.push([
+                (best_col.x.clamp(0.0, 1.0) * 255.0) as u8,
+                (best_col.y.clamp(0.0, 1.0) * 255.0) as u8,
+                (best_col.z.clamp(0.0, 1.0) * 255.0) as u8,
+                (best_a.clamp(0.0, 1.0) * 255.0) as u8,
+            ]);
+        }
+        (h_row, col_row)
+    });
+    let mut heights = Vec::with_capacity(n * n);
+    let mut diff = Vec::with_capacity(n * n);
+    for (hr, cr) in rows {
+        heights.extend(hr);
+        diff.extend(cr);
+    }
+    let (mut nor_img, mut arm_img) = height_to_normal_arm(size, &heights, 3.8, |i, lap| {
+        let ao = (0.86 - lap * 1.9 + heights[i] * 0.12).clamp(0.52, 1.0);
+        let rough = 0.64 - heights[i] * 0.14;
+        (ao, rough)
+    });
+    let mut diff_img = build_mipmapped_image(size, diff, true, false);
+    for img in [&mut diff_img, &mut nor_img, &mut arm_img] {
+        img.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
+            address_mode_u: ImageAddressMode::ClampToEdge,
+            address_mode_v: ImageAddressMode::ClampToEdge,
+            mag_filter: ImageFilterMode::Linear,
+            min_filter: ImageFilterMode::Linear,
+            mipmap_filter: ImageFilterMode::Linear,
+            anisotropy_clamp: 16,
+            ..Default::default()
+        });
+    }
+    (
+        images.add(diff_img),
+        images.add(nor_img),
+        images.add(arm_img),
+    )
 }
 
 /// Mappe normal + ARM per cortecce di latifoglia (`birch = true` lenticelle orizzontali di betulla,

@@ -7,8 +7,8 @@
 
 use crate::audio::AudioSettings;
 use crate::entities::DialogState;
-use bevy::audio::Volume;
-use bevy::prelude::*;
+use one_engine::audio::Volume;
+use one_engine::prelude::*;
 use std::collections::VecDeque;
 
 /// Guadagno delle voci rispetto allo slider. Le clip arrivano già quasi al massimo

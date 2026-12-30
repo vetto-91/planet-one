@@ -11,7 +11,7 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use bevy::prelude::*;
+use one_engine::prelude::*;
 
 use crate::character::Stat;
 use crate::skills::{self, Skill};
@@ -456,7 +456,7 @@ pub fn follow_orb(
 pub fn update_darts(
     mut commands: Commands,
     time: Res<Time>,
-    spatial: avian3d::prelude::SpatialQuery,
+    spatial: one_engine::physics::prelude::SpatialQuery,
     solids: Query<(), crate::combat::ArrowSolids>,
     mut darts: Query<(Entity, &mut Transform, &mut Dart)>,
     mut enemies: Query<
@@ -477,7 +477,7 @@ pub fn update_darts(
                     dir,
                     step.length(),
                     true,
-                    &avian3d::prelude::SpatialQueryFilter::default(),
+                    &one_engine::physics::prelude::SpatialQueryFilter::default(),
                     &|ent| solids.contains(ent),
                 )
                 .is_some()

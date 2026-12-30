@@ -4,9 +4,9 @@
 //! di fumo e una luce arancione tremola sulla stanza. Crepita come gli altri fuochi (`fire_sound`).
 
 use crate::hut::{SmokeMaterial, SmokePalette, SmokeTone};
-use bevy::asset::RenderAssetUsages;
-use bevy::mesh::{Indices, PrimitiveTopology};
-use bevy::prelude::*;
+use one_engine::asset::RenderAssetUsages;
+use one_engine::mesh::{Indices, PrimitiveTopology};
+use one_engine::prelude::*;
 
 /// Il piano della brace (anche sorgente del crepitio).
 #[derive(Component)]
@@ -92,7 +92,7 @@ fn forge_coal_bed_mesh() -> Mesh {
     }
 
     let template = Sphere::new(0.058).mesh().ico(1).expect("carbone forgia");
-    if let Some(bevy::mesh::VertexAttributeValues::Float32x3(tp)) =
+    if let Some(one_engine::mesh::VertexAttributeValues::Float32x3(tp)) =
         template.attribute(Mesh::ATTRIBUTE_POSITION)
     {
         let ti: Vec<u32> = match template.indices() {
@@ -223,14 +223,14 @@ pub fn spawn(
         Mesh3d(meshes.add(forge_coal_bed_mesh())),
         MeshMaterial3d(coal),
         Transform::from_translation(at),
-        bevy::light::NotShadowCaster,
+        one_engine::light::NotShadowCaster,
     ));
     parent.spawn((
         ForgeBed,
         Mesh3d(meshes.add(forge_molten_pool_mesh())),
         MeshMaterial3d(molten),
         Transform::from_translation(at),
-        bevy::light::NotShadowCaster,
+        one_engine::light::NotShadowCaster,
     ));
     parent.spawn((
         ForgeLight(at.x * 3.1),
@@ -255,14 +255,14 @@ pub fn spawn(
             Mesh3d(blob.clone()),
             MeshMaterial3d(bubble_mat.clone()),
             Transform::from_translation(at + Vec3::new(off.x, 0.010, off.y)),
-            bevy::light::NotShadowCaster,
+            one_engine::light::NotShadowCaster,
         ));
     }
     parent.spawn((
         Mesh3d(meshes.add(crate::village_life::flame_outer_mesh(0.11, 0.26))),
         MeshMaterial3d(bubble_mat),
         Transform::from_translation(at + Vec3::new(-0.06, 0.09, 0.02)),
-        bevy::light::NotShadowCaster,
+        one_engine::light::NotShadowCaster,
     ));
     let spark = meshes.add(Sphere::new(0.012).mesh().ico(0).expect("scintilla"));
     for i in 0..14u32 {
@@ -278,7 +278,7 @@ pub fn spawn(
             MeshMaterial3d(hot.clone()),
             Transform::from_translation(at),
             Visibility::Hidden,
-            bevy::light::NotShadowCaster,
+            one_engine::light::NotShadowCaster,
         ));
     }
     let (init_bin, smoke_mat) = smoke_palette.level(SmokeTone::Forge, 0.24);
@@ -294,7 +294,7 @@ pub fn spawn(
             Mesh3d(smoke_palette.mesh.clone()),
             MeshMaterial3d(smoke_mat.clone()),
             Transform::from_translation(at).with_rotation(Quat::from_rotation_y(hash(i, 14) * TAU)),
-            bevy::light::NotShadowCaster,
+            one_engine::light::NotShadowCaster,
         ));
     }
 }

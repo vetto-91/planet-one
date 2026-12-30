@@ -8,8 +8,8 @@
 
 use crate::audio::AudioSettings;
 use crate::voice::{VoiceClip, VoiceProfile};
-use bevy::audio::{AudioSource, Volume};
-use bevy::prelude::*;
+use one_engine::audio::{AudioSource, Volume};
+use one_engine::prelude::*;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};

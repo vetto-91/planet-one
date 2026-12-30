@@ -1,7 +1,7 @@
 //! Appoggio a terra degli oggetti di scena (la casetta è in `hut.rs`) e controllo degli appoggi.
 
 use crate::terrain::TerrainField;
-use bevy::prelude::*;
+use one_engine::prelude::*;
 use serde_json::{Value, json};
 
 /// Appoggia l'entità al terreno sotto di lei, con le quote di [`TerrainField`] (non un raycast).
@@ -112,7 +112,7 @@ pub fn audit(world: &mut World) -> Value {
     if !field.is_current() {
         return json!({"terreno": "di un'altra regione", "regione": region});
     }
-    let mut q = world.query::<(&Transform, &GroundCheck, Option<&GroundLabel>)>();
+    let q = world.query::<(&Transform, &GroundCheck, Option<&GroundLabel>)>();
     let field = world.resource::<TerrainField>();
     let mut cases: Vec<(f32, String, Vec3)> = q
         .iter(world)

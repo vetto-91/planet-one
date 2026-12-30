@@ -18,9 +18,9 @@ use crate::AppState;
 use crate::daynight::GameClock;
 use crate::props::SnapToGround;
 use crate::scene::Ground;
-use avian3d::prelude::*;
-use bevy::prelude::*;
-use bevy_egui::{EguiContexts, egui};
+use one_engine::physics::prelude::*;
+use one_engine::prelude::*;
+use one_engine::ui::{EguiContexts, egui};
 use std::fmt::Write as _;
 
 /// File con i piazzamenti (relativo alla cartella del progetto / di lavoro).
@@ -1049,7 +1049,7 @@ type NotPickable = Or<(
     With<crate::sky::SkyDome>,
 )>;
 
-#[derive(bevy::ecs::system::SystemParam)]
+#[derive(one_engine::ecs::system::SystemParam)]
 pub struct DebugCtx<'w, 's> {
     contexts: EguiContexts<'w, 's>,
     state: Res<'w, State<AppState>>,
@@ -1060,10 +1060,10 @@ pub struct DebugCtx<'w, 's> {
     spatial: SpatialQuery<'w, 's>,
     grounds: Query<'w, 's, (), With<Ground>>,
     clock: Res<'w, GameClock>,
-    windows: Query<'w, 's, &'static Window, With<bevy::window::PrimaryWindow>>,
+    windows: Query<'w, 's, &'static Window, With<one_engine::window::PrimaryWindow>>,
     /// Raggio sui modelli veri (non solo sul terreno), per scegliere l'oggetto mirato.
-    ray_cast: bevy::picking::mesh_picking::ray_cast::MeshRayCast<'w, 's>,
-    wheel: MessageReader<'w, 's, bevy::input::mouse::MouseWheel>,
+    ray_cast: one_engine::picking::mesh_picking::ray_cast::MeshRayCast<'w, 's>,
+    wheel: MessageReader<'w, 's, one_engine::input::mouse::MouseWheel>,
     skip: Query<'w, 's, (), NotPickable>,
     parents: Query<'w, 's, &'static ChildOf>,
 }
@@ -1195,7 +1195,7 @@ pub fn debug_ui(mut dbg: ResMut<DebugPlace>, mut cx: DebugCtx) {
     let windowed = cx
         .windows
         .single()
-        .is_ok_and(|w| matches!(w.mode, bevy::window::WindowMode::Windowed));
+        .is_ok_and(|w| matches!(w.mode, one_engine::window::WindowMode::Windowed));
     let Ok(ctx) = cx.contexts.ctx_mut() else {
         return;
     };
@@ -1253,9 +1253,10 @@ pub fn debug_ui(mut dbg: ResMut<DebugPlace>, mut cx: DebugCtx) {
             let ray = Ray3d::new(t.translation(), t.forward());
             let (skip, parents) = (&cx.skip, &cx.parents);
             let ok = |e: Entity| pickable(e, skip, parents);
-            let settings = bevy::picking::mesh_picking::ray_cast::MeshRayCastSettings::default()
-                .with_filter(&ok)
-                .with_early_exit_test(&ok);
+            let settings =
+                one_engine::picking::mesh_picking::ray_cast::MeshRayCastSettings::default()
+                    .with_filter(&ok)
+                    .with_early_exit_test(&ok);
             cx.ray_cast
                 .cast_ray(ray, &settings)
                 .first()

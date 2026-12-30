@@ -14,11 +14,11 @@
 //! camera scende appena sopra il giocatore, sotto la volta, e si vedono i pavimenti delle gallerie
 //! invece della superficie; Tab passa alla mappa dell'isola, col segnalino dove sei, e ritorno.
 
-use bevy::camera::{ClearColorConfig, ScalingMode};
-use bevy::input::mouse::{MouseMotion, MouseWheel};
-use bevy::light::Skybox;
-use bevy::prelude::*;
-use bevy_egui::egui;
+use one_engine::camera::{ClearColorConfig, ScalingMode};
+use one_engine::input::mouse::{MouseMotion, MouseWheel};
+use one_engine::light::Skybox;
+use one_engine::prelude::*;
+use one_engine::ui::egui;
 
 /// Lato (m) del terreno (isola + mare attorno).
 /// Altezza della camera sopra il terreno.
@@ -155,7 +155,7 @@ pub fn enter_map(
         .map_or(Vec2::ZERO, |p| p.translation().xz());
     saved.0 = Some(Saved {
         transform: *tf,
-        projection: proj.clone(),
+        projection: *proj,
         clear: cam.clear_color,
         skybox: skybox.cloned(),
     });
@@ -219,7 +219,7 @@ pub fn map_zoom(
     mut motion: MessageReader<MouseMotion>,
     mut view: ResMut<MapView>,
     debug: Res<crate::debug_place::DebugPlace>,
-    mut contexts: bevy_egui::EguiContexts,
+    mut contexts: one_engine::ui::EguiContexts,
     windows: Query<&Window>,
     mut cameras: Query<(&mut Projection, &mut Transform), With<Camera3d>>,
     players: Query<&GlobalTransform, With<crate::player::Player>>,
@@ -354,7 +354,7 @@ pub fn spawn_other_regions(
             ..default()
         })),
         Transform::from_xyz(mid.x, -40.0, mid.y),
-        bevy::light::NotShadowCaster,
+        one_engine::light::NotShadowCaster,
     ));
     for r in crate::region::Region::ALL {
         if r == here {
@@ -371,7 +371,7 @@ pub fn spawn_other_regions(
                 ..default()
             })),
             Transform::from_xyz(c.x, 0.0, c.y),
-            bevy::light::NotShadowCaster,
+            one_engine::light::NotShadowCaster,
         ));
     }
 }

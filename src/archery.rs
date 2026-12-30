@@ -7,7 +7,7 @@
 
 use std::collections::HashMap;
 
-use bevy::prelude::*;
+use one_engine::prelude::*;
 
 use crate::region::Region;
 use crate::skills::{self, Skill};

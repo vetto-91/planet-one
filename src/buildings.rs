@@ -6,8 +6,8 @@
 //! +Y su, **+Z = davanti** (lato della porta). Le varianti (colori, finestre) dipendono dal seme.
 
 use crate::pbr::{MATS, Mat};
-use bevy::mesh::{Indices, PrimitiveTopology};
-use bevy::prelude::*;
+use one_engine::mesh::{Indices, PrimitiveTopology};
+use one_engine::prelude::*;
 
 /// Semi-lati dell'impronta degli edifici visitabili (`None` per gli altri).
 pub fn interior_half(kind: &str) -> Option<Vec2> {
@@ -319,7 +319,7 @@ impl B {
         let n = pos.len();
         let mut m = Mesh::new(
             PrimitiveTopology::TriangleList,
-            bevy::asset::RenderAssetUsages::default(),
+            one_engine::asset::RenderAssetUsages::default(),
         );
         m.insert_attribute(Mesh::ATTRIBUTE_POSITION, pos);
         m.insert_attribute(Mesh::ATTRIBUTE_NORMAL, vec![[0.0f32, 1.0, 0.0]; n]);
@@ -343,10 +343,21 @@ impl B {
         let v = n.cross(u).normalize();
         let base = self.pos.len() as u32;
         for p in pts {
+            // Sfumatura di contatto a terra e patina naturale alla base delle pareti esterne.
+            let ground_ao = if !self.inner && mat != Mat::Glass {
+                0.78 + 0.22 * ((p.y - 0.36) / 0.92).clamp(0.0, 1.0)
+            } else {
+                1.0
+            };
             self.pos.push(p.to_array());
             self.nor.push(n.to_array());
             self.uv.push([p.dot(u), -p.dot(v)]);
-            self.col.push(tint);
+            self.col.push([
+                tint[0] * ground_ao,
+                tint[1] * ground_ao,
+                tint[2] * ground_ao,
+                tint[3],
+            ]);
         }
         (base, mat)
     }
@@ -579,6 +590,26 @@ impl B {
             Vec3::new(0.11, 0.11, a1 - a0 + 0.14)
         };
         self.cuboid_c(p((a0 + a1) / 2.0, yr - 0.06, vc), purlin_size, TIMBER);
+        // Travetti di gronda (corbels) esposti sotto lo sporto del tetto + puntoni di colmo sui frontespizi.
+        if over >= 0.2 && (u1 - u0) >= 1.8 {
+            let rafters = (((u1 - u0) / 0.95).round() as usize).max(2);
+            for ri in 0..=rafters {
+                let ru = u0 + (u1 - u0) * (ri as f32 / rafters as f32);
+                for (vs, sv) in [(b1, 1.0f32), (b0, -1.0)] {
+                    let rafter_c = p(ru, y0 - 0.04, vs - sv * (over * 0.45));
+                    let r_sz = if ridge_x {
+                        Vec3::new(0.085, 0.09, over * 0.92)
+                    } else {
+                        Vec3::new(over * 0.92, 0.09, 0.085)
+                    };
+                    self.cuboid_c(rafter_c, r_sz, TIMBER);
+                }
+            }
+            for gu in [a0 + 0.05, a1 - 0.05] {
+                let finial_sz = Vec3::new(0.08, 0.28, 0.08);
+                self.cuboid_c(p(gu, yr + 0.12, vc), finial_sz, TIMBER);
+            }
+        }
         let end = |s: f32| {
             if ridge_x {
                 Vec3::new(s, 0.0, 0.0)
@@ -690,7 +721,7 @@ impl B {
     pub(crate) fn finish(self) -> Mesh {
         let mut m = Mesh::new(
             PrimitiveTopology::TriangleList,
-            bevy::asset::RenderAssetUsages::default(),
+            one_engine::asset::RenderAssetUsages::default(),
         );
         m.insert_attribute(Mesh::ATTRIBUTE_POSITION, self.pos);
         m.insert_attribute(Mesh::ATTRIBUTE_NORMAL, self.nor);
@@ -737,7 +768,7 @@ impl B {
             }
             let mut m = Mesh::new(
                 PrimitiveTopology::TriangleList,
-                bevy::asset::RenderAssetUsages::default(),
+                one_engine::asset::RenderAssetUsages::default(),
             );
             m.insert_attribute(Mesh::ATTRIBUTE_POSITION, pos);
             m.insert_attribute(Mesh::ATTRIBUTE_NORMAL, nor);
@@ -850,6 +881,24 @@ fn window_in(b: &mut B, int: &mut Interior, c: Vec3, n: Vec3, shutter: Col, dept
         t.abs() * (w + 0.1) + n.abs() * 0.08 + Vec3::Y * 0.05,
         TIMBER,
     );
+    // Architrave in pietra sagomato con concio di chiave centrale e mensoline sotto il davanzale.
+    b.cuboid_c(
+        c + Vec3::Y * (h / 2.0 + 0.085) + n * 0.045,
+        t.abs() * (w + 0.24) + n.abs() * 0.11 + Vec3::Y * 0.10,
+        STONE,
+    );
+    b.cuboid_c(
+        c + Vec3::Y * (h / 2.0 + 0.095) + n * 0.065,
+        t.abs() * 0.14 + n.abs() * 0.13 + Vec3::Y * 0.13,
+        STONE_DARK,
+    );
+    for s in [-1.0f32, 1.0] {
+        b.cuboid_c(
+            c - Vec3::Y * (h / 2.0 + 0.11) + t * (s * (w * 0.36)) + n * 0.045,
+            t.abs() * 0.09 + n.abs() * 0.11 + Vec3::Y * 0.08,
+            STONE_DARK,
+        );
+    }
     int.windows.push(WindowSpot {
         center: c,
         normal: n,
@@ -930,6 +979,26 @@ fn door_front(b: &mut B, int: &mut Interior, x: f32, z: f32, w: f32, h: f32) {
     b.cuboid(
         Vec3::new(x - w / 2.0, y0 + h, z - 0.02),
         Vec3::new(x + w / 2.0, y0 + h + 0.1, z + 0.08),
+        TIMBER,
+    );
+    // Plinti di pietra alla base degli stipiti e pensilina parapioggia su saette di quercia.
+    for sx in [-1.0f32, 1.0] {
+        let px = x + sx * (w / 2.0 + 0.055);
+        b.cuboid_c(
+            Vec3::new(px, y0 + 0.11, z + 0.04),
+            Vec3::new(0.14, 0.22, 0.14),
+            STONE_DARK,
+        );
+        b.beam(
+            Vec3::new(px, y0 + h - 0.18, z + 0.05),
+            Vec3::new(px, y0 + h + 0.14, z + 0.32),
+            0.035,
+            TIMBER,
+        );
+    }
+    b.cuboid_c(
+        Vec3::new(x, y0 + h + 0.16, z + 0.20),
+        Vec3::new(w + 0.44, 0.07, 0.34),
         TIMBER,
     );
     // Due gradini di pietra.
@@ -1106,7 +1175,7 @@ fn house(
         Vec3::new(door_x + door_w / 2.0, wh, hd),
     );
     if timber {
-        // Travi a vista: montanti d'angolo e fasce orizzontali.
+        // Intelaiatura a graticcio (Fachwerk): montanti d'angolo, fasce marcapiano, ritti e saette diagonali.
         for (x, z) in [(-hw, -hd), (hw, -hd), (-hw, hd), (hw, hd)] {
             b.cuboid_c(
                 Vec3::new(x, wh / 2.0 + 0.2, z),
@@ -1114,15 +1183,68 @@ fn house(
                 TIMBER,
             );
         }
-        for k in 1..=floors {
-            let y = y0 + STOREY * k as f32 - 0.05;
-            for z in [hd + 0.01, -hd - 0.01] {
-                b.cuboid_c(Vec3::new(0.0, y, z), Vec3::new(w + 0.1, 0.16, 0.12), TIMBER);
+        for k in 0..=floors {
+            let y = (y0 + STOREY * k as f32 - 0.05).max(0.45);
+            for z in [hd + 0.015, -hd - 0.015] {
+                b.cuboid_c(Vec3::new(0.0, y, z), Vec3::new(w + 0.1, 0.15, 0.11), TIMBER);
+            }
+            for x in [-hw - 0.015, hw + 0.015] {
+                b.cuboid_c(
+                    Vec3::new(x, y, 0.0),
+                    Vec3::new(0.106, 0.146, d + 0.09),
+                    TIMBER,
+                );
+            }
+        }
+        // Saette diagonali d'angolo sui fianchi e sulle campate esterne di ogni piano.
+        for f in 0..floors {
+            let yb = y0 + f as f32 * STOREY + 0.05;
+            let yt = yb + STOREY - 0.18;
+            for sx in [-1.0f32, 1.0] {
+                for sz in [-1.0f32, 1.0] {
+                    let zf = sz * (hd + 0.018);
+                    let x_corner = sx * (hw - 0.08);
+                    let x_inner = sx * (hw - 0.82).max(door_w * 0.65);
+                    if (x_corner - x_inner).abs() > 0.32
+                        && !(f == 0 && sz > 0.0 && (x_inner - door_x).abs() < door_w * 0.7)
+                    {
+                        b.beam(
+                            Vec3::new(x_inner, yb, zf),
+                            Vec3::new(x_corner, yt, zf),
+                            0.045,
+                            TIMBER,
+                        );
+                    }
+                    let xf = sx * (hw + 0.018);
+                    let z_corner = sz * (hd - 0.08);
+                    let z_inner = sz * (hd - 0.85).max(0.25);
+                    if (z_corner - z_inner).abs() > 0.32 {
+                        b.beam(
+                            Vec3::new(xf, yb, z_inner),
+                            Vec3::new(xf, yt, z_corner),
+                            0.045,
+                            TIMBER,
+                        );
+                    }
+                }
             }
         }
     } else if wall != STONE {
-        // Case intonacate: cantonali di pietra squadrata alternata lungo i quattro spigoli.
-        let mut qy = 0.44;
+        // Case intonacate: cornice marcapiano in pietra modanata + cantonali squadrati alternati.
+        b.cuboid_c(
+            Vec3::new(0.0, 0.42, 0.0),
+            Vec3::new(w + 0.28, 0.08, d + 0.28),
+            STONE_DARK,
+        );
+        for f in 1..floors {
+            let ym = y0 + f as f32 * STOREY - 0.04;
+            b.cuboid_c(
+                Vec3::new(0.0, ym, 0.0),
+                Vec3::new(w + 0.10, 0.10, d + 0.10),
+                STONE,
+            );
+        }
+        let mut qy = 0.46;
         let mut step_idx = 0usize;
         while qy + 0.24 < wh - 0.05 {
             let qh = 0.30;
@@ -3841,7 +3963,7 @@ mod tests {
 
     /// Triangoli (mondo locale) di tutte le parti di un edificio.
     fn triangles(b: &Building) -> Vec<[Vec3; 3]> {
-        use bevy::mesh::VertexAttributeValues;
+        use one_engine::mesh::VertexAttributeValues;
         let mut out = Vec::new();
         for (_, mesh) in b.parts.iter().chain(&b.inner) {
             let Some(VertexAttributeValues::Float32x3(pos)) =

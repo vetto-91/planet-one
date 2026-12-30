@@ -11,10 +11,10 @@ use crate::player::Player;
 use crate::scene::SceneNode;
 use crate::village::VillageInfo;
 use crate::weather::WeatherState;
-use bevy::asset::RenderAssetUsages;
-use bevy::light::NotShadowCaster;
-use bevy::mesh::{Indices, PrimitiveTopology};
-use bevy::prelude::*;
+use one_engine::asset::RenderAssetUsages;
+use one_engine::light::NotShadowCaster;
+use one_engine::mesh::{Indices, PrimitiveTopology};
+use one_engine::prelude::*;
 
 /// Fin dove (m) si vede il fumo dei camini.
 const SMOKE_RANGE: f32 = 75.0;
@@ -326,17 +326,17 @@ fn append_transformed_mesh(
     part: Mesh,
     tf: Transform,
 ) {
-    let Some(bevy::mesh::VertexAttributeValues::Float32x3(p_attr)) =
+    let Some(one_engine::mesh::VertexAttributeValues::Float32x3(p_attr)) =
         part.attribute(Mesh::ATTRIBUTE_POSITION)
     else {
         return;
     };
     let n_attr = match part.attribute(Mesh::ATTRIBUTE_NORMAL) {
-        Some(bevy::mesh::VertexAttributeValues::Float32x3(n)) => Some(n),
+        Some(one_engine::mesh::VertexAttributeValues::Float32x3(n)) => Some(n),
         _ => None,
     };
     let uv_attr = match part.attribute(Mesh::ATTRIBUTE_UV_0) {
-        Some(bevy::mesh::VertexAttributeValues::Float32x2(u)) => Some(u),
+        Some(one_engine::mesh::VertexAttributeValues::Float32x2(u)) => Some(u),
         _ => None,
     };
     let base = positions.len() as u32;
@@ -463,7 +463,7 @@ fn campfire_base_meshes() -> (Mesh, Mesh, Mesh) {
         let ang = k as f32 * TAU / 9.0 + (k as f32 * 1.7).sin() * 0.07;
         let r = 0.35 + (k as f32 * 2.3).cos() * 0.024;
         let mut stone = Sphere::new(0.088).mesh().ico(1).expect("pietra falo");
-        if let Some(bevy::mesh::VertexAttributeValues::Float32x3(pos)) =
+        if let Some(one_engine::mesh::VertexAttributeValues::Float32x3(pos)) =
             stone.attribute_mut(Mesh::ATTRIBUTE_POSITION)
         {
             for (vi, p) in pos.iter_mut().enumerate() {
@@ -498,7 +498,7 @@ fn campfire_base_meshes() -> (Mesh, Mesh, Mesh) {
         let side = Vec3::new(-dir.z, 0.0, dir.x);
         let rot = Quat::from_rotation_y(-ang) * Quat::from_rotation_z(FRAC_PI_2 - 0.32);
         let mut log = Cylinder::new(0.040, 0.50).mesh().resolution(9).build();
-        if let Some(bevy::mesh::VertexAttributeValues::Float32x3(pos)) =
+        if let Some(one_engine::mesh::VertexAttributeValues::Float32x3(pos)) =
             log.attribute_mut(Mesh::ATTRIBUTE_POSITION)
         {
             for (vi, p) in pos.iter_mut().enumerate() {

@@ -15,8 +15,8 @@ use crate::shell::Cheats;
 use crate::terrain::{SEA_LEVEL, Surface, TerrainField};
 use crate::village::VillageInfo;
 use crate::weather::{Noise, RATE, WeatherState, make_loop, to_wav};
-use bevy::audio::{AudioSink, AudioSource, Volume};
-use bevy::prelude::*;
+use one_engine::audio::{AudioSink, AudioSource, Volume};
+use one_engine::prelude::*;
 use std::f32::consts::{PI, TAU};
 
 /// Oltre questa distanza (m) la riva non si sente.
@@ -773,7 +773,7 @@ fn footsteps(
     dbg: Res<crate::debug_place::DebugPlace>,
     buildings: Query<(&GlobalTransform, &crate::world_props::BuildingFootprint)>,
     player: Query<(Entity, &Transform, &GroundedState), With<Player>>,
-    spatial: avian3d::prelude::SpatialQuery,
+    spatial: one_engine::physics::prelude::SpatialQuery,
     mut st: Local<Steps>,
 ) {
     let (Some(field), Some(sounds), Ok((me, t, grounded))) = (field, sounds, player.single())
@@ -817,7 +817,7 @@ fn footsteps(
             Dir3::NEG_Y,
             FEET_BELOW_CENTER + 0.35,
             true,
-            &avian3d::prelude::SpatialQueryFilter::from_excluded_entities([me]),
+            &one_engine::physics::prelude::SpatialQueryFilter::from_excluded_entities([me]),
         )
         .is_some_and(|hit| p.y - hit.distance > terrain_y + 0.15);
     let surface = step_surface(

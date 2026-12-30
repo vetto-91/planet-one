@@ -14,7 +14,7 @@
 //! Senza l'Ollama del gioco resta il comportamento di prima: si usa `ai_host` (un Ollama già
 //! avviato sul PC, sempre e solo in loopback).
 
-use bevy::prelude::*;
+use one_engine::prelude::*;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::{Mutex, mpsc};

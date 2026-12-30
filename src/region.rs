@@ -5,7 +5,7 @@
 //! La regione corrente è globale: la leggono anche funzioni che non sono sistemi (dati del mondo,
 //! misura del terreno).
 
-use bevy::prelude::*;
+use one_engine::prelude::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 pub enum Region {

@@ -4,8 +4,8 @@
 //! alle 6, culmina alle 12 e tramonta a ovest alle 18; la luna è opposta.
 //! Il tasto T apre "Aspetta" (stato `AppState::Wait`) per far avanzare l'ora.
 
-use bevy::light::{NotShadowCaster, Skybox};
-use bevy::prelude::*;
+use one_engine::light::{NotShadowCaster, Skybox};
+use one_engine::prelude::*;
 
 /// Secondi reali di un giorno di gioco (24 h).
 pub const DAY_SECONDS: f32 = 24.0 * 60.0;
@@ -385,10 +385,14 @@ pub fn update_sky(
             Without<crate::sky::SkyDome>,
         ),
     >,
-    mut skyboxes: Query<(&mut Skybox, Option<&mut bevy::light::EnvironmentMapLight>)>,
+    mut skyboxes: Query<(
+        &mut Skybox,
+        Option<&mut one_engine::light::EnvironmentMapLight>,
+    )>,
     mut ambient: ResMut<GlobalAmbientLight>,
     season: Res<crate::seasons::SeasonLook>,
     weather: Res<crate::weather::WeatherState>,
+    mut atmo: Option<ResMut<AtmosphereRenderSettings>>,
     mut cloud_drift: Local<f32>,
 ) {
     let dir = sun_dir(clock.day_fraction().floor(), clock.hour);
@@ -415,6 +419,12 @@ pub fn update_sky(
 
     // Contrasto naturale tra ombre fresche azzurrine del cielo e luce calda diretta, più calda al tramonto.
     let dusk_tint = smoothstep(-0.16, 0.04, elev) * (1.0 - smoothstep(0.05, 0.35, elev));
+    if let Some(ref mut atmo) = atmo {
+        atmo.astronomical_sun_dir = Some(dir);
+        atmo.god_rays_strength = ((0.26 + 0.38 * dusk_tint + 0.16 * weather.fog.min(0.45))
+            * (1.0 - 0.55 * weather.cloud))
+            .clamp(0.0, 0.72);
+    }
     let amb_day = Vec3::new(0.86, 0.91, 1.0).lerp(Vec3::new(0.96, 0.78, 0.74), dusk_tint * 0.55);
     let amb = Vec3::new(0.30, 0.40, 0.72).lerp(amb_day, day);
     ambient.color = Color::srgb(amb.x, amb.y, amb.z);

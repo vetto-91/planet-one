@@ -85,10 +85,10 @@ pub fn minute_text() -> String {
 /// Orologio per i log di tracing.
 pub struct LogClock;
 
-impl bevy::log::tracing_subscriber::fmt::time::FormatTime for LogClock {
+impl one_engine::log::tracing_subscriber::fmt::time::FormatTime for LogClock {
     fn format_time(
         &self,
-        w: &mut bevy::log::tracing_subscriber::fmt::format::Writer<'_>,
+        w: &mut one_engine::log::tracing_subscriber::fmt::format::Writer<'_>,
     ) -> std::fmt::Result {
         let (y, m, d, h, mi, s) = now();
         write!(w, "{y:04}-{m:02}-{d:02} {h:02}:{mi:02}:{s:02}")

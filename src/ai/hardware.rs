@@ -6,7 +6,7 @@
 //! dal PC.
 
 use super::catalog::ModelInfo;
-use bevy::prelude::*;
+use one_engine::prelude::*;
 use std::sync::{Mutex, OnceLock};
 
 /// Il tipo di scheda video (da `RenderAdapterInfo`).
@@ -242,7 +242,7 @@ fn measure() -> Hardware {
 }
 
 /// Sistema (avvio): nome e tipo della scheda video dal renderer.
-pub fn read_adapter(info: Option<Res<bevy::render::renderer::RenderAdapterInfo>>) {
+pub fn read_adapter(info: Option<Res<one_engine::render::renderer::RenderAdapterInfo>>) {
     let Some(info) = info else {
         return;
     };

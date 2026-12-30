@@ -9,17 +9,18 @@
 //! generiamo con `depth_or_array_layers = 6` e marchiamo la texture come
 //! `TextureViewDimension::Cube`, il formato richiesto da `Skybox`.
 
-use bevy::asset::RenderAssetUsages;
-use bevy::camera::visibility::NoFrustumCulling;
-use bevy::image::{Image, ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor};
-use bevy::light::{NotShadowCaster, Skybox};
-use bevy::pbr::{ExtendedMaterial, MaterialExtension};
-use bevy::prelude::*;
-use bevy::render::render_resource::{
-    AsBindGroup, Extent3d, TextureDimension, TextureFormat, TextureViewDescriptor,
-    TextureViewDimension,
+use one_engine::asset::RenderAssetUsages;
+use one_engine::camera::visibility::NoFrustumCulling;
+use one_engine::image::{
+    Image, ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor,
 };
-use bevy::shader::ShaderRef;
+use one_engine::light::{NotShadowCaster, Skybox};
+use one_engine::pbr::{ExtendedMaterial, MaterialExtension};
+use one_engine::prelude::*;
+use one_engine::render::render_resource::{
+    Extent3d, TextureDimension, TextureFormat, TextureViewDescriptor, TextureViewDimension,
+};
+use one_engine::shader::ShaderRef;
 
 /// Volta celeste atmosferica che avvolge la camera (`assets/shaders/sky_dome.wesl`).
 #[derive(Component)]
@@ -50,18 +51,25 @@ impl MaterialExtension for SkyAtmo {
         "shaders/sky_dome.wesl".into()
     }
 
-    fn specialize(
-        _pipeline: &bevy::pbr::MaterialExtensionPipeline,
-        descriptor: &mut bevy::render::render_resource::RenderPipelineDescriptor,
-        _layout: &bevy::mesh::MeshVertexBufferLayoutRef,
-        _key: bevy::pbr::MaterialExtensionKey<Self>,
-    ) -> Result<(), bevy::render::render_resource::SpecializedMeshPipelineError> {
-        if let Some(fragment) = descriptor.fragment.as_mut() {
-            fragment
-                .shader_defs
-                .retain(|d| d != &bevy::shader::ShaderDefVal::from("LOAD_PREPASS_NORMALS"));
+    fn custom_shader_kind(&self) -> one_engine::render::CustomShaderKind {
+        let sun_y = self.sun_dir_time.y.clamp(-1.0, 1.0);
+        let day = ((sun_y + 0.12) / 0.36).clamp(0.0, 1.0);
+        let sunset =
+            (1.0 - (sun_y.abs() / 0.32).clamp(0.0, 1.0)) * ((sun_y + 0.14) / 0.22).clamp(0.0, 1.0);
+        let z = Vec3::new(0.008, 0.015, 0.038).lerp(Vec3::new(0.085, 0.26, 0.70), day);
+        let h_base = Vec3::new(0.018, 0.030, 0.058).lerp(Vec3::new(0.40, 0.60, 0.86), day);
+        let h_fog = Vec3::new(self.horizon_fog.x, self.horizon_fog.y, self.horizon_fog.z);
+        let h = h_base
+            .lerp(Vec3::new(0.86, 0.48, 0.24), sunset * 0.55)
+            .lerp(h_fog, self.horizon_fog.w.clamp(0.0, 0.75));
+        let g = Vec3::new(0.010, 0.013, 0.020).lerp(Vec3::new(0.15, 0.17, 0.13), day);
+        one_engine::render::CustomShaderKind::SkyDome {
+            zenith: [z.x, z.y, z.z, 1.0],
+            horizon: [h.x, h.y, h.z, 1.0],
+            sun_dir: self.sun_dir_time.to_array(),
+            sun_glow: self.sky_params.to_array(),
+            ground: [g.x, g.y, g.z, 1.0],
         }
-        Ok(())
     }
 }
 
@@ -163,7 +171,7 @@ pub fn spawn_sky_dome(
     commands.spawn((
         SkyDome,
         NotShadowCaster,
-        bevy::light::NotShadowReceiver,
+        one_engine::light::NotShadowReceiver,
         NoFrustumCulling,
         Mesh3d(dome),
         MeshMaterial3d(mat),
@@ -412,7 +420,7 @@ pub fn apply_sky_texture(
     commands.remove_resource::<SkyTexture>();
     if let Some(clouds) = cloud_pano {
         let cloud_h = images.add(clouds);
-        for (_, mat) in dome_mats.iter_mut() {
+        for (_, mut mat) in dome_mats.iter_mut() {
             mat.extension.clouds = cloud_h.clone();
         }
     }
@@ -426,7 +434,7 @@ pub fn apply_sky_texture(
         // Il cielo illumina anche la scena (luce diffusa e riflessi): intensità in `daynight::update_sky`.
         commands
             .entity(entity)
-            .insert(bevy::light::GeneratedEnvironmentMapLight {
+            .insert(one_engine::light::GeneratedEnvironmentMapLight {
                 environment_map: handle.clone(),
                 intensity: 6.0,
                 ..default()
@@ -451,8 +459,8 @@ pub fn freeze_sky_light(
     cameras: Query<
         Entity,
         (
-            With<bevy::light::GeneratedEnvironmentMapLight>,
-            With<bevy::light::EnvironmentMapLight>,
+            With<one_engine::light::GeneratedEnvironmentMapLight>,
+            With<one_engine::light::EnvironmentMapLight>,
         ),
     >,
     mut waited: Local<f32>,
@@ -469,7 +477,7 @@ pub fn freeze_sky_light(
     for e in &cameras {
         commands
             .entity(e)
-            .remove::<bevy::light::GeneratedEnvironmentMapLight>();
+            .remove::<one_engine::light::GeneratedEnvironmentMapLight>();
         info!("[SKY] luce del cielo filtrata una volta e tenuta");
     }
 }

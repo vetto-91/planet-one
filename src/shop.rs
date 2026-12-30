@@ -5,8 +5,8 @@
 
 use crate::AppState;
 use crate::inventory::{Inventory, ItemKind};
-use bevy::prelude::*;
-use bevy_egui::egui;
+use one_engine::prelude::*;
+use one_engine::ui::egui;
 
 /// Una riga dell'assortimento: oggetto, prezzo e quantità per acquisto.
 #[derive(Clone, Copy)]

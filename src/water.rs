@@ -4,11 +4,11 @@
 //! scende sempre verso il mare, così l'acqua non risale mai.
 
 use crate::terrain::SEA_LEVEL;
-use bevy::asset::RenderAssetUsages;
-use bevy::image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor};
-use bevy::mesh::{Indices, PrimitiveTopology};
-use bevy::prelude::*;
-use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+use one_engine::asset::RenderAssetUsages;
+use one_engine::image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor};
+use one_engine::mesh::{Indices, PrimitiveTopology};
+use one_engine::prelude::*;
+use one_engine::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 
 #[cfg(test)]
 const SPEC: &str = include_str!("../assets/world/isola.txt");
@@ -788,7 +788,7 @@ mod tests {
             Vec3::new(400.0, 30.0, 400.0),
         );
         let mesh = water_mesh(&plan, bounds);
-        let Some(bevy::mesh::VertexAttributeValues::Float32x3(pos)) =
+        let Some(one_engine::mesh::VertexAttributeValues::Float32x3(pos)) =
             mesh.attribute(Mesh::ATTRIBUTE_POSITION)
         else {
             panic!("posizioni");

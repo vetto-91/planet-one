@@ -13,7 +13,7 @@ use crate::combat::EnemyHealth;
 use crate::entities::{Enemy, EnemyMind};
 use crate::player::{Player, PlayerHealth};
 use crate::villagers::Villager;
-use bevy::prelude::*;
+use one_engine::prelude::*;
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 
@@ -330,7 +330,7 @@ fn run_arrest(
     mut player: Query<
         (
             &mut Transform,
-            &mut avian3d::prelude::LinearVelocity,
+            &mut one_engine::physics::prelude::LinearVelocity,
             &mut PlayerHealth,
         ),
         With<Player>,

@@ -99,12 +99,12 @@ mod water;
 mod weather;
 mod world_props;
 
-use avian3d::prelude::*;
-use bevy::diagnostic::FrameTimeDiagnosticsPlugin;
-use bevy::gizmos::config::GizmoConfigStore;
-use bevy::pbr::wireframe::WireframeConfig;
-use bevy::prelude::*;
-use bevy_egui::{EguiPlugin, EguiPrimaryContextPass};
+use one_engine::diagnostic::FrameTimeDiagnosticsPlugin;
+use one_engine::gizmos::config::GizmoConfigStore;
+use one_engine::pbr::wireframe::WireframeConfig;
+use one_engine::physics::prelude::*;
+use one_engine::prelude::*;
+use one_engine::ui::{EguiPlugin, EguiPrimaryContextPass};
 use quests::denaro_rubato as quest;
 
 /// Se true, mostra wireframe globale delle mesh (diagnostica).
@@ -166,14 +166,14 @@ fn main() -> AppExit {
     // GPU e il gioco gira a 60 Hz; serve al pilota automatico quando lo schermo non è disponibile.
     let headless = devtools::headless();
     let defaults = DefaultPlugins
-        .set(bevy::audio::AudioPlugin {
-            default_spatial_scale: bevy::audio::SpatialScale::new(audio::SPATIAL_SCALE),
+        .set(one_engine::audio::AudioPlugin {
+            default_spatial_scale: one_engine::audio::SpatialScale::new(audio::SPATIAL_SCALE),
             ..default()
         })
-        .set(bevy::log::LogPlugin {
+        .set(one_engine::log::LogPlugin {
             fmt_layer: |_| {
                 Some(Box::new(
-                    bevy::log::tracing_subscriber::fmt::layer()
+                    one_engine::log::tracing_subscriber::fmt::layer()
                         .with_timer(localtime::LogClock)
                         // Copia delle ultime righe per F12 «Segnala bug».
                         .with_writer(bugreport::tee),
@@ -189,11 +189,11 @@ fn main() -> AppExit {
                 // Avvio a schermo intero di default; F11 torna a finestra.
                 // Le prove automatiche nascono già a finestra (e con la dimensione chiesta).
                 mode: if devtools::skip_menu() {
-                    bevy::window::WindowMode::Windowed
+                    one_engine::window::WindowMode::Windowed
                 } else {
-                    bevy::window::WindowMode::Fullscreen(
-                        bevy::window::MonitorSelection::Current,
-                        bevy::window::VideoModeSelection::Current,
+                    one_engine::window::WindowMode::Fullscreen(
+                        one_engine::window::MonitorSelection::Current,
+                        one_engine::window::VideoModeSelection::Current,
                     )
                 },
                 ..default()
@@ -206,15 +206,14 @@ fn main() -> AppExit {
         defaults
             .set(WindowPlugin {
                 primary_window: None,
-                exit_condition: bevy::window::ExitCondition::DontExit,
+                exit_condition: one_engine::window::ExitCondition::DontExit,
                 close_when_requested: false,
-                ..default()
             })
             // Senza finestra non arrivano tastiera né mouse; niente nemmeno dai gamepad:
             // in prova comanda solo il pilota.
-            .disable::<bevy::winit::WinitPlugin>()
-            .disable::<bevy::gilrs::GilrsPlugin>()
-            .add(bevy::app::ScheduleRunnerPlugin::run_loop(
+            .disable::<one_engine::winit::WinitPlugin>()
+            .disable::<one_engine::gilrs::GilrsPlugin>()
+            .add(one_engine::app::ScheduleRunnerPlugin::run_loop(
                 devtools::headless_frame(),
             ))
     } else {
@@ -223,12 +222,12 @@ fn main() -> AppExit {
     let exit = App::new()
         .add_plugins((
             defaults,
-            PhysicsPlugins::default(),
-            // Debug fisica Avian (collider wireframe): disabilitato di
+            PhysicsPlugins,
+            // Debug fisica (collider wireframe): disabilitato di
             // default, attivabile con F3. Utile per confrontare mesh e collider.
             PhysicsDebugPlugin,
-            EguiPlugin::default(),
-            FrameTimeDiagnosticsPlugin::default(),
+            EguiPlugin,
+            FrameTimeDiagnosticsPlugin,
         ))
         // Stato applicativo + risorse.
         .insert_state(if devtools::skip_menu() {
@@ -240,7 +239,6 @@ fn main() -> AppExit {
         // riattivabile con DEBUG_WIREFRAME.
         .insert_resource(WireframeConfig {
             global: DEBUG_WIREFRAME,
-            ..default()
         })
         .insert_resource(ClearColor(Color::srgb(0.02, 0.03, 0.05)))
         .insert_resource(GlobalAmbientLight {
@@ -321,20 +319,20 @@ fn main() -> AppExit {
             // Dopo il pilota automatico, che preme i tasti in PreUpdate: altrimenti il suo Spazio
             // arrivava a volte dopo e il salto andava perso (copione `movimento`).
             player::record_jump
-                .after(bevy::input::InputSystems)
+                .after(one_engine::input::InputSystems)
                 .after(autopilot::run_autopilot),
         )
         .add_systems(
             PostUpdate,
             camera::measure_shake
-                .after(bevy::transform::TransformSystems::Propagate)
+                .after(one_engine::transform::TransformSystems::Propagate)
                 .run_if(in_state(AppState::Playing)),
         )
         .add_systems(
             PreUpdate,
             (debug_place::shortcuts, camera::fly_keys)
                 .chain()
-                .after(bevy::input::InputSystems)
+                .after(one_engine::input::InputSystems)
                 .after(autopilot::run_autopilot),
         )
         .add_plugins(animals::plugin)
@@ -356,7 +354,7 @@ fn main() -> AppExit {
         .add_message::<hut::PropToggle>()
         .init_resource::<daynight::GameClock>()
         .init_resource::<pbr::PbrMaterials>()
-        .insert_resource(bevy::light::DirectionalLightShadowMap { size: 4096 })
+        .insert_resource(one_engine::light::DirectionalLightShadowMap { size: 4096 })
         .init_resource::<daynight::WaitUi>()
         .init_resource::<combat::ContactDamageCd>()
         .init_resource::<combat::SwingTimer>()
@@ -602,7 +600,7 @@ fn main() -> AppExit {
 /// F3 lo riattiva a runtime per confrontare mesh e collider.
 fn disable_physics_debug_default(mut store: ResMut<GizmoConfigStore>) {
     store
-        .config_mut::<avian3d::prelude::PhysicsGizmos>()
+        .config_mut::<one_engine::physics::prelude::PhysicsGizmos>()
         .0
         .enabled = false;
 }
@@ -611,14 +609,17 @@ fn disable_physics_debug_default(mut store: ResMut<GizmoConfigStore>) {
 /// - fullscreen (F11): cursore nascosto e bloccato (grab) → tutti gli input restano nel gioco.
 /// - finestra: cursore visibile e libero → può uscire e interagire col sistema.
 fn apply_cursor_for_mode(
-    windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
-    mut cursor_opts: Query<&mut bevy::window::CursorOptions, With<bevy::window::PrimaryWindow>>,
+    windows: Query<&Window, With<one_engine::window::PrimaryWindow>>,
+    mut cursor_opts: Query<
+        &mut one_engine::window::CursorOptions,
+        With<one_engine::window::PrimaryWindow>,
+    >,
     app_state: Res<State<AppState>>,
     debug: Res<debug_place::DebugPlace>,
     keys: Res<ButtonInput<KeyCode>>,
-    mut last: Local<(Option<bevy::window::WindowMode>, bool)>,
+    mut last: Local<(Option<one_engine::window::WindowMode>, bool)>,
 ) {
-    use bevy::window::{CursorGrabMode, WindowMode};
+    use one_engine::window::{CursorGrabMode, WindowMode};
     let Ok(window) = windows.single() else {
         return;
     };
@@ -662,7 +663,7 @@ fn apply_cursor_for_mode(
 /// ad arrivare, così la rotazione yaw resta infinita (360°).
 fn warp_cursor_to_center(
     mut commands: Commands,
-    windows: Query<(Entity, &Window), With<bevy::window::PrimaryWindow>>,
+    windows: Query<(Entity, &Window), With<one_engine::window::PrimaryWindow>>,
     app_state: Res<State<AppState>>,
     debug: Res<debug_place::DebugPlace>,
     keys: Res<ButtonInput<KeyCode>>,
@@ -670,7 +671,7 @@ fn warp_cursor_to_center(
     let Ok((entity, window)) = windows.single() else {
         return;
     };
-    let fullscreen = !matches!(window.mode, bevy::window::WindowMode::Windowed);
+    let fullscreen = !matches!(window.mode, one_engine::window::WindowMode::Windowed);
     if !fullscreen
         || *app_state.get() != AppState::Playing
         || debug_place::cursor_free(debug.on, &keys)
@@ -692,7 +693,7 @@ struct CursorWarpRequest(Vec2);
 /// Applica il warp del cursore richiesto nel frame precedente.
 fn apply_cursor_warp(
     mut commands: Commands,
-    mut windows: Query<(&mut Window, Entity), With<bevy::window::PrimaryWindow>>,
+    mut windows: Query<(&mut Window, Entity), With<one_engine::window::PrimaryWindow>>,
     requests: Query<(Entity, &CursorWarpRequest)>,
 ) {
     for (req_entity, req) in &requests {
@@ -707,11 +708,11 @@ fn apply_cursor_warp(
 /// Logga TUTTI gli eventi di input (tastiera, mouse, wheel, finestra) con
 /// prefisso [INPUT]/[EVENT] per debug via grep. Attivo sempre in dev.
 fn log_input_events(
-    mut keys: MessageReader<bevy::input::keyboard::KeyboardInput>,
-    mut mouse_btn: MessageReader<bevy::input::mouse::MouseButtonInput>,
-    mut mouse_motion: MessageReader<bevy::input::mouse::MouseMotion>,
-    mut wheel: MessageReader<bevy::input::mouse::MouseWheel>,
-    mut cursor_moved: MessageReader<bevy::window::CursorMoved>,
+    mut keys: MessageReader<one_engine::input::keyboard::KeyboardInput>,
+    mut mouse_btn: MessageReader<one_engine::input::mouse::MouseButtonInput>,
+    mut mouse_motion: MessageReader<one_engine::input::mouse::MouseMotion>,
+    mut wheel: MessageReader<one_engine::input::mouse::MouseWheel>,
+    mut cursor_moved: MessageReader<one_engine::window::CursorMoved>,
 ) {
     for ev in keys.read() {
         info!("[INPUT] key {:?} {:?}", ev.key_code, ev.state);
@@ -752,7 +753,7 @@ fn toggle_physics_debug(
     mut store: ResMut<GizmoConfigStore>,
 ) {
     if cheats.debug_keys && keys.just_pressed(KeyCode::F3) {
-        let cfg = store.config_mut::<avian3d::prelude::PhysicsGizmos>();
+        let cfg = store.config_mut::<one_engine::physics::prelude::PhysicsGizmos>();
         cfg.0.enabled = !cfg.0.enabled;
         info!("physics debug wireframe: {}", cfg.0.enabled);
     }

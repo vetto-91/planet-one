@@ -8,7 +8,7 @@
 //! `nota.txt`. Tutto passa da `privacy::Redactor`: niente nome utente nei percorsi, niente nome del
 //! personaggio, niente testo della chat con la IA. La cartella resta sul PC.
 
-use bevy::prelude::*;
+use one_engine::prelude::*;
 use std::collections::VecDeque;
 use std::io::Write;
 use std::sync::Mutex;
@@ -240,7 +240,7 @@ fn new_report_dir() -> Option<std::path::PathBuf> {
 /// La scheda della macchina per `prestazioni.txt`: scheda video, finestra, impostazioni, sessione.
 /// Nessun dato personale: il nome della scheda video e del driver, non quello del computer.
 pub fn machine_card(
-    adapter: Option<&bevy::render::renderer::RenderAdapterInfo>,
+    adapter: Option<&one_engine::render::renderer::RenderAdapterInfo>,
     window: Option<&Window>,
     settings: &crate::audio::AudioSettings,
     minutes: f32,
@@ -294,8 +294,8 @@ pub fn report_bug(
     mut report: ResMut<BugReport>,
     character: Res<crate::character::Character>,
     settings: Res<crate::audio::AudioSettings>,
-    adapter: Option<Res<bevy::render::renderer::RenderAdapterInfo>>,
-    windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
+    adapter: Option<Res<one_engine::render::renderer::RenderAdapterInfo>>,
+    windows: Query<&Window, With<one_engine::window::PrimaryWindow>>,
     time: Res<Time<Real>>,
 ) {
     if report.wait > 0 {
@@ -494,13 +494,13 @@ pub fn move_shots(time: Res<Time<Real>>, mut report: ResMut<BugReport>) {
 
 /// Sistema (egui): la casella della nota, dopo la foto. Invio con Ctrl salva; Esc chiude senza testo.
 pub fn bug_note_window(
-    mut contexts: bevy_egui::EguiContexts,
+    mut contexts: one_engine::ui::EguiContexts,
     keys: Res<ButtonInput<KeyCode>>,
     mut report: ResMut<BugReport>,
     mut session: ResMut<crate::save::Session>,
     mut next: ResMut<NextState<crate::AppState>>,
 ) {
-    use bevy_egui::egui;
+    use one_engine::ui::egui;
     let Ok(ctx) = contexts.ctx_mut() else {
         return;
     };
@@ -581,11 +581,11 @@ pub fn bug_note_window(
 /// L'elenco delle segnalazioni salvate, dentro la casella: «Cancella» chiede conferma. Quella in
 /// corso non si cancella da qui (c'è «Annulla»).
 fn saved_list(
-    ui: &mut bevy_egui::egui::Ui,
+    ui: &mut one_engine::ui::egui::Ui,
     report: &mut BugReport,
     session: &mut crate::save::Session,
 ) {
-    use bevy_egui::egui;
+    use one_engine::ui::egui;
     let root = reports_root();
     let list = report
         .saved

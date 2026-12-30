@@ -13,7 +13,7 @@
 use crate::entities::{Enemy, PatrolState};
 use crate::player::{Player, PlayerHealth};
 use crate::skills::{self, Skill};
-use bevy::prelude::*;
+use one_engine::prelude::*;
 
 /// Vita del nemico.
 #[derive(Component)]
@@ -108,7 +108,7 @@ pub const ARROW_DROP: f32 = 6.0;
 pub fn player_attack(
     visuals: Query<&GlobalTransform, With<crate::player::PlayerVisual>>,
     mouse: Res<ButtonInput<MouseButton>>,
-    mut raw_mouse: MessageReader<bevy::input::mouse::MouseButtonInput>,
+    mut raw_mouse: MessageReader<one_engine::input::mouse::MouseButtonInput>,
     mut combat: Query<&mut CombatState, With<Player>>,
     players: Query<&GlobalTransform, With<Player>>,
     mut enemies: Query<
@@ -293,8 +293,8 @@ pub fn surrenders(current: f32, max: f32, talent: bool, thief: bool) -> bool {
 
 /// Mesh scolpita di una freccia (asta sottile in legno, punta d'acciaio e tre penne d'impennaggio).
 fn arrow_mesh(fletch_col: [f32; 4]) -> Mesh {
-    use bevy::asset::RenderAssetUsages;
-    use bevy::mesh::{Indices, PrimitiveTopology};
+    use one_engine::asset::RenderAssetUsages;
+    use one_engine::mesh::{Indices, PrimitiveTopology};
     let (mut pos, mut nor, mut col, mut idx) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     let mut quad = |a: Vec3, b: Vec3, c: Vec3, d: Vec3, tint: [f32; 4]| {
         let n = (b - a).cross(c - a).normalize_or(Vec3::Y);
@@ -402,7 +402,7 @@ pub fn loose(
 pub fn update_arrows(
     mut commands: Commands,
     time: Res<Time>,
-    spatial: avian3d::prelude::SpatialQuery,
+    spatial: one_engine::physics::prelude::SpatialQuery,
     solids: Query<(), ArrowSolids>,
     mut arrows: Query<(Entity, &mut Transform, &mut Arrow)>,
     mut enemies: Query<(&GlobalTransform, &mut EnemyHealth), With<Enemy>>,
@@ -426,7 +426,7 @@ pub fn update_arrows(
                     dir,
                     step.length(),
                     true,
-                    &avian3d::prelude::SpatialQueryFilter::default(),
+                    &one_engine::physics::prelude::SpatialQueryFilter::default(),
                     &|ent| solids.contains(ent),
                 )
                 .is_some()
@@ -546,7 +546,7 @@ pub fn player_death(
             &mut PlayerHealth,
             &mut CombatState,
             &mut Transform,
-            &mut avian3d::prelude::LinearVelocity,
+            &mut one_engine::physics::prelude::LinearVelocity,
         ),
         With<Player>,
     >,
@@ -703,7 +703,7 @@ pub struct EnemyArrow {
 
 /// Dista abbastanza e c'è visibilità fra `from` e `to`? `true` se nulla di solido sta in mezzo.
 pub fn clear_view(
-    spatial: &avian3d::prelude::SpatialQuery,
+    spatial: &one_engine::physics::prelude::SpatialQuery,
     solids: &Query<(), ArrowSolids>,
     from: Vec3,
     to: Vec3,
@@ -717,7 +717,7 @@ pub fn clear_view(
             dir,
             (to - from).length(),
             true,
-            &avian3d::prelude::SpatialQueryFilter::default(),
+            &one_engine::physics::prelude::SpatialQueryFilter::default(),
             &|ent| solids.contains(ent),
         )
         .is_none()
@@ -731,7 +731,7 @@ pub fn enemy_ai(
     mut commands: Commands,
     time: Res<Time>,
     cheats: Res<crate::shell::Cheats>,
-    spatial: avian3d::prelude::SpatialQuery,
+    spatial: one_engine::physics::prelude::SpatialQuery,
     solids: Query<(), ArrowSolids>,
     player: Query<&GlobalTransform, (With<Player>, Without<Enemy>)>,
     companions: Query<
@@ -849,7 +849,7 @@ pub fn update_enemy_arrows(
     time: Res<Time>,
     cheats: Res<crate::shell::Cheats>,
     equip: Res<crate::inventory::Equipment>,
-    spatial: avian3d::prelude::SpatialQuery,
+    spatial: one_engine::physics::prelude::SpatialQuery,
     solids: Query<(), ArrowSolids>,
     mut arrows: Query<(Entity, &mut Transform, &mut EnemyArrow)>,
     mut player: Query<
@@ -874,7 +874,7 @@ pub fn update_enemy_arrows(
                     dir,
                     step.length(),
                     true,
-                    &avian3d::prelude::SpatialQueryFilter::default(),
+                    &one_engine::physics::prelude::SpatialQueryFilter::default(),
                     &|ent| solids.contains(ent),
                 )
                 .is_some()

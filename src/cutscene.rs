@@ -3,8 +3,8 @@
 //! Serve alla partenza dal Prologo: per la via del mare (la barca di Gaspare) o per la via delle
 //! profondità (la Porta Sommersa sotto la grotta). Le righe cambiano con ciò che si è fatto.
 
-use bevy::prelude::*;
-use bevy_egui::{EguiContexts, egui};
+use one_engine::prelude::*;
+use one_engine::ui::{EguiContexts, egui};
 
 use crate::region::Region;
 

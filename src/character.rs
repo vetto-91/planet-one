@@ -6,8 +6,8 @@ use crate::AppState;
 use crate::containers::PLAYER_CARRY_KG;
 use crate::inventory::{Equipment, Inventory};
 use crate::player::{Player, PlayerHealth};
-use bevy::prelude::*;
-use bevy_egui::{EguiContexts, egui};
+use one_engine::prelude::*;
+use one_engine::ui::{EguiContexts, egui};
 
 /// Valore neutro e limiti di una statistica.
 pub const STAT_NEUTRAL: u8 = 10;

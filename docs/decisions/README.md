@@ -25,7 +25,7 @@ Pro, contro, impatto sul codice e sulla roadmap.
 
 | ADR | Titolo | Stato |
 |---|---|---|
-| 0001 | Rust + Bevy come stack del motore | accettato (solo nel registro: file non scritto) |
+| 0001 | Rust + Bevy come stack del motore | sostituito da ADR-0081 |
 | 0002 | Versioning a 4 segmenti vMAJOR.MINOR.FEATURE.BUGFIX | accettato (solo nel registro: vedi [VERSIONING.md](../VERSIONING.md)) |
 | 0003 | Quest in cartelle con dialoghi in file di testo | accettato |
 | 0004 | Porting Windows e macOS con build in CI | accettato |
@@ -104,3 +104,5 @@ Pro, contro, impatto sul codice e sulla roadmap.
 | 0077 | Atto I: i segreti di Fontebruma e della piana | accettato |
 | 0078 | Atto I: le secondarie del primo giro | accettato |
 | 0079 | Atto I: i dodici eventi della Piana delle Brume | accettato |
+| 0080 | Grafica realistica PBR, shader atmosferici e ottimizzazione del preset Alto | accettato |
+| 0081 | OneEngine — Motore 3D PBR HDR su misura da zero e prestazioni ad alto frame rate | accettato |

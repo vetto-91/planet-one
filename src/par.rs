@@ -1,14 +1,9 @@
-//! Lavori pesanti di generazione su tutti i core (ADR 0056).
+//! Lavori pesanti di generazione su tutti i core con `rayon` (ADR 0056 / OneEngine).
 //!
-//! Il `ComputeTaskPool` di Bevy divide il lavoro in pezzi indipendenti: i risultati tornano
-//! nell'ordine dei pezzi, quindi l'esito è identico al calcolo in serie.
+//! Divide il lavoro in pezzi indipendenti su thread pool work-stealing: i risultati tornano
+//! nell'ordine deterministico degli indici, identico al calcolo in serie.
 
-use bevy::tasks::{ComputeTaskPool, TaskPool};
-
-/// Il pool di calcolo di Bevy (creato al volo nei test, dove l'app non c'è).
-fn pool() -> &'static ComputeTaskPool {
-    ComputeTaskPool::get_or_init(TaskPool::default)
-}
+use rayon::prelude::*;
 
 /// `f(i)` per `i` in `0..n`, in parallelo, con i risultati nell'ordine di `i`.
 pub fn map<T, F>(n: usize, f: F) -> Vec<T>
@@ -19,12 +14,7 @@ where
     if n <= 1 {
         return (0..n).map(f).collect();
     }
-    let f = &f;
-    pool().scope(|s| {
-        for i in 0..n {
-            s.spawn(async move { f(i) });
-        }
-    })
+    (0..n).into_par_iter().map(&f).collect()
 }
 
 /// `(0..len).map(f).collect()` calcolato a blocchi su tutti i core, stesso ordine e stessi valori.
@@ -33,23 +23,15 @@ where
     T: Send + 'static,
     F: Fn(usize) -> T + Sync,
 {
-    let threads = pool().thread_num().max(1);
-    // Pochi elementi: non conviene dividere.
+    let threads = rayon::current_num_threads().max(1);
     if len < 4096 || threads == 1 {
         return (0..len).map(f).collect();
     }
-    let chunk = len.div_ceil(threads * 4);
-    let parts = map(len.div_ceil(chunk), |c| {
-        let start = c * chunk;
-        (start..(start + chunk).min(len))
-            .map(&f)
-            .collect::<Vec<T>>()
-    });
-    let mut out = Vec::with_capacity(len);
-    for p in parts {
-        out.extend(p);
-    }
-    out
+    (0..len)
+        .into_par_iter()
+        .with_min_len(len.div_ceil(threads * 4).max(256))
+        .map(&f)
+        .collect()
 }
 
 #[cfg(test)]

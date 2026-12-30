@@ -4,8 +4,8 @@ use crate::AppState;
 use crate::inventory::{Category, Equipment, Inventory, ItemKind, ItemStack, use_item};
 use crate::player::{Player, PlayerHealth};
 use crate::ui_style::{GOLD, TEXT};
-use bevy::prelude::*;
-use bevy_egui::{EguiContexts, EguiTextureHandle, egui};
+use one_engine::prelude::*;
+use one_engine::ui::{EguiContexts, EguiTextureHandle, egui};
 use std::collections::HashMap;
 
 /// Peso massimo del cursore (kg): a fondo scala il filtro è spento.

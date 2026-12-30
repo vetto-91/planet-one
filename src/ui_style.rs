@@ -1,9 +1,9 @@
 //! Stile UI condiviso: palette dei pannelli di dialogo (fondo scuro, bordo
 //! oro, testo chiaro), targhette nel mondo e tema egui globale.
 
-use bevy::prelude::*;
-use bevy_egui::egui::{self, Color32};
-use bevy_egui::{EguiContexts, PrimaryEguiContext};
+use one_engine::prelude::*;
+use one_engine::ui::egui::{self, Color32};
+use one_engine::ui::{EguiContexts, PrimaryEguiContext};
 
 /// Scala dell'interfaccia scelta in automatico dall'altezza dello schermo in pixel logici
 /// (già divisi per il ridimensionamento del sistema): 1 fino a 1080 righe, poi cresce

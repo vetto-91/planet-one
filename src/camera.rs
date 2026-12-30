@@ -12,9 +12,9 @@
 //! - Se il lock è attivo, rilasciare il tasto centrale NON fa tornare in terza persona.
 
 use crate::player::Player;
-use bevy::camera::visibility::RenderLayers;
-use bevy::prelude::*;
-use bevy::window::CursorMoved;
+use one_engine::camera::visibility::RenderLayers;
+use one_engine::prelude::*;
+use one_engine::window::CursorMoved;
 
 /// Modalità della camera.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -112,7 +112,7 @@ impl FlyCamera {
 /// Sistema (PreUpdate, dopo l'input): con la camera libera accesa legge i tasti del volo e li
 /// toglie al gioco, così il giocatore non cammina, non salta e non lancia incantesimi.
 pub fn fly_keys(
-    mut events: MessageReader<bevy::input::keyboard::KeyboardInput>,
+    mut events: MessageReader<one_engine::input::keyboard::KeyboardInput>,
     mut keys: ResMut<ButtonInput<KeyCode>>,
     mut fly: ResMut<FlyCamera>,
     debug: Res<crate::debug_place::DebugPlace>,
@@ -297,9 +297,9 @@ pub fn player_visibility(
         RenderLayers::layer(0)
     };
     for head in &heads {
-        commands.entity(head).insert(layer.clone());
+        commands.entity(head).insert(layer);
         for e in children.iter_descendants(head) {
-            commands.entity(e).insert(layer.clone());
+            commands.entity(e).insert(layer);
         }
     }
 }
@@ -308,8 +308,8 @@ pub fn player_visibility(
 /// entrambe le modalità, così la mira resta sincronizzata).
 pub fn orbit(
     mut cursor_events: MessageReader<CursorMoved>,
-    mut motion_events: MessageReader<bevy::input::mouse::MouseMotion>,
-    cursors: Query<&bevy::window::CursorOptions, With<bevy::window::PrimaryWindow>>,
+    mut motion_events: MessageReader<one_engine::input::mouse::MouseMotion>,
+    cursors: Query<&one_engine::window::CursorOptions, With<one_engine::window::PrimaryWindow>>,
     mut state: ResMut<OrbitCamera>,
     debug: Res<crate::debug_place::DebugPlace>,
     keys: Res<ButtonInput<KeyCode>>,
@@ -322,7 +322,7 @@ pub fn orbit(
     let motion: Vec2 = motion_events.read().map(|ev| ev.delta).sum();
     let captured = cursors
         .single()
-        .is_ok_and(|c| c.grab_mode != bevy::window::CursorGrabMode::None);
+        .is_ok_and(|c| c.grab_mode != one_engine::window::CursorGrabMode::None);
     let delta = pick_delta(captured, cursor, motion);
     // Con F4 la visuale resta normale; solo con Ctrl (cursore libero sul pannello) non ruota.
     if crate::debug_place::cursor_free(debug.on, &keys) {
@@ -371,7 +371,7 @@ pub fn pick_delta(captured: bool, cursor: Vec2, motion: Vec2) -> Vec2 {
 /// mette in prima persona (beta 067: il destro ora tira il pugno destro).
 /// Gira in PreUpdate (prima di Update) così mode_input vede lo stato fresco.
 pub fn mmb_raw(
-    mut events: MessageReader<bevy::input::mouse::MouseButtonInput>,
+    mut events: MessageReader<one_engine::input::mouse::MouseButtonInput>,
     mut state: ResMut<OrbitCamera>,
 ) {
     for ev in events.read() {
@@ -432,7 +432,7 @@ pub fn mode_input(
 #[allow(clippy::type_complexity)]
 pub fn follow(
     state: Res<OrbitCamera>,
-    spatial: avian3d::prelude::SpatialQuery,
+    spatial: one_engine::physics::prelude::SpatialQuery,
     blockers: Query<(), With<BlocksCamera>>,
     // Il `Transform` del corpo, non il `GlobalTransform`: l'interpolazione fra i passi fissi lo
     // aggiorna prima di `Update` (`RunFixedMainLoopSystems::AfterFixedMainLoop`), mentre il
@@ -526,7 +526,7 @@ pub fn follow(
                     dir,
                     state.distance,
                     true,
-                    &avian3d::prelude::SpatialQueryFilter::default(),
+                    &one_engine::physics::prelude::SpatialQueryFilter::default(),
                     &|e| blockers.contains(e),
                 )
             {
