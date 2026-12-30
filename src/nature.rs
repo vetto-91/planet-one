@@ -98,7 +98,83 @@ impl Proto {
             }
             p.idx.push(i);
         }
+        p.compute_tangents();
         Some(p)
+    }
+
+    /// Genera i vettori tangente MikkTSpace così i modelli `.pmesh` usano correttamente le normal map.
+    fn compute_tangents(&mut self) {
+        if self.pos.is_empty() || self.uv.len() != self.pos.len() || self.idx.is_empty() {
+            return;
+        }
+        let mut m = Mesh::new(
+            PrimitiveTopology::TriangleList,
+            RenderAssetUsages::MAIN_WORLD,
+        );
+        m.insert_attribute(
+            Mesh::ATTRIBUTE_POSITION,
+            self.pos.iter().map(|v| v.to_array()).collect::<Vec<_>>(),
+        );
+        m.insert_attribute(
+            Mesh::ATTRIBUTE_NORMAL,
+            self.nor.iter().map(|v| v.to_array()).collect::<Vec<_>>(),
+        );
+        m.insert_attribute(Mesh::ATTRIBUTE_UV_0, self.uv.clone());
+        m.insert_indices(Indices::U32(self.idx.clone()));
+        if m.generate_tangents().is_ok()
+            && let Some(VertexAttributeValues::Float32x4(t)) = m.attribute(Mesh::ATTRIBUTE_TANGENT)
+        {
+            self.tan = Some(t.clone());
+        }
+    }
+
+    /// Occlusione ambientale volumetrica nella chioma: più ombrosa all'interno e in basso,
+    /// luminosa sulle punte esterne esposte al cielo.
+    fn with_canopy_ao(mut self) -> Self {
+        if self.pos.is_empty() {
+            return self;
+        }
+        let (mut lo, mut hi) = (Vec3::INFINITY, Vec3::NEG_INFINITY);
+        for p in &self.pos {
+            lo = lo.min(*p);
+            hi = hi.max(*p);
+        }
+        let center = Vec3::new(
+            (lo.x + hi.x) * 0.5,
+            lo.y + (hi.y - lo.y) * 0.42,
+            (lo.z + hi.z) * 0.5,
+        );
+        let rad = ((hi.x - lo.x).max(hi.z - lo.z) * 0.5).max(0.4);
+        let h_span = (hi.y - lo.y).max(0.4);
+        self.col = Some(
+            self.pos
+                .iter()
+                .map(|p| {
+                    let up = ((p.y - lo.y) / h_span).clamp(0.0, 1.0);
+                    let out = (p.distance(center) / rad).clamp(0.0, 1.15);
+                    let ao = (0.64 + 0.22 * up + 0.17 * out).clamp(0.62, 1.03);
+                    [ao * 0.98, ao, ao * 0.96, 1.0]
+                })
+                .collect(),
+        );
+        self
+    }
+
+    /// Leggera ombra di contatto alla base dei tronchi dove le radici incontrano l'erba.
+    fn with_trunk_ao(mut self) -> Self {
+        if self.pos.is_empty() {
+            return self;
+        }
+        self.col = Some(
+            self.pos
+                .iter()
+                .map(|p| {
+                    let k = 0.72 + 0.28 * (p.y / 0.75).clamp(0.0, 1.0);
+                    [k, k, k * 0.98, 1.0]
+                })
+                .collect(),
+        );
+        self
     }
 
     fn of(mesh: &Mesh) -> Self {
@@ -680,6 +756,7 @@ struct Protos {
 fn make_kit(
     meshes: &mut Assets<Mesh>,
     materials: &mut Assets<StandardMaterial>,
+    images: &mut Assets<Image>,
     server: &AssetServer,
     pbr: &crate::pbr::PbrMaterials,
 ) -> Kit {
@@ -689,9 +766,13 @@ fn make_kit(
     };
     let mut leaves = firs.needles.clone().map(|h| {
         let mut m = materials.get(&h).cloned().unwrap_or_default();
-        m.perceptual_roughness = 0.7;
+        m.perceptual_roughness = 0.78;
+        m.diffuse_transmission = 0.32;
         materials.add(m)
     });
+    let (birch_nor, birch_arm) = crate::pbr::bark_detail_maps(images, true);
+    let (oak_nor, oak_arm) = crate::pbr::bark_detail_maps(images, false);
+    let (leaf_nor, leaf_arm) = crate::pbr::leaf_detail_maps(images);
     let models = LEAFY_MODELS.map(|(name, ..)| load_leafy(name));
     let mut broad_bark = [firs.bark.clone(), firs.bark.clone(), firs.bark.clone()];
     for (v, (model, bark, leaf)) in LEAFY_MODELS.iter().enumerate().map(|(v, m)| (v, *m)) {
@@ -699,22 +780,45 @@ fn make_kit(
             warn!("[NATURE] modello {model} assente: uso la latifoglia generata");
             continue;
         }
+        let is_birch = bark.starts_with("birch");
+        let (b_nor, b_arm, b_tint) = if is_birch {
+            (
+                birch_nor.clone(),
+                birch_arm.clone(),
+                Color::srgb(0.88, 0.85, 0.79),
+            )
+        } else {
+            (
+                oak_nor.clone(),
+                oak_arm.clone(),
+                Color::srgb(0.92, 0.87, 0.79),
+            )
+        };
         broad_bark[v] = materials.add(StandardMaterial {
-            base_color: Color::srgb(0.95, 0.9, 0.82),
-            base_color_texture: Some(crate::pbr::load_gpu(
+            base_color: b_tint,
+            base_color_texture: Some(crate::pbr::load_tex(
                 server,
                 format!("textures/alberi/{bark}"),
+                true,
             )),
-            perceptual_roughness: 0.92,
+            normal_map_texture: Some(b_nor),
+            metallic_roughness_texture: Some(b_arm.clone()),
+            occlusion_texture: Some(b_arm),
+            perceptual_roughness: 1.0,
             ..default()
         });
         leaves[v] = materials.add(StandardMaterial {
-            base_color_texture: Some(crate::pbr::load_gpu(
+            base_color_texture: Some(crate::pbr::load_tex(
                 server,
                 format!("textures/alberi/{leaf}"),
+                true,
             )),
-            perceptual_roughness: 0.7,
-            alpha_mode: AlphaMode::Mask(0.3),
+            normal_map_texture: Some(leaf_nor.clone()),
+            metallic_roughness_texture: Some(leaf_arm.clone()),
+            occlusion_texture: Some(leaf_arm.clone()),
+            diffuse_transmission: 0.34,
+            perceptual_roughness: 0.88,
+            alpha_mode: AlphaMode::Mask(0.32),
             cull_mode: None,
             double_sided: true,
             ..default()
@@ -743,22 +847,24 @@ fn make_kit(
     let seeds = [0.3, 2.1, 4.4];
     let trunk = || Proto::of(&broadleaf_trunk());
     let protos = Protos {
-        fir_trunk: copy(&firs.trunk, meshes),
-        fir: [0, 1, 2].map(|i| copy(&firs.foliage[i], meshes)),
-        fir_far: [0.0, 1.7, 3.9].map(|s| Proto::of(&fir_foliage_far(s))),
-        broad_bark: [0, 1, 2].map(|v| part(v, |t| &t.bark, &trunk)),
-        broad_bark_far: [0, 1, 2].map(|v| part(v, |t| &t.bark_far, &trunk)),
+        fir_trunk: copy(&firs.trunk, meshes).with_trunk_ao(),
+        fir: [0, 1, 2].map(|i| copy(&firs.foliage[i], meshes).with_canopy_ao()),
+        fir_far: [0.0, 1.7, 3.9].map(|s| Proto::of(&fir_foliage_far(s)).with_canopy_ao()),
+        broad_bark: [0, 1, 2].map(|v| part(v, |t| &t.bark, &trunk).with_trunk_ao()),
+        broad_bark_far: [0, 1, 2].map(|v| part(v, |t| &t.bark_far, &trunk).with_trunk_ao()),
         broad: [0, 1, 2].map(|v| {
             part(v, |t| &t.leaves, &|| {
                 Proto::of(&broadleaf_foliage(seeds[v], 130))
             })
+            .with_canopy_ao()
         }),
         broad_far: [0, 1, 2].map(|v| {
             part(v, |t| &t.leaves_far, &|| {
                 Proto::of(&broadleaf_foliage(seeds[v], 34))
             })
+            .with_canopy_ao()
         }),
-        bush: [0.5, 1.9, 3.3].map(|s| Proto::of(&bush(s))),
+        bush: [0.5, 1.9, 3.3].map(|s| Proto::of(&bush(s)).with_canopy_ao()),
         rock: [0.7, 2.9, 5.1].map(|s| Proto::of(&rock(s))),
         grass: Proto::of(&grass_tuft(0.4)),
         flowers: [
@@ -1009,6 +1115,7 @@ pub fn sync_nature(
     settings: Res<crate::audio::AudioSettings>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut images: ResMut<Assets<Image>>,
     server: Res<AssetServer>,
     pbr: Res<crate::pbr::PbrMaterials>,
     existing: Query<Entity, With<NatureChunk>>,
@@ -1046,7 +1153,7 @@ pub fn sync_nature(
         .map(|c| c.firs.iter().chain(&c.broad).map(Vec::len).sum::<usize>())
         .sum();
     info!("[NATURE] {} riquadri, {trees} alberi", chunks.len());
-    let kit = make_kit(&mut meshes, &mut materials, &server, &pbr);
+    let kit = make_kit(&mut meshes, &mut materials, &mut images, &server, &pbr);
     spawn_chunks(&mut commands, &mut meshes, &kit, chunks);
 }
 
@@ -1080,6 +1187,7 @@ pub fn stream_nature(
     settings: Res<crate::audio::AudioSettings>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut images: ResMut<Assets<Image>>,
     server: Res<AssetServer>,
     pbr: Res<crate::pbr::PbrMaterials>,
     existing: Query<(Entity, &NatureChunk)>,
@@ -1108,7 +1216,13 @@ pub fn stream_nature(
         st.forests = island.forests;
         st.empty.clear();
         if st.kit.is_none() {
-            st.kit = Some(make_kit(&mut meshes, &mut materials, &server, &pbr));
+            st.kit = Some(make_kit(
+                &mut meshes,
+                &mut materials,
+                &mut images,
+                &server,
+                &pbr,
+            ));
         }
         st.built = Some(want);
         st.timer = 0.0;

@@ -552,17 +552,19 @@ pub fn spawn_precip(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
-    let drop = meshes.add(Cuboid::new(0.016, 0.6, 0.016));
-    // Fiocco tondo (un cubo da vicino sembrava un quadratino bianco).
-    let flake = meshes.add(Sphere::new(0.025).mesh().ico(1).expect("ico"));
+    // Strisce sottili e semitrasparenti per le gocce in caduta invece di bastoncini spessi opachi.
+    let drop = meshes.add(Cuboid::new(0.0065, 0.74, 0.0065));
+    // Fiocco tondo morbido.
+    let flake = meshes.add(Sphere::new(0.022).mesh().ico(1).expect("ico"));
     let drop_mat = materials.add(StandardMaterial {
-        base_color: Color::srgba(0.75, 0.82, 0.95, 0.55),
+        base_color: Color::srgba(0.78, 0.86, 0.96, 0.26),
         alpha_mode: AlphaMode::Blend,
         unlit: true,
         ..default()
     });
     let flake_mat = materials.add(StandardMaterial {
-        base_color: Color::WHITE,
+        base_color: Color::srgba(0.96, 0.98, 1.0, 0.84),
+        alpha_mode: AlphaMode::Blend,
         unlit: true,
         ..default()
     });
@@ -883,6 +885,50 @@ pub fn update_weather_audio(
     }
 }
 
+/// Sistema: bagna e asciuga progressivamente selciati, muri, tetti, tavolati e sentieri quando piove.
+/// Quantizzato a passi di 0.02 per non ricaricare i materiali sulla GPU a meteo stabile.
+#[allow(clippy::too_many_arguments)]
+pub fn update_surface_wetness(
+    time: Res<Time>,
+    state: Res<WeatherState>,
+    pbr: Option<Res<crate::pbr::PbrMaterials>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    surfaces: Query<(&crate::pbr::WetSurface, &MeshMaterial3d<StandardMaterial>)>,
+    fresh: Query<(), Added<crate::pbr::WetSurface>>,
+    mut wetness: Local<f32>,
+    mut last_step: Local<i32>,
+) {
+    let Some(pbr) = pbr else { return };
+    let dt = time.delta_secs().min(0.1);
+    let target = (state.rain * 1.15).clamp(0.0, 1.0);
+    // Le superfici si bagnano in pochi secondi sotto l'acquazzone e si asciugano più lentamente.
+    let rate = if target > *wetness { 0.45 } else { 0.08 };
+    *wetness += (target - *wetness) * (1.0 - (-dt * rate).exp());
+    if *wetness < 0.004 && target == 0.0 {
+        *wetness = 0.0;
+    }
+    let step = (*wetness * 50.0).round() as i32;
+    if step == *last_step && fresh.is_empty() {
+        return;
+    }
+    *last_step = step;
+    let w = step as f32 / 50.0;
+    pbr.apply_wetness(&mut materials, w);
+    for (surf, mat_h) in &surfaces {
+        if let Some(mut mat) = materials.get_mut(&mat_h.0) {
+            let k = 1.0 - w * surf.darken;
+            mat.base_color = Color::srgb(
+                surf.dry_rgb[0] * k,
+                surf.dry_rgb[1] * k,
+                surf.dry_rgb[2] * k,
+            );
+            mat.perceptual_roughness =
+                surf.dry_roughness + (surf.wet_roughness - surf.dry_roughness) * w;
+            mat.reflectance = surf.dry_reflectance + 0.28 * w;
+        }
+    }
+}
+
 pub fn plugin(app: &mut App) {
     app.init_resource::<WeatherState>()
         .init_resource::<SnowCover>()
@@ -894,6 +940,7 @@ pub fn plugin(app: &mut App) {
                 update_fog.after(update_weather),
                 update_precip.after(update_weather),
                 update_weather_audio.after(update_weather),
+                update_surface_wetness.after(update_weather),
             ),
         );
 }

@@ -47,8 +47,9 @@ const WAVE_LINE: f32 = -0.3;
 /// Scala verticale della heightmap: i valori 0..255 diventano -1..+1 e poi
 /// vengono moltiplicati per `HEIGHT_SCALE` (m).
 const HEIGHT_SCALE: f32 = 4.0;
-/// Lato (m) di un tile della texture erba.
+/// Lato (m) di un tile della texture erba e dei sentieri di terra battuta.
 const GRASS_TILE_M: f32 = 4.0;
+const DIRT_TILE_M: f32 = 2.4;
 /// Segno della bitangente per la griglia del terreno (V cresce verso +Z).
 const TANGENT_W: f32 = 1.0;
 
@@ -706,6 +707,7 @@ pub fn update_terrain(
     commands.spawn((
         SceneNode,
         TerrainExtra,
+        crate::pbr::WetSurface::new([1.0, 1.0, 1.0], 1.0, 0.5, 0.30, 0.34),
         Mesh3d(meshes.add(gpu(road_mesh))),
         MeshMaterial3d(materials.add(StandardMaterial {
             alpha_mode: AlphaMode::Blend,
@@ -733,16 +735,16 @@ pub fn update_terrain(
         Visibility::Hidden,
         bevy::light::NotShadowCaster,
     ));
-    // Sentieri di terra battuta e roccia sui pendii ripidi, sopra l'erba.
+    // Sentieri di terra battuta con ghiaia PBR dedicata e roccia sui pendii ripidi, sopra l'erba.
     commands.spawn((
         SceneNode,
         TerrainExtra,
+        crate::pbr::WetSurface::new([1.0, 1.0, 1.0], 1.0, 0.5, 0.34, 0.38),
         Mesh3d(meshes.add(gpu(dirt_mesh))),
         MeshMaterial3d(materials.add(StandardMaterial {
-            base_color: Color::srgb(0.62, 0.48, 0.34),
             alpha_mode: AlphaMode::Blend,
             depth_bias: 1.2,
-            ..crate::pbr::material(&asset_server, "sand", Vec2::splat(size() / SAND_TILE_M))
+            ..crate::pbr::dirt_material(&mut images, Vec2::splat(size() / DIRT_TILE_M))
         })),
         Transform::default(),
         bevy::light::NotShadowCaster,
@@ -750,6 +752,7 @@ pub fn update_terrain(
     commands.spawn((
         SceneNode,
         TerrainExtra,
+        crate::pbr::WetSurface::new([1.0, 1.0, 1.0], 1.0, 0.5, 0.28, 0.36),
         Mesh3d(meshes.add(gpu(rock_mesh))),
         MeshMaterial3d(materials.add(StandardMaterial {
             alpha_mode: AlphaMode::Blend,
@@ -1364,6 +1367,9 @@ fn build_foam_mesh(terrain: &Mesh, field: &Field, ocean: &[bool]) -> Mesh {
     let dist_cells = ocean_shore_cells(n, ocean, max_cells);
     let weights: Vec<f32> = (0..n * n)
         .map(|i| {
+            if !ocean[i] {
+                return 0.0;
+            }
             let c = dist_cells[i];
             if c == u16::MAX {
                 return 0.0;
@@ -1598,10 +1604,24 @@ fn add_ground_detail(mesh: &mut Mesh, field: &Field) {
     });
     mesh.insert_attribute(Mesh::ATTRIBUTE_TANGENT, tangents);
     let colors: Vec<[f32; 4]> = crate::par::collect(n * n, |i| {
-        let (x, z) = ((i % n) as f32 * st, (i / n) as f32 * st);
+        let gx = i % n;
+        let gz = i / n;
+        let (x, z) = (gx as f32 * st, gz as f32 * st);
         let low = (x * 0.041).sin() * (z * 0.033).cos() + (x * 0.013 + z * 0.021).sin();
         let high = (x * 0.31 + 1.3).sin() * (z * 0.27).cos();
-        let k = 1.0 + low * 0.12 + high * 0.04;
+        // Occlusione ambientale di concavità: fossi, sponde del ruscello e piedi delle scogliere
+        // ricevono un'ombra morbida naturale (su un piano piatto vale esattamente 1.0).
+        let h0 = field.h[i];
+        let sample = |dx: isize, dz: isize| {
+            let sx = (gx as isize + dx).clamp(0, n as isize - 1) as usize;
+            let sz = (gz as isize + dz).clamp(0, n as isize - 1) as usize;
+            field.h[sz * n + sx]
+        };
+        let avg_near = (sample(-2, 0) + sample(2, 0) + sample(0, -2) + sample(0, 2)) * 0.25 - h0;
+        let avg_wide = (sample(-5, 0) + sample(5, 0) + sample(0, -5) + sample(0, 5)) * 0.25 - h0;
+        let concavity = (avg_near * 0.65 + avg_wide * 0.35).max(0.0);
+        let ao = (1.0 - concavity * 0.34).clamp(0.70, 1.0);
+        let k = (1.0 + low * 0.12 + high * 0.04) * ao;
         [k * 0.97, k * (1.04 + 0.05 * high), k * 0.92, 1.0]
     });
     mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, colors);

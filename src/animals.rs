@@ -47,6 +47,8 @@ struct Animal;
 struct AnimalKit {
     graphs: Vec<(Handle<AnimationGraph>, Vec<AnimationNodeIndex>)>,
     scenes: Vec<Handle<WorldAsset>>,
+    /// Mappe di micro-rilievo (normal, ARM) per il manto di `[mucca, pecora]`.
+    coats: [(Handle<Image>, Handle<Image>); 2],
     hen_parts: Vec<(Handle<Mesh>, usize, Transform)>,
     hen_colors: Vec<Handle<StandardMaterial>>,
     hen_fixed: Vec<Handle<StandardMaterial>>,
@@ -288,8 +290,13 @@ fn setup(
     server: Res<AssetServer>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut images: ResMut<Assets<Image>>,
     mut graphs: ResMut<Assets<AnimationGraph>>,
 ) {
+    let coats = [
+        crate::pbr::coat_detail_maps(&mut images, false),
+        crate::pbr::coat_detail_maps(&mut images, true),
+    ];
     let mut models = Vec::new();
     let mut scenes = Vec::new();
     for (file, ..) in GRAZERS {
@@ -351,6 +358,7 @@ fn setup(
     let kit = AnimalKit {
         graphs: models,
         scenes,
+        coats,
         hen_parts,
         hen_colors: vec![
             matte(&mut materials, 0.86, 0.82, 0.74),
@@ -382,7 +390,74 @@ fn setup(
     commands.insert_resource(kit);
 }
 
-/// Modello pronto: collega il riproduttore e parte dalla clip di riposo.
+/// Morbidezza anatomica sui modelli `.glb` sfaccettati: salda le normali dei vertici coincidenti
+/// entro 75° di piega e genera UV corporee + tangenti per la micro-mappa di lana o pelo.
+fn smooth_grazer_mesh(mesh: &mut Mesh, assign_body_uv: bool) {
+    use bevy::mesh::VertexAttributeValues;
+    let (Some(pos), Some(old_nor)) = (
+        mesh.attribute(Mesh::ATTRIBUTE_POSITION).and_then(|a| {
+            if let VertexAttributeValues::Float32x3(v) = a {
+                Some(v.clone())
+            } else {
+                None
+            }
+        }),
+        mesh.attribute(Mesh::ATTRIBUTE_NORMAL).and_then(|a| {
+            if let VertexAttributeValues::Float32x3(v) = a {
+                Some(v.clone())
+            } else {
+                None
+            }
+        }),
+    ) else {
+        return;
+    };
+    let n = pos.len();
+    if n == 0 || old_nor.len() != n {
+        return;
+    }
+    let mut buckets: std::collections::HashMap<(i32, i32, i32), Vec<usize>> =
+        std::collections::HashMap::with_capacity(n);
+    for (i, p) in pos.iter().enumerate() {
+        let key = (
+            (p[0] * 2000.0).round() as i32,
+            (p[1] * 2000.0).round() as i32,
+            (p[2] * 2000.0).round() as i32,
+        );
+        buckets.entry(key).or_default().push(i);
+    }
+    let mut new_nor = old_nor.clone();
+    for group in buckets.values() {
+        if group.len() < 2 {
+            continue;
+        }
+        for &i in group {
+            let ni = Vec3::from_array(old_nor[i]);
+            let mut sum = Vec3::ZERO;
+            for &j in group {
+                let nj = Vec3::from_array(old_nor[j]);
+                if ni.dot(nj) > 0.25 {
+                    sum += nj;
+                }
+            }
+            if let Some(avg) = sum.try_normalize() {
+                new_nor[i] = avg.to_array();
+            }
+        }
+    }
+    mesh.insert_attribute(Mesh::ATTRIBUTE_NORMAL, new_nor);
+    if assign_body_uv {
+        let uv: Vec<[f32; 2]> = pos
+            .iter()
+            .map(|p| [(p[0] + p[1] * 0.7) * 0.55, (p[2] + p[1] * 0.5) * 0.55])
+            .collect();
+        mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, uv);
+        let _ = mesh.generate_tangents();
+    }
+}
+
+/// Modello pronto: collega il riproduttore, ammorbidisce le facce poligonali e applica il vello PBR.
+#[allow(clippy::too_many_arguments)]
 fn on_grazer_ready(
     ready: On<WorldInstanceReady>,
     mut commands: Commands,
@@ -391,6 +466,11 @@ fn on_grazer_ready(
     parents: Query<&ChildOf>,
     mut grazers: Query<&mut Grazer>,
     mut players: Query<(Entity, &mut AnimationPlayer)>,
+    mesh_handles: Query<(&Mesh3d, Option<&MeshMaterial3d<StandardMaterial>>)>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut smoothed_meshes: Local<std::collections::HashSet<AssetId<Mesh>>>,
+    mut coated_mats: Local<std::collections::HashSet<AssetId<StandardMaterial>>>,
 ) {
     let root = ready.entity;
     let Some(body) = parents.get(root).ok().map(|p| p.parent()) else {
@@ -399,8 +479,37 @@ fn on_grazer_ready(
     let Ok(mut grazer) = grazers.get_mut(body) else {
         return;
     };
+    let kind = grazer.kind.min(1);
+    let (coat_nor, coat_arm) = kit.coats[kind].clone();
     let (graph, nodes) = &kit.graphs[grazer.kind];
     for e in children.iter_descendants(root) {
+        if let Ok((m3d, mat3d)) = mesh_handles.get(e) {
+            let untextured = mat3d
+                .and_then(|mh| materials.get(&mh.0))
+                .is_some_and(|m| m.base_color_texture.is_none());
+            if smoothed_meshes.insert(m3d.0.id())
+                && let Some(mut mesh) = meshes.get_mut(&m3d.0)
+            {
+                smooth_grazer_mesh(&mut mesh, untextured);
+            }
+            if untextured
+                && let Some(mh) = mat3d
+                && coated_mats.insert(mh.0.id())
+                && let Some(mut mat) = materials.get_mut(&mh.0)
+            {
+                mat.normal_map_texture = Some(coat_nor.clone());
+                mat.metallic_roughness_texture = Some(coat_arm.clone());
+                mat.occlusion_texture = Some(coat_arm.clone());
+                mat.perceptual_roughness = 1.0;
+                // Lana naturale leggermente calda invece di bianco gesso piatto.
+                if kind == 1 {
+                    let lin = mat.base_color.to_linear();
+                    if lin.red > 0.65 && lin.green > 0.65 && lin.blue > 0.65 {
+                        mat.base_color = Color::srgb(0.94, 0.92, 0.87);
+                    }
+                }
+            }
+        }
         if let Ok((entity, mut player)) = players.get_mut(e) {
             let mut transitions = AnimationTransitions::new();
             transitions
