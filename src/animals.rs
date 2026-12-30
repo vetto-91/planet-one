@@ -1208,12 +1208,18 @@ fn move_hens(
                 }
             }
         } else {
-            peck = ((now * 7.0 + h.home.x).sin().max(0.0)) * 0.55;
+            let far = h.pos.distance_squared(me) > 55.0 * 55.0;
+            if !far {
+                peck = ((now * 7.0 + h.home.x).sin().max(0.0)) * 0.55;
+            }
             h.wait -= dt;
             if h.wait <= 0.0 {
                 let (home, radius) = (h.home, h.radius);
                 h.target = pick_spot(&mut h.rng, home, radius, outdoors);
                 h.wait = 2.0;
+            }
+            if far {
+                continue;
             }
         }
         t.translation = Vec3::new(h.pos.x, field.height_at(h.pos.x, h.pos.y), h.pos.y);
@@ -1238,6 +1244,9 @@ fn move_gulls(
         } else {
             Visibility::Hidden
         });
+        if !out {
+            continue;
+        }
         let a = now * g.speed / g.radius + g.phase;
         let r = g.radius * (1.0 + 0.25 * (a * 0.37).sin());
         let (x, z) = (g.center.x + r * a.cos(), g.center.y + r * a.sin());
@@ -1289,6 +1298,9 @@ fn move_songbirds(
         } else {
             Visibility::Hidden
         });
+        if !day {
+            continue;
+        }
         match b.flight {
             Some(dir) => {
                 t.translation += dir * dt;
@@ -1297,7 +1309,7 @@ fn move_songbirds(
                     b.away = 25.0 + uniform(&mut b.rng) * 40.0;
                 }
             }
-            None if day && t.translation.distance(me.translation) < SCARE => {
+            None if t.translation.distance(me.translation) < SCARE => {
                 let away = (t.translation - me.translation).xz().normalize_or(Vec2::X);
                 let turn = uniform(&mut b.rng) - 0.5;
                 let side = Vec2::from_angle(turn).rotate(away) * 6.0;
@@ -1306,10 +1318,15 @@ fn move_songbirds(
                 t.rotation = Quat::from_rotation_y(dir.x.atan2(dir.z));
             }
             None => {
-                flap.amp = 0.0;
-                // Ogni tanto un saltello sul posto.
+                if flap.as_ref().amp != 0.0 {
+                    flap.amp = 0.0;
+                }
+                // Ogni tanto un saltello sul posto; fermo non riscrive `Transform`.
                 let hop = (time.elapsed_secs() * 1.3 + b.home.x * 3.0).sin();
-                t.translation.y = b.home.y + (hop - 0.93).max(0.0) * 0.8;
+                let want_y = b.home.y + (hop - 0.93).max(0.0) * 0.8;
+                if (t.as_ref().translation.y - want_y).abs() > 1e-4 {
+                    t.translation.y = want_y;
+                }
             }
         }
     }
@@ -1373,19 +1390,29 @@ fn move_butterflies(
     }
 }
 
-/// Sistema: battito d'ali.
+/// Sistema: battito d'ali (salta volatili e farfalle nascosti o appollaiati fermi).
 fn flap_wings(
     time: Res<Time>,
-    flaps: Query<&Flap>,
+    flaps: Query<(&Flap, &Visibility)>,
     mut wings: Query<(&Wing, &ChildOf, &mut Transform)>,
 ) {
     let now = time.elapsed_secs();
     for (wing, parent, mut t) in &mut wings {
-        let Ok(f) = flaps.get(parent.parent()) else {
+        let Ok((f, vis)) = flaps.get(parent.parent()) else {
             continue;
         };
-        let angle = f.rest + f.amp * (now * f.rate + parent.parent().index_u32() as f32).sin();
-        t.rotation = Quat::from_rotation_z(wing.side * angle);
+        if *vis == Visibility::Hidden {
+            continue;
+        }
+        let angle = if f.amp == 0.0 {
+            f.rest
+        } else {
+            f.rest + f.amp * (now * f.rate + parent.parent().index_u32() as f32).sin()
+        };
+        let want = Quat::from_rotation_z(wing.side * angle);
+        if t.as_ref().rotation != want {
+            t.rotation = want;
+        }
     }
 }
 

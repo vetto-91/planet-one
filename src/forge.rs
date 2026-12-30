@@ -299,12 +299,13 @@ pub fn spawn(
     }
 }
 
-/// Sistema: bolle, scintille, fumo volumetrico e luce della forgia.
+/// Sistema: bolle, scintille, fumo volumetrico e luce della forgia (attivo solo vicino alla bottega).
 #[allow(clippy::type_complexity)]
 fn animate(
     time: Res<Time>,
     smoke_palette: Option<Res<SmokePalette>>,
-    mut lights: Query<(&ForgeLight, &mut PointLight)>,
+    cameras: Query<&GlobalTransform, With<Camera3d>>,
+    mut lights: Query<(&ForgeLight, &GlobalTransform, &mut PointLight)>,
     mut bubbles: Query<(&ForgeBubble, &mut Transform), (Without<ForgeSpark>, Without<ForgeSmoke>)>,
     mut sparks: Query<
         (&ForgeSpark, &mut Transform, &mut Visibility),
@@ -319,11 +320,23 @@ fn animate(
         (Without<ForgeBubble>, Without<ForgeSpark>),
     >,
 ) {
+    let cam = cameras
+        .single()
+        .map(|c| c.translation())
+        .unwrap_or_default();
     let t = time.elapsed_secs();
     let dt = time.delta_secs();
-    for (l, mut light) in &mut lights {
+    let mut any_near = false;
+    for (l, gt, mut light) in &mut lights {
+        if gt.translation().distance_squared(cam) > 34.0 * 34.0 {
+            continue;
+        }
+        any_near = true;
         let k = 1.0 + 0.18 * (t * 9.0 + l.0).sin() * (t * 5.3 + l.0 * 2.0).cos();
         light.intensity = 64_000.0 * k;
+    }
+    if !any_near {
+        return;
     }
     for (b, mut tf) in &mut bubbles {
         let k = (t * b.rate + b.phase).fract();

@@ -366,7 +366,11 @@ fn merge(proto: &Proto, places: &[Place]) -> Mesh {
 
 /// Roccia scolpita: stratificazioni naturali, piani di frattura e occlusione nelle fessure e alla base.
 pub fn rock(seed: f32) -> Mesh {
-    let mut m: Mesh = Sphere::new(1.0).mesh().ico(3).expect("sfera");
+    rock_lod(seed, 3)
+}
+
+fn rock_lod(seed: f32, subdiv: u32) -> Mesh {
+    let mut m: Mesh = Sphere::new(1.0).mesh().ico(subdiv).expect("sfera");
     let mut colors = Vec::new();
     if let Some(VertexAttributeValues::Float32x3(pos)) = m.attribute_mut(Mesh::ATTRIBUTE_POSITION) {
         colors.reserve(pos.len());
@@ -396,11 +400,11 @@ pub fn rock(seed: f32) -> Mesh {
     m.with_generated_tangents().expect("roccia con UV")
 }
 
-/// Ciuffo d'erba realistico: 16 fili arcuati a due segmenti con assottigliamento, spighe leggere e
+/// Ciuffo d'erba realistico: 12 fili arcuati a due segmenti con assottigliamento, spighe leggere e
 /// occlusione morbida alle radici.
 fn grass_tuft(seed: f32) -> Mesh {
     let (mut pos, mut nor, mut uv, mut col, mut idx) = (vec![], vec![], vec![], vec![], vec![]);
-    let blades = 16u32;
+    let blades = 12u32;
     for i in 0..blades {
         let fi = i as f32;
         let a = (fi * 2.399_963 + seed * 1.7).rem_euclid(std::f32::consts::TAU);
@@ -408,13 +412,13 @@ fn grass_tuft(seed: f32) -> Mesh {
         let dir = Vec3::new(a.cos(), 0.0, a.sin());
         let side = Vec3::new(-a.sin(), 0.0, a.cos());
         let root = dir * ring;
-        let is_stalk = i % 5 == 0;
+        let is_stalk = i % 4 == 0;
         let h = if is_stalk {
             0.34 + 0.10 * ((fi * 3.1 + seed).sin() * 0.5 + 0.5)
         } else {
             0.17 + 0.15 * ((fi * 1.9 + seed * 2.3).cos() * 0.5 + 0.5)
         };
-        let w0 = if is_stalk { 0.011 } else { 0.015 };
+        let w0 = if is_stalk { 0.013 } else { 0.0185 };
         let w1 = w0 * 0.58;
         let arch = 0.08 + 0.11 * ((fi * 2.7 + seed).sin() * 0.5 + 0.5);
         let mid = root + dir * (arch * 0.42) + Vec3::Y * (h * 0.54);
@@ -940,6 +944,7 @@ struct Protos {
     broad_far: [Proto; 3],
     bush: [Proto; 3],
     rock: [Proto; 3],
+    rock_far: [Proto; 3],
     grass: Proto,
     flowers: [Proto; 4],
 }
@@ -1105,6 +1110,7 @@ fn make_kit(
                 .with_canopy_wind(0.05, 0.95, 0.75)
         }),
         rock: [0.7, 2.9, 5.1].map(|s| Proto::of(&rock(s))),
+        rock_far: [0.7, 2.9, 5.1].map(|s| Proto::of(&rock_lod(s, 1))),
         grass: Proto::of(&grass_tuft(0.4)).with_stem_wind(0.42),
         flowers: [
             [0.95, 0.45, 0.7, 1.0],
@@ -1145,8 +1151,10 @@ fn rock_hull(points: &[Vec3]) -> Collider {
 }
 
 /// Costruisce i riquadri.
-/// Mesh unite di un gruppo di alberi (vicini o lontani) per variante.
+/// Mesh unite di un gruppo di alberi e rocce (vicini con ombre piene, lontani leggeri senza ombre).
 struct TreeMeshes {
+    fir_trunk: Option<Mesh>,
+    rocks: Option<Mesh>,
     firs: [Option<Mesh>; 3],
     bark: [Option<Mesh>; 3],
     broad: [Option<Mesh>; 3],
@@ -1154,12 +1162,10 @@ struct TreeMeshes {
 
 /// Tutte le mesh unite di un riquadro, calcolate prima dello spawn.
 struct ChunkMeshes {
-    fir_trunk: Option<Mesh>,
-    rocks: [Option<Mesh>; 3],
     groups: [TreeMeshes; 2],
     bushes: [Option<Mesh>; 3],
     grass: Option<Mesh>,
-    flowers: [Option<Mesh>; 4],
+    flowers: Option<Mesh>,
 }
 
 /// Fonde le copie se ce ne sono (come i controlli `is_empty` dello spawn).
@@ -1167,25 +1173,96 @@ fn merge_some(proto: &Proto, places: &[Place]) -> Option<Mesh> {
     (!places.is_empty()).then(|| merge(proto, places))
 }
 
+/// Fonde in una sola mesh tutte le varianti che condividono lo stesso materiale nel riquadro.
+fn merge_variants<const N: usize>(protos: &[Proto; N], lists: &[Vec<Place>; N]) -> Option<Mesh> {
+    let total_v: usize = (0..N).map(|v| protos[v].pos.len() * lists[v].len()).sum();
+    if total_v == 0 {
+        return None;
+    }
+    let total_i: usize = (0..N).map(|v| protos[v].idx.len() * lists[v].len()).sum();
+    let has_sway = protos[0].sway.is_some();
+    let has_tan = protos[0].tan.is_some();
+    let has_col = protos[0].col.is_some();
+    let (mut pos, mut nor, mut uv) = (
+        Vec::with_capacity(total_v),
+        Vec::with_capacity(total_v),
+        Vec::with_capacity(total_v),
+    );
+    let mut uv_b = has_sway.then(|| Vec::with_capacity(total_v));
+    let mut tan = has_tan.then(|| Vec::with_capacity(total_v));
+    let mut col = has_col.then(|| Vec::with_capacity(total_v));
+    let mut idx = Vec::with_capacity(total_i);
+    for v in 0..N {
+        let proto = &protos[v];
+        for place in &lists[v] {
+            let base = pos.len() as u32;
+            let rot = Quat::from_rotation_y(place.yaw);
+            for p in &proto.pos {
+                pos.push((place.pos + rot * (*p * place.scale)).to_array());
+            }
+            for n in &proto.nor {
+                nor.push((rot * *n).to_array());
+            }
+            uv.extend_from_slice(&proto.uv);
+            if let (Some(out), Some(src)) = (&mut uv_b, &proto.sway) {
+                let phase = (place.pos.x * 0.173 + place.pos.z * 0.291).rem_euclid(1.0);
+                for &w in src {
+                    out.push([w, phase]);
+                }
+            }
+            if let (Some(out), Some(src)) = (&mut tan, &proto.tan) {
+                for t in src {
+                    let tv = rot * Vec3::new(t[0], t[1], t[2]);
+                    out.push([tv.x, tv.y, tv.z, t[3]]);
+                }
+            }
+            if let (Some(out), Some(src)) = (&mut col, &proto.col) {
+                out.extend_from_slice(src);
+            }
+            idx.extend(proto.idx.iter().map(|i| i + base));
+        }
+    }
+    let mut m = Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    m.insert_attribute(Mesh::ATTRIBUTE_POSITION, pos);
+    m.insert_attribute(Mesh::ATTRIBUTE_NORMAL, nor);
+    m.insert_attribute(Mesh::ATTRIBUTE_UV_0, uv);
+    if let Some(b) = uv_b {
+        m.insert_attribute(Mesh::ATTRIBUTE_UV_1, b);
+    }
+    if let Some(t) = tan {
+        m.insert_attribute(Mesh::ATTRIBUTE_TANGENT, t);
+    }
+    if let Some(c) = col {
+        m.insert_attribute(Mesh::ATTRIBUTE_COLOR, c);
+    }
+    m.insert_indices(Indices::U32(idx));
+    Some(m)
+}
+
 impl ChunkMeshes {
     fn of(p: &Protos, c: &Chunk) -> Self {
-        let firs: Vec<Place> = c.firs.iter().flatten().copied().collect();
-        let trees =
-            |fir_set: &[Proto; 3], broad_set: &[Proto; 3], bark_set: &[Proto; 3]| TreeMeshes {
-                firs: [0, 1, 2].map(|v| merge_some(&fir_set[v], &c.firs[v])),
-                bark: [0, 1, 2].map(|v| merge_some(&bark_set[v], &c.broad[v])),
-                broad: [0, 1, 2].map(|v| merge_some(&broad_set[v], &c.broad[v])),
-            };
+        let firs_all: Vec<Place> = c.firs.iter().flatten().copied().collect();
+        let trees = |fir_set: &[Proto; 3],
+                     broad_set: &[Proto; 3],
+                     bark_set: &[Proto; 3],
+                     rock_set: &[Proto; 3]| TreeMeshes {
+            fir_trunk: merge_some(&p.fir_trunk, &firs_all),
+            rocks: merge_variants(rock_set, &c.rocks),
+            firs: [0, 1, 2].map(|v| merge_some(&fir_set[v], &c.firs[v])),
+            bark: [0, 1, 2].map(|v| merge_some(&bark_set[v], &c.broad[v])),
+            broad: [0, 1, 2].map(|v| merge_some(&broad_set[v], &c.broad[v])),
+        };
         Self {
-            fir_trunk: merge_some(&p.fir_trunk, &firs),
-            rocks: [0, 1, 2].map(|v| merge_some(&p.rock[v], &c.rocks[v])),
             groups: [
-                trees(&p.fir, &p.broad, &p.broad_bark),
-                trees(&p.fir_far, &p.broad_far, &p.broad_bark_far),
+                trees(&p.fir, &p.broad, &p.broad_bark, &p.rock),
+                trees(&p.fir_far, &p.broad_far, &p.broad_bark_far, &p.rock_far),
             ],
             bushes: [0, 1, 2].map(|v| merge_some(&p.bush[v], &c.bushes[v])),
             grass: merge_some(&p.grass, &c.grass),
-            flowers: [0, 1, 2, 3].map(|v| merge_some(&p.flowers[v], &c.flowers[v])),
+            flowers: merge_variants(&p.flowers, &c.flowers),
         }
     }
 }
@@ -1202,8 +1279,6 @@ fn spawn_chunks(
     let merged = crate::par::map(list.len(), |i| ChunkMeshes::of(&kit.protos, &list[i].1));
     for (((cx, cz), c), m) in list.into_iter().zip(merged) {
         let ChunkMeshes {
-            fir_trunk,
-            rocks,
             groups,
             bushes,
             grass,
@@ -1242,21 +1317,38 @@ fn spawn_chunks(
                     ));
                 }
             }
-            // Tronchi e rocce si vedono sempre.
-            if let Some(mesh) = fir_trunk {
-                root.spawn((Mesh3d(meshes.add(mesh)), MeshMaterial3d(kit.bark.clone())));
-            }
-            for mesh in rocks.into_iter().flatten() {
-                root.spawn((Mesh3d(meshes.add(mesh)), MeshMaterial3d(kit.stone.clone())));
-            }
             for (group, trees) in [NatureGroup::NearTrees, NatureGroup::FarTrees]
                 .into_iter()
                 .zip(groups)
             {
                 let far = group == NatureGroup::FarTrees;
-                let TreeMeshes { firs, bark, broad } = trees;
+                let TreeMeshes {
+                    fir_trunk,
+                    rocks,
+                    firs,
+                    bark,
+                    broad,
+                } = trees;
                 root.spawn((group, Transform::default(), Visibility::Hidden))
                     .with_children(|g| {
+                        if let Some(mesh) = fir_trunk {
+                            let mut e = g.spawn((
+                                Mesh3d(meshes.add(mesh)),
+                                MeshMaterial3d(kit.bark.clone()),
+                            ));
+                            if far {
+                                e.insert(NotShadowCaster);
+                            }
+                        }
+                        if let Some(mesh) = rocks {
+                            let mut e = g.spawn((
+                                Mesh3d(meshes.add(mesh)),
+                                MeshMaterial3d(kit.stone.clone()),
+                            ));
+                            if far {
+                                e.insert(NotShadowCaster);
+                            }
+                        }
                         for (v, ((fir, bark), broad)) in
                             firs.into_iter().zip(bark).zip(broad).enumerate()
                         {
@@ -1320,6 +1412,7 @@ fn spawn_chunks(
                             SeasonLeaf(v),
                             Mesh3d(meshes.add(mesh)),
                             MeshMaterial3d(kit.bushes[v].clone()),
+                            NotShadowCaster,
                         ));
                     }
                 }
@@ -1331,7 +1424,7 @@ fn spawn_chunks(
                         NotShadowCaster,
                     ));
                 }
-                for mesh in flowers.into_iter().flatten() {
+                if let Some(mesh) = flowers {
                     g.spawn((
                         SeasonGate::Blooms,
                         Mesh3d(meshes.add(mesh)),

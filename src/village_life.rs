@@ -111,21 +111,38 @@ fn shutter_schedule(
     }
 }
 
-/// Sistema: bagliore tremolante del focolare acceso.
+/// Sistema: bagliore tremolante del focolare acceso (senza ricalcolare a ogni frame le case spente
+/// o lontane dalla camera).
 fn hearth_glow(
     time: Res<Time>,
     states: Query<&crate::hut::PropState>,
-    mut lights: Query<(&HearthLight, &mut PointLight)>,
+    cameras: Query<&GlobalTransform, With<Camera3d>>,
+    mut lights: Query<(&HearthLight, &GlobalTransform, &mut PointLight)>,
 ) {
     let t = time.elapsed_secs();
-    for (h, mut l) in &mut lights {
+    let step = (time.delta_secs() * 4.0).min(1.0);
+    let cam = cameras
+        .single()
+        .map(|c| c.translation())
+        .unwrap_or_default();
+    for (h, gt, mut l) in &mut lights {
         let on = states.get(h.state).is_ok_and(|s| s.on);
-        let target = if on {
-            70_000.0 * (0.85 + 0.15 * (t * 9.0 + h.seed).sin() * (t * 3.7 + h.seed).cos())
-        } else {
-            0.0
-        };
-        l.intensity += (target - l.intensity) * (time.delta_secs() * 4.0).min(1.0);
+        let cur = l.as_ref().intensity;
+        if !on {
+            if cur > 0.0 {
+                let next = cur * (1.0 - step);
+                l.intensity = if next < 25.0 { 0.0 } else { next };
+            }
+            continue;
+        }
+        if gt.translation().distance_squared(cam) > 36.0 * 36.0 {
+            if (cur - 70_000.0).abs() > 50.0 {
+                l.intensity = 70_000.0;
+            }
+            continue;
+        }
+        let target = 70_000.0 * (0.85 + 0.15 * (t * 9.0 + h.seed).sin() * (t * 3.7 + h.seed).cos());
+        l.intensity = cur + (target - cur) * step;
     }
 }
 
@@ -766,20 +783,30 @@ fn sync_torches(
     }
 }
 
-/// Sistema: le torce si accendono al buio e le lingue di fuoco danzano col vento.
+/// Sistema: le torce si accendono al buio e le lingue di fuoco danzano vicino alla camera.
 #[allow(clippy::type_complexity)]
 fn light_torches(
     time: Res<Time>,
     clock: Res<GameClock>,
     settings: Res<AudioSettings>,
-    torches: Query<(&WallTorch, &Children)>,
+    cameras: Query<&GlobalTransform, With<Camera3d>>,
+    torches: Query<(&WallTorch, &GlobalTransform, &Children)>,
     mut flames: Query<(&mut Visibility, &mut Transform), With<TorchFlame>>,
     mut lights: Query<&mut PointLight>,
 ) {
     let dark = daylight(clock.hour, clock.sunrise, clock.sunset) < 0.45;
     let now = time.elapsed_secs();
-    for (torch, children) in &torches {
-        let flicker = 1.0 + 0.16 * (now * 11.0 + torch.seed).sin() * (now * 7.3 + torch.seed).cos();
+    let cam = cameras
+        .single()
+        .map(|c| c.translation())
+        .unwrap_or_default();
+    for (torch, gt, children) in &torches {
+        let near = dark && gt.translation().distance_squared(cam) <= 52.0 * 52.0;
+        let flicker = if near {
+            1.0 + 0.16 * (now * 11.0 + torch.seed).sin() * (now * 7.3 + torch.seed).cos()
+        } else {
+            1.0
+        };
         let sway_x = 0.11 * (now * 6.4 + torch.seed).sin();
         let sway_z = 0.11 * (now * 5.1 + torch.seed * 1.3).cos();
         for child in children.iter() {
@@ -789,8 +816,8 @@ fn light_torches(
                 } else {
                     Visibility::Hidden
                 });
-                // Di giorno la fiamma è nascosta: niente scala da ripropagare (ADR 0056).
-                if dark {
+                // Di giorno o da lontano non si riscrive la trasformazione a ogni frame (ADR 0056).
+                if near {
                     t.scale =
                         Vec3::new(0.92 + flicker * 0.08, flicker * 1.16, 0.92 + flicker * 0.08);
                     t.rotation = Quat::from_euler(EulerRot::XYZ, sway_x, torch.seed, sway_z);
@@ -802,8 +829,10 @@ fn light_torches(
                 } else {
                     0.0
                 };
-                if light.intensity != target {
+                if (light.as_ref().intensity - target).abs() > 1.0 {
                     light.intensity = target;
+                } else if target == 0.0 && light.as_ref().intensity != 0.0 {
+                    light.intensity = 0.0;
                 }
             }
         }
@@ -934,14 +963,26 @@ pub fn spawn_campfire(
         });
 }
 
-/// Sistema: le fiamme dei falò danzano e le faville salgono a spirale.
+/// Sistema: le fiamme dei falò vicini danzano e le faville salgono a spirale.
+#[allow(clippy::type_complexity)]
 fn flicker_fires(
     time: Res<Time>,
-    mut fires: Query<(&Campfire, &mut Transform, &mut PointLight), Without<CampfireSpark>>,
-    mut sparks: Query<(&CampfireSpark, &mut Transform), Without<Campfire>>,
+    cameras: Query<&GlobalTransform, With<Camera3d>>,
+    mut fires: Query<
+        (&Campfire, &GlobalTransform, &mut Transform, &mut PointLight),
+        Without<CampfireSpark>,
+    >,
+    mut sparks: Query<(&CampfireSpark, &GlobalTransform, &mut Transform), Without<Campfire>>,
 ) {
     let now = time.elapsed_secs();
-    for (fire, mut t, mut light) in &mut fires {
+    let cam = cameras
+        .single()
+        .map(|c| c.translation())
+        .unwrap_or_default();
+    for (fire, gt, mut t, mut light) in &mut fires {
+        if gt.translation().distance_squared(cam) > 55.0 * 55.0 {
+            continue;
+        }
         let k = 1.0 + 0.18 * (now * 9.0 + fire.seed).sin() * (now * 6.1 + fire.seed).cos();
         let sway_x = 0.10 * (now * 5.4 + fire.seed).sin();
         let sway_z = 0.10 * (now * 4.3 + fire.seed * 1.4).cos();
@@ -949,7 +990,10 @@ fn flicker_fires(
         t.rotation = Quat::from_euler(EulerRot::XYZ, sway_x, fire.seed, sway_z);
         light.intensity = 60_000.0 * k;
     }
-    for (s, mut tf) in &mut sparks {
+    for (s, gt, mut tf) in &mut sparks {
+        if gt.translation().distance_squared(cam) > 45.0 * 45.0 {
+            continue;
+        }
         let u = (now * s.rate + s.phase).fract();
         let ang = u * s.spin * 2.4 + s.phase * std::f32::consts::TAU;
         let r = s.radius * (0.35 + u * 0.95);

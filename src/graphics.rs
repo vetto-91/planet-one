@@ -67,7 +67,7 @@ impl Shadows {
             Shadows::Minimal => (1, 1024, 40.0),
             Shadows::Low => (2, 1024, 60.0),
             Shadows::Medium => (3, 2048, 100.0),
-            Shadows::High => (4, 4096, 180.0),
+            Shadows::High => (3, 4096, 145.0),
         }
     }
 }
@@ -430,15 +430,10 @@ pub fn apply_graphics(
         };
         c.insert(filter);
         if gfx.ssao {
-            let quality_level = if gfx.shadows == Shadows::High {
-                ScreenSpaceAmbientOcclusionQualityLevel::Ultra
-            } else {
-                ScreenSpaceAmbientOcclusionQualityLevel::High
-            };
             c.insert(ScreenSpaceAmbientOcclusion {
-                quality_level,
+                quality_level: ScreenSpaceAmbientOcclusionQualityLevel::High,
                 radius: if gfx.shadows == Shadows::High {
-                    0.85
+                    0.82
                 } else {
                     0.7285
                 },
@@ -449,7 +444,7 @@ pub fn apply_graphics(
         }
         if contact_shadows {
             c.insert(ContactShadows {
-                linear_steps: if gfx.shadows == Shadows::High { 20 } else { 14 },
+                linear_steps: if gfx.shadows == Shadows::High { 16 } else { 14 },
                 thickness: 0.12,
                 length: 0.36,
             });
@@ -713,11 +708,29 @@ pub fn budget_point_shadows(
     }));
     picks.sort_by(|a, b| a.0.total_cmp(&b.0));
     // `PLANET_ONE_OMBRE_PUNTI=n` (solo misure, Fase 5): quante luci puntiformi fanno ombra.
-    let budget = std::env::var("PLANET_ONE_OMBRE_PUNTI")
+    let explicit_budget = std::env::var("PLANET_ONE_OMBRE_PUNTI")
         .ok()
-        .and_then(|v| v.trim().parse().ok())
-        .unwrap_or_else(|| point_shadow_budget(settings.gfx.shadows));
+        .and_then(|v| v.trim().parse().ok());
+    let explicit_range = std::env::var("PLANET_ONE_RAGGIO_PUNTI")
+        .ok()
+        .and_then(|v| v.trim().parse::<f32>().ok())
+        .is_some();
+    let budget = explicit_budget.unwrap_or_else(|| point_shadow_budget(settings.gfx.shadows));
     picks.truncate(budget);
+    // Nel preset Alto la seconda luce con ombra (sei viste extra) si accende solo quando è
+    // vicinissima alla camera (es. lanterna o lume tenuto in prima persona accanto a una lampada,
+    // entro 2,2 m): così il lampadario del piano di sopra oltre il solaio o un secondo lampione in
+    // fondo alla piazza non sprecano sei viste CPU (ADR 0073).
+    if explicit_budget.is_none() && !explicit_range && picks.len() > 1 {
+        picks.retain({
+            let mut idx = 0usize;
+            move |(d, _)| {
+                let keep = idx == 0 || *d <= 2.2;
+                idx += 1;
+                keep
+            }
+        });
+    }
     for (e, mut l, ..) in &mut lights {
         let on = picks.iter().any(|(_, p)| *p == e);
         if l.shadow_maps_enabled != on {

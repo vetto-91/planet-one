@@ -163,6 +163,7 @@ pub fn spawn_sky_dome(
     commands.spawn((
         SkyDome,
         NotShadowCaster,
+        bevy::light::NotShadowReceiver,
         NoFrustumCulling,
         Mesh3d(dome),
         MeshMaterial3d(mat),

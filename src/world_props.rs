@@ -44,12 +44,11 @@ pub fn has_model(kind: &str) -> bool {
 #[derive(Component)]
 pub struct WorldProp;
 
-/// Mesh e materiali condivisi del lampadario delle stanze.
+/// Mesh e materiali condivisi del lampadario delle stanze (parti unite per ridurre entità e draw call).
 struct Chandelier {
-    ring: Handle<Mesh>,
-    chain: Handle<Mesh>,
-    candle: Handle<Mesh>,
-    flame: Handle<Mesh>,
+    iron_mesh: Handle<Mesh>,
+    candles_mesh: Handle<Mesh>,
+    flames_mesh: Handle<Mesh>,
     iron: Handle<StandardMaterial>,
     wax: Handle<StandardMaterial>,
     fire: Handle<StandardMaterial>,
@@ -298,42 +297,129 @@ pub fn sync_world_props(
     let firs = crate::trees::FirAssets::new(&mut meshes, &mut materials, &asset_server);
     let stem_mesh = meshes.add(Cylinder::new(0.015, 0.41));
     let head_mesh = meshes.add(Sphere::new(0.09));
-    let seat_mesh = meshes.add(crate::pbr::with_tangents(Cuboid::new(
-        BENCH_SEAT.x,
-        BENCH_SEAT.y,
-        BENCH_SEAT.z,
-    )));
-    let back_mesh = meshes.add(crate::pbr::with_tangents(Cuboid::new(1.5, 0.36, 0.06)));
-    let leg_mesh = meshes.add(crate::pbr::with_tangents(Cuboid::new(0.08, 0.7, 0.08)));
-    let (lamp_frame_mesh, lamp_glass_mesh) = street_lamp_meshes(&mut meshes);
-    // Lampadario delle stanze (segnalazione 2026-11-28_20-28-23: la luce c'era, l'oggetto no):
-    // anello di ferro con quattro candele, appeso a una catena che sale fin dentro il soffitto.
-    let chandelier = Chandelier {
-        ring: meshes.add(Torus::new(0.26, 0.3)),
-        chain: meshes.add(Cylinder::new(0.012, 0.9)),
-        candle: meshes.add(Cylinder::new(0.025, 0.12)),
-        flame: meshes.add(Sphere::new(0.022).mesh().uv(8, 6)),
-        iron: materials.add(StandardMaterial {
-            base_color: Color::srgb(0.12, 0.11, 0.1),
-            metallic: 0.8,
-            perceptual_roughness: 0.5,
-            ..default()
-        }),
-        wax: materials.add(StandardMaterial {
-            base_color: Color::srgb(0.93, 0.88, 0.76),
-            perceptual_roughness: 0.7,
-            ..default()
-        }),
-        fire: materials.add(StandardMaterial {
-            base_color: Color::srgb(1.0, 0.75, 0.35),
-            emissive: LinearRgba::rgb(10.0, 5.5, 1.5),
-            unlit: true,
-            ..default()
-        }),
+    let (bench_wood_mesh, bench_iron_mesh) = {
+        let (mut wp, mut wn, mut wu, mut wi) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        push_transformed_mesh(
+            &mut wp,
+            &mut wn,
+            &mut wu,
+            &mut wi,
+            Cuboid::new(BENCH_SEAT.x, BENCH_SEAT.y, BENCH_SEAT.z).into(),
+            Transform::from_xyz(0.0, BENCH_SEAT_Y, 0.0),
+        );
+        push_transformed_mesh(
+            &mut wp,
+            &mut wn,
+            &mut wu,
+            &mut wi,
+            Cuboid::new(1.5, 0.36, 0.06).into(),
+            Transform::from_xyz(0.0, 0.78, -0.2),
+        );
+        let (mut ip, mut ino, mut iu, mut ii) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        for x in [-0.65f32, 0.65] {
+            for z in [-0.17f32, 0.17] {
+                push_transformed_mesh(
+                    &mut ip,
+                    &mut ino,
+                    &mut iu,
+                    &mut ii,
+                    Cuboid::new(0.08, 0.7, 0.08).into(),
+                    Transform::from_xyz(x, 0.1, z),
+                );
+            }
+        }
+        (
+            meshes.add(finish_merged_prop(wp, wn, wu, wi)),
+            meshes.add(finish_merged_prop(ip, ino, iu, ii)),
+        )
     };
-    // Cartelli: palo, tabella e faccia uguali per tutti; un materiale per scritta (ADR 0056).
-    let sign_post = meshes.add(crate::pbr::with_tangents(Cuboid::new(0.12, 2.9, 0.12)));
-    let sign_board = meshes.add(crate::pbr::with_tangents(Cuboid::new(1.74, 0.68, 0.07)));
+    let (lamp_frame_mesh, lamp_glass_mesh) = street_lamp_meshes(&mut meshes);
+    // Lampadario delle stanze (segnalazione 2026-11-28_20-28-23): anello + catena fusi in una mesh
+    // di ferro, quattro candele fuse in una mesh di cera e quattro fiammelle fuse in una mesh.
+    let chandelier = {
+        let (mut ip, mut ino, mut iu, mut ii) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        push_transformed_mesh(
+            &mut ip,
+            &mut ino,
+            &mut iu,
+            &mut ii,
+            Torus::new(0.26, 0.3).into(),
+            Transform::IDENTITY,
+        );
+        push_transformed_mesh(
+            &mut ip,
+            &mut ino,
+            &mut iu,
+            &mut ii,
+            Cylinder::new(0.012, 0.9).into(),
+            Transform::from_xyz(0.0, 0.45, 0.0),
+        );
+        let (mut cp, mut cn, mut cu, mut ci) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        let (mut fp, mut fn_, mut fu, mut fi) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        let candle_part: Mesh = Cylinder::new(0.025, 0.12).into();
+        let flame_part: Mesh = Sphere::new(0.022).mesh().uv(8, 6);
+        for (x, z) in [(0.28f32, 0.0f32), (-0.28, 0.0), (0.0, 0.28), (0.0, -0.28)] {
+            push_transformed_mesh(
+                &mut cp,
+                &mut cn,
+                &mut cu,
+                &mut ci,
+                candle_part.clone(),
+                Transform::from_xyz(x, 0.07, z),
+            );
+            push_transformed_mesh(
+                &mut fp,
+                &mut fn_,
+                &mut fu,
+                &mut fi,
+                flame_part.clone(),
+                Transform::from_xyz(x, 0.3, z).with_scale(Vec3::new(1.0, 1.6, 1.0)),
+            );
+        }
+        Chandelier {
+            iron_mesh: meshes.add(finish_merged_prop(ip, ino, iu, ii)),
+            candles_mesh: meshes.add(finish_merged_prop(cp, cn, cu, ci)),
+            flames_mesh: meshes.add(finish_merged_prop(fp, fn_, fu, fi)),
+            iron: materials.add(StandardMaterial {
+                base_color: Color::srgb(0.12, 0.11, 0.1),
+                metallic: 0.8,
+                perceptual_roughness: 0.5,
+                ..default()
+            }),
+            wax: materials.add(StandardMaterial {
+                base_color: Color::srgb(0.93, 0.88, 0.76),
+                perceptual_roughness: 0.7,
+                ..default()
+            }),
+            fire: materials.add(StandardMaterial {
+                base_color: Color::srgb(1.0, 0.75, 0.35),
+                emissive: LinearRgba::rgb(10.0, 5.5, 1.5),
+                unlit: true,
+                ..default()
+            }),
+        }
+    };
+    // Cartelli: palo e tabella fusi in una sola mesh di legno; un materiale per scritta (ADR 0056).
+    let sign_wood = {
+        let (mut sp, mut sn, mut su, mut si) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        push_transformed_mesh(
+            &mut sp,
+            &mut sn,
+            &mut su,
+            &mut si,
+            Cuboid::new(0.12, 2.9, 0.12).into(),
+            Transform::from_xyz(0.0, 1.25, -0.1),
+        );
+        push_transformed_mesh(
+            &mut sp,
+            &mut sn,
+            &mut su,
+            &mut si,
+            Cuboid::new(1.74, 0.68, 0.07).into(),
+            Transform::from_xyz(0.0, 2.05, 0.0),
+        );
+        meshes.add(finish_merged_prop(sp, sn, su, si))
+    };
     let sign_face = meshes.add(Rectangle::new(1.66, 0.62));
     let shop_sign_face = meshes.add(Rectangle::new(
         crate::buildings::SIGN_SIZE.x,
@@ -704,6 +790,8 @@ pub fn sync_world_props(
                                     Mesh3d(shutter_mesh.clone()),
                                     MeshMaterial3d(leaf_mat),
                                     Transform::from_xyz(-sign * 0.165, 0.0, 0.0),
+                                    bevy::light::NotShadowCaster,
+                                    bevy::camera::visibility::VisibilityRange::abrupt(0.0, 90.0),
                                 ));
                             });
                         }
@@ -862,6 +950,7 @@ pub fn sync_world_props(
                             Mesh3d(shop_sign_face.clone()),
                             MeshMaterial3d(sign_mat),
                             Transform::from_translation(*at),
+                            bevy::light::NotShadowCaster,
                         ));
                     }
                     if kind == "mulino" {
@@ -883,9 +972,11 @@ pub fn sync_world_props(
                         .map(|door| {
                             let at = door.hinge + Vec3::new(-0.35, 1.3, -0.12);
                             c.spawn((
+                                crate::graphics::InnerMesh,
                                 Mesh3d(meshes.add(Cuboid::new(0.12, 0.18, 0.03))),
                                 MeshMaterial3d(pbr.get(crate::pbr::Mat::Planks)),
                                 Transform::from_translation(at),
+                                bevy::light::NotShadowCaster,
                             ));
                             c.spawn((
                                 crate::hut::PropKind::Light,
@@ -902,34 +993,24 @@ pub fn sync_world_props(
                             .id()
                         });
                     for at in interior.lights {
-                        // Il lampadario sta poco sopra la luce; le fiammelle sono figlie della luce,
-                        // così si accendono e si spengono con lei.
+                        // Il lampadario sta poco sopra la luce: mesh unite, nascoste oltre 30 m
+                        // (`InnerMesh`) e senza proiettare ombre nelle 16 viste d'ombra.
                         let k = &chandelier;
+                        let chand_pos = at + Vec3::Y * 0.15;
                         c.spawn((
-                            Transform::from_translation(at + Vec3::Y * 0.15),
-                            Visibility::default(),
-                        ))
-                        .with_children(|l| {
-                            l.spawn((
-                                Mesh3d(k.ring.clone()),
-                                MeshMaterial3d(k.iron.clone()),
-                                Transform::default(),
-                            ));
-                            l.spawn((
-                                Mesh3d(k.chain.clone()),
-                                MeshMaterial3d(k.iron.clone()),
-                                Transform::from_xyz(0.0, 0.45, 0.0),
-                            ));
-                            for (x, z) in
-                                [(0.28f32, 0.0f32), (-0.28, 0.0), (0.0, 0.28), (0.0, -0.28)]
-                            {
-                                l.spawn((
-                                    Mesh3d(k.candle.clone()),
-                                    MeshMaterial3d(k.wax.clone()),
-                                    Transform::from_xyz(x, 0.07, z),
-                                ));
-                            }
-                        });
+                            crate::graphics::InnerMesh,
+                            Mesh3d(k.iron_mesh.clone()),
+                            MeshMaterial3d(k.iron.clone()),
+                            Transform::from_translation(chand_pos),
+                            bevy::light::NotShadowCaster,
+                        ));
+                        c.spawn((
+                            crate::graphics::InnerMesh,
+                            Mesh3d(k.candles_mesh.clone()),
+                            MeshMaterial3d(k.wax.clone()),
+                            Transform::from_translation(chand_pos),
+                            bevy::light::NotShadowCaster,
+                        ));
                         let mut light = c.spawn((
                             InteriorLight,
                             PointLight {
@@ -946,17 +1027,12 @@ pub fn sync_world_props(
                             Visibility::Hidden,
                         ));
                         light.with_children(|f| {
-                            for (x, z) in
-                                [(0.28f32, 0.0f32), (-0.28, 0.0), (0.0, 0.28), (0.0, -0.28)]
-                            {
-                                f.spawn((
-                                    Mesh3d(chandelier.flame.clone()),
-                                    MeshMaterial3d(chandelier.fire.clone()),
-                                    Transform::from_xyz(x, 0.3, z)
-                                        .with_scale(Vec3::new(1.0, 1.6, 1.0)),
-                                    bevy::light::NotShadowCaster,
-                                ));
-                            }
+                            f.spawn((
+                                Mesh3d(k.flames_mesh.clone()),
+                                MeshMaterial3d(k.fire.clone()),
+                                Transform::IDENTITY,
+                                bevy::light::NotShadowCaster,
+                            ));
                         });
                         if let Some(state) = switch {
                             light.insert(SwitchedBy(state));
@@ -1041,6 +1117,7 @@ pub fn sync_world_props(
                                     MeshMaterial3d(iron.clone()),
                                     Transform::from_translation(mid)
                                         .with_scale(Vec3::new(along, 1.0, 1.0)),
+                                    bevy::light::NotShadowCaster,
                                 ));
                                 d.spawn((
                                     crate::hut::DoorCollider,
@@ -1206,20 +1283,15 @@ pub fn sync_world_props(
                         .spawn((root, RigidBody::Static))
                         .with_children(|c| {
                             c.spawn((
-                                // Il palo sta dietro la tabella: non copre la scritta.
-                                Mesh3d(sign_post.clone()),
+                                Mesh3d(sign_wood.clone()),
                                 MeshMaterial3d(wood.clone()),
-                                Transform::from_xyz(0.0, 1.25, -0.1),
-                            ));
-                            c.spawn((
-                                Mesh3d(sign_board.clone()),
-                                MeshMaterial3d(wood.clone()),
-                                Transform::from_xyz(0.0, 2.05, 0.0),
+                                Transform::IDENTITY,
                             ));
                             c.spawn((
                                 Mesh3d(sign_face.clone()),
                                 MeshMaterial3d(sign_mat),
                                 Transform::from_xyz(0.0, 2.05, 0.04),
+                                bevy::light::NotShadowCaster,
                             ));
                             c.spawn((
                                 Collider::cuboid(0.3, 2.8, 0.3),
@@ -1314,11 +1386,15 @@ pub fn sync_world_props(
                                     Mesh3d(stem_mesh.clone()),
                                     MeshMaterial3d(stem.clone()),
                                     Transform::from_translation(off + Vec3::Y * 0.145),
+                                    bevy::light::NotShadowCaster,
+                                    bevy::camera::visibility::VisibilityRange::abrupt(0.0, 55.0),
                                 ));
                                 c.spawn((
                                     Mesh3d(head_mesh.clone()),
                                     MeshMaterial3d(petal),
                                     Transform::from_translation(off + Vec3::Y * 0.37),
+                                    bevy::light::NotShadowCaster,
+                                    bevy::camera::visibility::VisibilityRange::abrupt(0.0, 55.0),
                                 ));
                             }
                         });
@@ -1328,24 +1404,15 @@ pub fn sync_world_props(
                         .spawn((root, RigidBody::Static, crate::stance::Bench))
                         .with_children(|c| {
                             c.spawn((
-                                Mesh3d(seat_mesh.clone()),
+                                Mesh3d(bench_wood_mesh.clone()),
                                 MeshMaterial3d(wood.clone()),
-                                Transform::from_xyz(0.0, BENCH_SEAT_Y, 0.0),
+                                Transform::IDENTITY,
                             ));
                             c.spawn((
-                                Mesh3d(back_mesh.clone()),
-                                MeshMaterial3d(wood.clone()),
-                                Transform::from_xyz(0.0, 0.78, -0.2),
+                                Mesh3d(bench_iron_mesh.clone()),
+                                MeshMaterial3d(iron.clone()),
+                                Transform::IDENTITY,
                             ));
-                            for x in [-0.65, 0.65] {
-                                for z in [-0.17, 0.17] {
-                                    c.spawn((
-                                        Mesh3d(leg_mesh.clone()),
-                                        MeshMaterial3d(iron.clone()),
-                                        Transform::from_xyz(x, 0.1, z),
-                                    ));
-                                }
-                            }
                             // Seduta, schienale e gambe, come si vedono: prima era un blocco unico
                             // più alto della seduta (segnalazione 2026-11-28_20-43-31).
                             for (center, size) in bench_colliders() {
@@ -1680,7 +1747,15 @@ pub fn update_interior_lights(
     buildings: Query<(Entity, &GlobalTransform, &BuildingFootprint, &Children)>,
     mut lights: Query<(&mut Visibility, Option<&SwitchedBy>), With<InteriorLight>>,
     switches: Query<&crate::hut::PropState>,
-    mut flames: Query<(&HearthFlame, &mut Visibility, &mut Transform), Without<InteriorLight>>,
+    mut flames: Query<
+        (
+            &HearthFlame,
+            &GlobalTransform,
+            &mut Visibility,
+            &mut Transform,
+        ),
+        Without<InteriorLight>,
+    >,
     time: Res<Time>,
     mut lit: Local<std::collections::HashSet<Entity>>,
 ) {
@@ -1688,17 +1763,17 @@ pub fn update_interior_lights(
         return;
     };
     let p = player.translation();
-    // Fiamme dei focolari (qui per non aggiungere un sistema): accese seguono il focolare;
-    // la scala si scrive solo quando la fiamma si vede (niente propagazione inutile, ADR 0056).
+    // Fiamme dei focolari: accese seguono il focolare; scala e danza si scrivono solo quando la
+    // fiamma è accesa ed entro 34 m dal giocatore (niente propagazione nei focolari lontani).
     let now = time.elapsed_secs();
-    for (flame, mut vis, mut tf) in &mut flames {
+    for (flame, gt, mut vis, mut tf) in &mut flames {
         let lit = switches.get(flame.state).is_ok_and(|s| s.on);
         vis.set_if_neq(if lit {
             Visibility::Inherited
         } else {
             Visibility::Hidden
         });
-        if lit {
+        if lit && gt.translation().distance_squared(p) <= 34.0 * 34.0 {
             let k = 1.0 + 0.18 * (now * 9.0 + flame.seed).sin() * (now * 6.1 + flame.seed).cos();
             let sx = 0.08 * (now * 5.8 + flame.seed).sin();
             let sz = 0.08 * (now * 4.7 + flame.seed * 1.3).cos();
@@ -1814,11 +1889,16 @@ pub fn update_street_lamps(
     let mut level = 0.0;
     for (mut l, mut want) in &mut lights {
         let target = if on { LAMP_LUMENS } else { 0.0 };
-        let intensity = l.intensity + (target - l.intensity) * k;
+        let cur = l.intensity;
+        let intensity = if (target - cur).abs() < 5.0 {
+            target
+        } else {
+            cur + (target - cur) * k
+        };
         // Le ombre (luce che non passa le pareti) le fanno solo i lampioni accesi più vicini alla
         // camera: le sceglie `graphics::budget_point_shadows` (ADR 0056).
         want.set(settings.gfx.lamp_shadows);
-        if l.intensity != intensity {
+        if cur != intensity {
             l.intensity = intensity;
         }
         level = intensity / LAMP_LUMENS;

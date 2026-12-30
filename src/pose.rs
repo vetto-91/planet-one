@@ -345,15 +345,17 @@ fn model_rotation(
     locals: &Query<&mut Transform>,
     parents: &Query<&ChildOf>,
 ) -> Quat {
-    let mut chain = Vec::with_capacity(8);
-    while e != model {
+    let mut chain = [Entity::PLACEHOLDER; 12];
+    let mut len = 0usize;
+    while e != model && len < chain.len() {
         let Ok(p) = parents.get(e) else {
             break;
         };
-        chain.push(e);
+        chain[len] = e;
+        len += 1;
         e = p.parent();
     }
-    chain
+    chain[..len]
         .iter()
         .rev()
         .filter_map(|b| locals.get(*b).ok())
@@ -538,12 +540,13 @@ pub fn apply_poses(
             }
         }
 
-        // Micro-respiro desincronizzato e sguardo naturale per personaggi in piedi o seduti vicini.
+        // Micro-respiro desincronizzato e sguardo naturale solo per i personaggi davvero vicini
+        // alla camera (entro 7,5 m, dove respiro e contatto visivo sono percepibili).
         let body_pos = body_gt.translation();
         if animator.paused()
             || !matches!(pose.current, PoseKind::None | PoseKind::Sit)
             || body_gt.up().y < 0.75
-            || body_pos.distance_squared(cam_pos) > 22.0 * 22.0
+            || body_pos.distance_squared(cam_pos) > 7.5 * 7.5
         {
             pose.look_yaw = 0.0;
             pose.look_pitch = 0.0;
