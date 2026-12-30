@@ -569,8 +569,18 @@ fn build_cow_meshes(inv_scale: f32) -> Vec<(QMesh, [f32; 4], f32)> {
         inv_scale,
     );
 
-    // Occhi, orecchie laterali e corna incurvate verso l'alto.
+    // Occhi, narici scolpite, orecchie laterali e corna incurvate verso l'alto.
     for side in [-1.0f32, 1.0] {
+        dark.add_blob(
+            Vec3::new(side * 0.045, 1.165, 1.445),
+            Vec3::new(0.017, 0.013, 0.012),
+            Quat::from_rotation_z(-side * 0.35),
+            QWeight::one(Q_HEAD),
+            6,
+            8,
+            0.0,
+            inv_scale,
+        );
         dark.add_blob(
             Vec3::new(side * 0.128, 1.31, 1.16),
             Vec3::new(0.022, 0.024, 0.024),
@@ -707,11 +717,11 @@ fn build_cow_meshes(inv_scale: f32) -> Vec<(QMesh, [f32; 4], f32)> {
                 r2: r * 1.12,
                 weight: QWeight::one(b_lo),
                 v_coord: i as f32 * 0.5,
-                lobe_amp: 0.0,
-                lobe_freq: 1.0,
+                lobe_amp: 0.08,
+                lobe_freq: 2.0,
             })
             .collect();
-        dark.add_loft(&hoof, 10, inv_scale);
+        dark.add_loft(&hoof, 12, inv_scale);
     }
 
     vec![
@@ -829,6 +839,16 @@ fn build_sheep_meshes(inv_scale: f32) -> Vec<(QMesh, [f32; 4], f32)> {
 
     for side in [-1.0f32, 1.0] {
         dark.add_blob(
+            Vec3::new(side * 0.018, 0.745, 0.832),
+            Vec3::new(0.009, 0.007, 0.008),
+            Quat::from_rotation_z(-side * 0.3),
+            QWeight::one(Q_HEAD),
+            6,
+            8,
+            0.0,
+            inv_scale,
+        );
+        dark.add_blob(
             Vec3::new(side * 0.075, 0.83, 0.66),
             Vec3::new(0.015, 0.016, 0.016),
             Quat::IDENTITY,
@@ -899,11 +919,11 @@ fn build_sheep_meshes(inv_scale: f32) -> Vec<(QMesh, [f32; 4], f32)> {
                 r2: r * 1.1,
                 weight: QWeight::one(b_lo),
                 v_coord: i as f32 * 0.5,
-                lobe_amp: 0.0,
-                lobe_freq: 1.0,
+                lobe_amp: 0.07,
+                lobe_freq: 2.0,
             })
             .collect();
-        dark.add_loft(&hoof, 8, inv_scale);
+        dark.add_loft(&hoof, 10, inv_scale);
     }
 
     vec![

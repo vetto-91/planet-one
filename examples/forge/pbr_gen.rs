@@ -907,11 +907,11 @@ pub fn generate_all_pbr(root: &Path) -> Result<(), String> {
             }
 
             let normal_strength = match kind {
-                PbrKind::Cobble | PbrKind::Stone | PbrKind::Tiles => 7.0,
-                PbrKind::Planks | PbrKind::FirBark | PbrKind::Pebbles => 5.8,
-                PbrKind::Slate | PbrKind::Thatch | PbrKind::Cloth => 4.6,
-                PbrKind::Grass | PbrKind::FirTwig => 4.0,
-                PbrKind::Plaster | PbrKind::Sand | PbrKind::Iron => 3.2,
+                PbrKind::Cobble | PbrKind::Stone | PbrKind::Tiles => 8.4,
+                PbrKind::Planks | PbrKind::FirBark | PbrKind::Pebbles => 6.8,
+                PbrKind::Slate | PbrKind::Thatch | PbrKind::Cloth => 5.4,
+                PbrKind::Grass | PbrKind::FirTwig => 4.6,
+                PbrKind::Plaster | PbrKind::Sand | PbrKind::Iron => 3.9,
             };
 
             let mut nor_img = RgbaImage::new(FULL_SIZE, FULL_SIZE);
@@ -949,7 +949,7 @@ pub fn generate_all_pbr(root: &Path) -> Result<(), String> {
 
                     let s = &samples[y * n + x];
                     let lap = (h(xm, y) + h(xp, y) + h(x, ym) + h(x, yp)) * 0.25 - s.height;
-                    let ao = (s.cavity_ao - lap * 1.6).clamp(0.25, 1.0);
+                    let ao = (s.cavity_ao - lap * 2.1).clamp(0.22, 1.0);
                     arm_img.put_pixel(
                         x as u32,
                         y as u32,

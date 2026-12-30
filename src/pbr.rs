@@ -51,10 +51,11 @@ struct DryEntry {
     wet_rough: f32,
 }
 
-/// Materiali condivisi dagli edifici e dalle mura, con i valori asciutti per il bagnato dinamico.
+/// Materiali condivisi dagli edifici e dalle mura, con varianti asciutte permanenti per gli interni.
 #[derive(Resource)]
 pub struct PbrMaterials {
     map: HashMap<Mat, Handle<StandardMaterial>>,
+    indoor_map: HashMap<Mat, Handle<StandardMaterial>>,
     dry: Vec<DryEntry>,
 }
 
@@ -93,15 +94,22 @@ impl PbrMaterials {
         self.map[&m].clone()
     }
 
-    /// Applica il velo d'acqua `wet` (0 = asciutto, 1 = fradicio) ai materiali condivisi esterni.
+    /// Variante per interni (pavimenti, scale, soffitti, mobili): resta sempre asciutta anche sotto la pioggia.
+    pub fn get_indoor(&self, m: Mat) -> Handle<StandardMaterial> {
+        self.indoor_map[&m].clone()
+    }
+
+    /// Applica una lieve umidità diffusa ai materiali esterni condivisi; la bagnatura direzionale,
+    /// le colature sui muri e le pozzanghere sono calcolate per-pixel nello shader PBR di OneEngine
+    /// così i sottogronda rivolti verso il basso restano opachi e asciutti.
     pub fn apply_wetness(&self, materials: &mut Assets<StandardMaterial>, wet: f32) {
         let w = wet.clamp(0.0, 1.0);
         for e in &self.dry {
             if let Some(mut mat) = materials.get_mut(&e.handle) {
-                let k = 1.0 - w * e.darken;
+                let k = 1.0 - w * e.darken * 0.28;
                 mat.base_color = Color::srgb(e.rgb[0] * k, e.rgb[1] * k, e.rgb[2] * k);
-                mat.perceptual_roughness = e.rough + (e.wet_rough - e.rough) * w;
-                mat.reflectance = 0.5 + 0.28 * w;
+                mat.perceptual_roughness = e.rough + (e.wet_rough - e.rough) * (w * 0.22);
+                mat.reflectance = 0.5 + 0.08 * w;
             }
         }
     }
@@ -207,6 +215,7 @@ impl FromWorld for PbrMaterials {
         let server = world.resource::<AssetServer>().clone();
         let mut materials = world.resource_mut::<Assets<StandardMaterial>>();
         let mut map = HashMap::new();
+        let mut indoor_map = HashMap::new();
         let mut dry = Vec::new();
         for (m, name, metres, rgb, darken, wet_rough) in [
             (Mat::Plaster, "plaster", 2.0, [1.0, 1.0, 1.0], 0.22, 0.52),
@@ -221,7 +230,10 @@ impl FromWorld for PbrMaterials {
             let scale = Vec2::splat(1.0 / metres);
             let mut mat = material(&server, name, scale);
             mat.base_color = Color::srgb(rgb[0], rgb[1], rgb[2]);
+            let mut indoor_mat = mat.clone();
+            indoor_mat.weather_exposed = false;
             let handle = materials.add(mat);
+            let indoor_handle = materials.add(indoor_mat);
             dry.push(DryEntry {
                 handle: handle.clone(),
                 rgb,
@@ -230,6 +242,7 @@ impl FromWorld for PbrMaterials {
                 wet_rough,
             });
             map.insert(m, handle);
+            indoor_map.insert(m, indoor_handle);
         }
         map.insert(
             Mat::Plain,
@@ -238,8 +251,24 @@ impl FromWorld for PbrMaterials {
                 ..default()
             }),
         );
-        map.insert(Mat::Glass, materials.add(glass_material()));
-        Self { map, dry }
+        indoor_map.insert(
+            Mat::Plain,
+            materials.add(StandardMaterial {
+                perceptual_roughness: 0.9,
+                weather_exposed: false,
+                ..default()
+            }),
+        );
+        let glass = materials.add(glass_material());
+        let mut indoor_glass = glass_material();
+        indoor_glass.weather_exposed = false;
+        map.insert(Mat::Glass, glass);
+        indoor_map.insert(Mat::Glass, materials.add(indoor_glass));
+        Self {
+            map,
+            indoor_map,
+            dry,
+        }
     }
 }
 

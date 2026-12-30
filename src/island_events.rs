@@ -256,7 +256,8 @@ pub fn island_events(
                 let hum = commands
                     .spawn((
                         AudioPlayer::new(sounds.hum()),
-                        crate::audio::spatial_loop(audio.ambient_volume * 0.6),
+                        crate::audio::spatial_loop(audio.ambient_volume * 0.24)
+                            .with_spatial_scale(one_engine::audio::SpatialScale::new(1.0 / 2.2)),
                         Transform::from_xyz(0.0, 3.3, 0.0),
                     ))
                     .id();

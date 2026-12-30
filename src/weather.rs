@@ -854,13 +854,15 @@ pub fn update_weather_audio(
     mut loops: Query<(&WeatherLoop, &mut AudioSink)>,
     cameras: Query<&GlobalTransform, With<Camera3d>>,
 ) {
-    let master = settings.ambient_volume * 1.2;
-    let inside = 1.0 - 0.6 * state.sheltered;
+    let master = settings.ambient_volume * 0.72;
+    let inside = 1.0 - 0.82 * state.sheltered;
     for (l, mut sink) in &mut loops {
         let level = if l.rain {
             state.rain.max(state.snow * 0.0)
         } else {
-            ((state.wind - 1.0) / 8.0).clamp(0.0, 1.0) * 0.8 + 0.05 * state.cloud
+            // Il vento meteo soffia solo quando c'è davvero vento teso o burrasca,
+            // evitando un fruscio continuo nelle giornate calme o leggermente ventilate.
+            ((state.wind - 3.4) / 8.0).clamp(0.0, 1.0).powi(2) * 0.55
         };
         let target = Volume::Linear(master * level * inside * crate::diving::muffle());
         if sink.volume() != target {
@@ -943,6 +945,44 @@ pub fn update_surface_wetness(
     }
 }
 
+/// Sistema: tiene asciutti il giocatore e i personaggi quando si trovano dentro un edificio,
+/// una grotta o la capanna del Viandante, propagando `Sheltered` alle loro mesh e armature.
+#[allow(clippy::type_complexity)]
+pub fn update_character_shelter(
+    mut commands: Commands,
+    state: Res<WeatherState>,
+    buildings: Query<(&GlobalTransform, &crate::world_props::BuildingFootprint)>,
+    characters: Query<
+        (
+            Entity,
+            &GlobalTransform,
+            Has<crate::player::Player>,
+            Has<crate::hut::Keeper>,
+            Has<one_engine::render::Sheltered>,
+        ),
+        With<crate::figure::ModelName>,
+    >,
+) {
+    for (e, gt, is_player, is_keeper, already_sheltered) in &characters {
+        let pos = gt.translation();
+        let indoors = if is_player {
+            state.sheltered > 0.45
+        } else if is_keeper {
+            true
+        } else {
+            buildings.iter().any(|(bg, bf)| {
+                let l = bg.affine().inverse().transform_point3(pos);
+                l.x.abs() <= bf.half.x && l.z.abs() <= bf.half.y && l.y > -4.5 && l.y < 22.0
+            })
+        };
+        if indoors && !already_sheltered {
+            commands.entity(e).insert(one_engine::render::Sheltered);
+        } else if !indoors && already_sheltered {
+            commands.entity(e).remove::<one_engine::render::Sheltered>();
+        }
+    }
+}
+
 pub fn plugin(app: &mut App) {
     app.init_resource::<WeatherState>()
         .init_resource::<SnowCover>()
@@ -955,6 +995,7 @@ pub fn plugin(app: &mut App) {
                 update_precip.after(update_weather),
                 update_weather_audio.after(update_weather),
                 update_surface_wetness.after(update_weather),
+                update_character_shelter.after(update_weather),
             ),
         );
 }

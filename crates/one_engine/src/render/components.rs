@@ -75,6 +75,12 @@ impl Component for Hdr {}
 pub struct ShadowLodOrigin;
 impl Component for ShadowLodOrigin {}
 
+/// Marca un'entità (o la radice di una gerarchia come un personaggio al chiuso) come riparata dalle
+/// intemperie: nessuna bagnatura, pozzanghera o goccia di pioggia viene applicata alle sue mesh.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Sheltered;
+impl Component for Sheltered {}
+
 #[derive(Clone, Debug)]
 pub struct ImageRenderTarget {
     pub handle: Handle<Image>,

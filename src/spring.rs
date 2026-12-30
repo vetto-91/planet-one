@@ -3,11 +3,19 @@
 //! le pietre attorno, l'acqua che ribolle in mezzo, goccioline che saltano e un gorgoglio
 //! sintetizzato in locale (`ambience::synth_spring`) che si sente da vicino.
 
+use one_engine::audio::{AudioSinkPlayback, SpatialAudioSink, Volume};
 use one_engine::prelude::*;
+
+/// Oltre questa distanza (m) il gorgoglio della sorgente tace del tutto.
+const SPRING_AUDIO_RANGE: f32 = 12.0;
 
 /// Le cose della sorgente, figlie di un solo nodo della scena.
 #[derive(Component)]
 pub struct SpringRoot;
+
+/// Emettitore audio della sorgente, attenuato con la distanza dal giocatore.
+#[derive(Component)]
+struct SpringAudio;
 
 /// Una bolla di schiuma che si gonfia e si sgonfia sulla polla.
 #[derive(Component)]
@@ -59,7 +67,6 @@ fn spawn_spring(
     roots: Query<(), With<SpringRoot>>,
     pbr: Res<crate::pbr::PbrMaterials>,
     sound: Res<SpringSound>,
-    audio: Res<crate::audio::AudioSettings>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
@@ -222,8 +229,9 @@ fn spawn_spring(
                 ));
             }
             root.spawn((
+                SpringAudio,
                 AudioPlayer::new(sound.0.clone()),
-                crate::audio::spatial_loop(audio.ambient_volume * 0.9),
+                crate::audio::spatial_loop(0.0),
                 Transform::from_xyz(well.x, 0.2, well.y),
             ));
         });
@@ -275,7 +283,30 @@ fn animate_spring(
     }
 }
 
+fn update_spring_audio(
+    settings: Res<crate::audio::AudioSettings>,
+    duck: Res<crate::audio::MusicDuck>,
+    weather: Res<crate::weather::WeatherState>,
+    player: Query<&GlobalTransform, With<crate::player::Player>>,
+    mut emitters: Query<(&GlobalTransform, &mut SpatialAudioSink), With<SpringAudio>>,
+) {
+    let Ok(me) = player.single() else {
+        return;
+    };
+    let me = me.translation();
+    let inside = 1.0 - 0.9 * weather.sheltered;
+    let master = settings.ambient_volume * duck.level * inside * crate::diving::muffle();
+    for (at, mut sink) in &mut emitters {
+        let d = at.translation().distance(me);
+        let falloff = (1.0 - d / SPRING_AUDIO_RANGE).clamp(0.0, 1.0).powi(2);
+        let vol = Volume::Linear(master * 0.28 * falloff * crate::audio::SPATIAL_GAIN);
+        if sink.volume() != vol {
+            sink.set_volume(vol);
+        }
+    }
+}
+
 pub fn plugin(app: &mut App) {
     app.add_systems(Startup, setup)
-        .add_systems(Update, (spawn_spring, animate_spring));
+        .add_systems(Update, (spawn_spring, animate_spring, update_spring_audio));
 }

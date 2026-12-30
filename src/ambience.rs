@@ -21,10 +21,10 @@ use std::f32::consts::{PI, TAU};
 
 /// Oltre questa distanza (m) la riva non si sente.
 const WAVES_RANGE: f32 = 75.0;
-const STREAM_RANGE: f32 = 22.0;
-const MARKET_RANGE: f32 = 42.0;
-/// Quota (m) da cui il vento comincia a farsi sentire di più.
-const WIND_ALTITUDE: f32 = 5.0;
+const STREAM_RANGE: f32 = 18.0;
+const MARKET_RANGE: f32 = 22.0;
+/// Quota (m) da cui il vento d'altura comincia a farsi sentire (vette e cima del faro).
+const WIND_ALTITUDE: f32 = 22.0;
 const WALK_STRIDE: f32 = 1.5;
 const RUN_STRIDE: f32 = 2.3;
 /// Velocità (m/s) oltre la quale il passo è di corsa.
@@ -45,12 +45,12 @@ enum Bed {
 }
 
 const BEDS: [(Bed, f32); 5] = [
-    (Bed::Waves, 0.9),
-    (Bed::Stream, 0.55),
-    (Bed::Crickets, 0.4),
-    // Registrazione vera (picchi a 0 dB, media −16 dB): più bassa del brusio sintetico di prima.
-    (Bed::Market, 0.35),
-    (Bed::HighWind, 0.55),
+    (Bed::Waves, 0.52),
+    (Bed::Stream, 0.30),
+    (Bed::Crickets, 0.26),
+    // Registrazione vera (picchi a 0 dB, media −16 dB): brusio discreto confinato alla piazza.
+    (Bed::Market, 0.18),
+    (Bed::HighWind, 0.26),
 ];
 
 #[derive(Component)]
@@ -626,10 +626,10 @@ fn update_ambience(
     }
     let light = daylight(clock.hour, clock.sunrise, clock.sunset);
     let plaza = village.map_or(f32::MAX, |v| flat.distance(v.spec.plaza));
-    // Dentro casa l'esterno si sente attutito.
-    let inside = 1.0 - 0.75 * weather.sheltered;
+    // Dentro casa l'esterno si sente molto attutito.
+    let inside = 1.0 - 0.88 * weather.sheltered;
     let master = settings.ambient_volume * duck.level * inside;
-    let windy = 0.35 + (weather.wind / 9.0).min(1.0);
+    let windy = 0.25 + (weather.wind / 10.0).min(1.0);
 
     let mut targets = [0.0f32; 5];
     if in_world {
@@ -641,9 +641,13 @@ fn update_ambience(
                     crickets_level(light, weather.temp, weather.rain, weather.snow_cover)
                         * (0.45 + 0.55 * st.forest)
                 }
-                Bed::Market => market_level(plaza, clock.hour, weather.rain),
+                // Dentro un edificio il brusio dei banchi non entra.
+                Bed::Market => {
+                    market_level(plaza, clock.hour, weather.rain)
+                        * (1.0 - (weather.sheltered * 1.6).clamp(0.0, 1.0))
+                }
                 Bed::HighWind => {
-                    ((p.y - FEET_BELOW_CENTER - WIND_ALTITUDE) / 9.0).clamp(0.0, 1.0) * windy
+                    ((p.y - FEET_BELOW_CENTER - WIND_ALTITUDE) / 14.0).clamp(0.0, 1.0) * windy
                 }
             };
         }

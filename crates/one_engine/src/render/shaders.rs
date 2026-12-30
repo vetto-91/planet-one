@@ -669,14 +669,19 @@ fn d_charlie(roughness: f32, noh: f32) -> f32 {
     return (2.0 + inv_r) * pow(sin2h, inv_r * 0.5) / (2.0 * PI);
 }
 
-// Pre-Integrated Skin Subsurface Scattering (curvatura + bleed epidermico caldo).
-fn skin_sss_diffuse(n: vec3<f32>, l: vec3<f32>, sss: f32) -> vec3<f32> {
+// Pre-Integrated Skin Subsurface Scattering (curvatura + bleed epidermico caldo + traslucenza controluce).
+fn skin_sss_diffuse(n: vec3<f32>, l: vec3<f32>, v: vec3<f32>, sss: f32) -> vec3<f32> {
     let ndl = dot(n, l);
-    let wrap_r = clamp((ndl + 0.48 * sss) / (1.0 + 0.48 * sss), 0.0, 1.0);
-    let wrap_g = clamp((ndl + 0.22 * sss) / (1.0 + 0.22 * sss), 0.0, 1.0);
-    let wrap_b = clamp((ndl + 0.10 * sss) / (1.0 + 0.10 * sss), 0.0, 1.0);
-    let scatter_ring = exp(-abs(ndl + 0.05) * 4.2) * sss * 0.24;
-    return vec3<f32>(wrap_r + scatter_ring, wrap_g + scatter_ring * 0.35, wrap_b + scatter_ring * 0.12) / PI;
+    let wrap_r = clamp((ndl + 0.52 * sss) / (1.0 + 0.52 * sss), 0.0, 1.0);
+    let wrap_g = clamp((ndl + 0.24 * sss) / (1.0 + 0.24 * sss), 0.0, 1.0);
+    let wrap_b = clamp((ndl + 0.11 * sss) / (1.0 + 0.11 * sss), 0.0, 1.0);
+    let scatter_ring = exp(-abs(ndl + 0.06) * 4.0) * sss * 0.26;
+    let back_trans = pow(clamp(dot(v, -l), 0.0, 1.0), 3.0) * clamp(0.45 - ndl, 0.0, 1.0) * sss * 0.34;
+    return (vec3<f32>(
+        wrap_r + scatter_ring + back_trans,
+        wrap_g + scatter_ring * 0.34 + back_trans * 0.22,
+        wrap_b + scatter_ring * 0.12 + back_trans * 0.08
+    )) / PI;
 }
 
 // Anti-tiling stocastico a doppia scala per eliminare ripetizioni visibili su prati, strade e rocce.
@@ -848,6 +853,8 @@ fn fs_pbr(in: VsOut, @builtin(front_facing) is_front: bool) -> @location(0) vec4
     var metallic = clamp(mat.pbr_params.y, 0.0, 1.0);
     var ao = 1.0;
     var n = geom_n;
+    let is_sheltered = (in.flags & 8u) != 0u;
+    let view_dist = distance(frame.cam_pos_time.xyz, in.world_pos);
 
     // Terreno continuo multi-strato (custom_kind == 6) vs materiali PBR standard/personaggi/architettura.
     if (custom_kind == 6u && frame.splat_cfg.x > 0.5) {
@@ -858,95 +865,80 @@ fn fs_pbr(in: VsOut, @builtin(front_facing) is_front: bool) -> @location(0) vec4
         roughness = clamp(roughness * mr_sample.g, 0.045, 1.0);
         metallic = clamp(metallic * mr_sample.b, 0.0, 1.0);
         let occ_s = textureSampleGrad(occlusion_tex, linear_repeat_samp, in.uv, uv_dx, uv_dy).r;
-        ao = mix(1.0, min(occ_s, mr_sample.r), 0.85);
+        ao = mix(1.0, min(occ_s, mr_sample.r), 0.88);
 
         let nm = textureSampleGrad(normal_map_tex, linear_repeat_samp, in.uv, uv_dx, uv_dy).xyz * 2.0 - 1.0;
         let t_len = dot(in.world_tangent.xyz, in.world_tangent.xyz);
         let ortho_t = in.world_tangent.xyz - geom_n * dot(geom_n, in.world_tangent.xyz);
         let ortho_len2 = dot(ortho_t, ortho_t);
-        if (t_len > 0.1 && ortho_len2 > 1e-4) {
-            let t = ortho_t * inverseSqrt(ortho_len2);
-            let b = cross(geom_n, t) * in.world_tangent.w;
-            n = normalize(t * nm.x + b * nm.y + geom_n * max(nm.z, 0.2));
+        var basis_t = vec3<f32>(1.0, 0.0, 0.0);
+        var basis_b = vec3<f32>(0.0, 0.0, 1.0);
+        let has_tangent = t_len > 0.1 && ortho_len2 > 1e-4;
+        if (has_tangent) {
+            basis_t = ortho_t * inverseSqrt(ortho_len2);
+            basis_b = cross(geom_n, basis_t) * in.world_tangent.w;
+            n = normalize(basis_t * nm.x + basis_b * nm.y + geom_n * max(nm.z, 0.2));
         }
+
+        let domain_id = u32(mat.uv_off_domain.z + 0.5);
 
         // Micro-trama tessile procedurale sui vestiti (ShadingDomain::Cloth == 2, esclusi inserti metallici) da vicino!
-        let domain_id = u32(mat.uv_off_domain.z + 0.5);
-        if (domain_id == 2u && ortho_len2 > 1e-4 && metallic < 0.35) {
-            let view_d = distance(frame.cam_pos_time.xyz, in.world_pos);
-            if (view_d < 14.0) {
-                let weave_uv = in.uv * 110.0;
-                let cloth_mask = 1.0 - metallic * 2.5;
-                let wx = cos(weave_uv.x * 6.28318) * sin(weave_uv.y * 6.28318) * 0.14 * cloth_mask;
-                let wy = sin(weave_uv.x * 6.28318) * cos(weave_uv.y * 6.28318) * 0.14 * cloth_mask;
-                let fade_w = 1.0 - smoothstep(5.0, 14.0, view_d);
-                let t = normalize(in.world_tangent.xyz);
-                let b = cross(geom_n, t);
-                n = normalize(n + (t * wx + b * wy) * fade_w);
-            }
+        if (domain_id == 2u && has_tangent && metallic < 0.35 && view_dist < 14.0) {
+            let weave_uv = in.uv * 115.0;
+            let cloth_mask = 1.0 - metallic * 2.5;
+            let wx = cos(weave_uv.x * 6.28318) * sin(weave_uv.y * 6.28318) * 0.15 * cloth_mask;
+            let wy = sin(weave_uv.x * 6.28318) * cos(weave_uv.y * 6.28318) * 0.15 * cloth_mask;
+            let fade_w = 1.0 - smoothstep(5.0, 14.0, view_dist);
+            n = normalize(n + (basis_t * wx + basis_b * wy) * fade_w);
         }
 
-        // Gradienti sporco/muschio/AO ambientale automatico alla base dei muri esterni (senza toccare i personaggi).
-        if (domain_id == 0u && (in.flags & 4u) != 0u) {
+        // Micro-porosità epidermica ravvicinata sulla pelle (ShadingDomain::Skin == 1).
+        if (domain_id == 1u && has_tangent && view_dist < 5.5) {
+            let pore_uv = in.uv * 165.0;
+            let px = sin(pore_uv.x * 6.28318 + cos(pore_uv.y * 5.1)) * 0.055;
+            let py = cos(pore_uv.y * 6.28318 - sin(pore_uv.x * 4.7)) * 0.055;
+            let fade_p = 1.0 - smoothstep(1.8, 5.5, view_dist);
+            n = normalize(n + (basis_t * px + basis_b * py) * fade_p);
+        }
+
+        // Variazione macro anti-ripetizione + micro-grana minerale/legnosa da vicino sull'architettura statica!
+        if (domain_id == 0u && custom_kind == 0u && (in.flags & 4u) != 0u && metallic < 0.45) {
+            let wp = in.world_pos;
+            let macro_n = sin(wp.x * 0.37 + cos(wp.z * 0.33) + wp.y * 0.29) * 0.5
+                        + cos(wp.z * 0.81 - sin(wp.x * 0.74) + wp.y * 0.53) * 0.5;
+            albedo *= 1.0 + macro_n * 0.075;
+            roughness = clamp(roughness + macro_n * 0.045, 0.05, 1.0);
+
+            if (has_tangent && view_dist < 10.5 && roughness > 0.32) {
+                let g_uv = in.uv * 28.0 + wp.xz * 3.7;
+                let gx = sin(g_uv.x * 6.28318 + cos(g_uv.y * 4.3)) * 0.065;
+                let gy = cos(g_uv.y * 6.28318 - sin(g_uv.x * 3.9)) * 0.065;
+                let fade_g = (1.0 - smoothstep(3.0, 10.5, view_dist)) * clamp((roughness - 0.32) * 1.4, 0.0, 1.0);
+                n = normalize(n + (basis_t * gx + basis_b * gy) * fade_g);
+            }
+
             let base_ao = mix(0.68, 1.0, smoothstep(0.0, 0.85, in.color.a));
             ao *= base_ao;
         }
     }
 
-    // Effetto pioggia & pozzanghere dinamiche sulle superfici esposte verso l'alto!
-    let wetness = frame.wind_and_wet.z * smoothstep(0.15, 0.85, geom_n.y);
-    if (wetness > 0.01) {
-        let puddle_noise = sin(in.world_pos.x * 0.55 + cos(in.world_pos.z * 0.48)) * 0.5 + 0.5;
-        let puddle = smoothstep(0.62, 0.84, puddle_noise) * wetness * smoothstep(0.88, 0.98, geom_n.y);
-        // Porosità: materiali ruvidi (pietra, terra, legno) si scuriscono quando bagnati.
-        let porosity = clamp((roughness - 0.25) * 1.1, 0.0, 0.85);
-        albedo *= mix(1.0, 1.0 - 0.42 * porosity, wetness);
-        roughness = mix(roughness, 0.12, wetness * 0.65);
-        roughness = mix(roughness, 0.045, puddle);
-        n = normalize(mix(n, vec3<f32>(0.0, 1.0, 0.0), puddle * 0.82));
-
-        // Cerchi concentrici delle gocce di pioggia nelle pozzanghere.
-        let rain_i = frame.wind_and_wet.w;
-        if (rain_i > 0.05 && puddle > 0.15) {
-            let cell = floor(in.world_pos.xz * 3.5);
-            let local = fract(in.world_pos.xz * 3.5) - vec2<f32>(0.5);
-            let ph = fract(frame.cam_pos_time.w * 1.8 + fract(sin(dot(cell, vec2<f32>(12.9898, 78.233))) * 43758.5453));
-            let ring = sin((length(local) - ph * 0.48) * 52.0) * exp(-length(local) * 6.0) * (1.0 - ph);
-            n = normalize(n + vec3<f32>(local.x, 0.0, local.y) * (ring * 0.35 * rain_i * puddle));
-        }
-    }
-
-    let v = normalize(frame.cam_pos_time.xyz - in.world_pos);
-    let nov = max(dot(n, v), 1e-4);
-    let a = roughness * roughness;
-    let dielectric_f0 = vec3<f32>(0.16 * mat.pbr_params.z * mat.pbr_params.z);
-    let f0 = mix(dielectric_f0, albedo, metallic);
-    let diffuse_color = albedo * (1.0 - metallic);
-
-    let domain = u32(mat.uv_off_domain.z + 0.5);
-    let sss = mat.fx_params.x;
-    let sheen = mat.fx_params.y;
-    let clearcoat = mat.fx_params.z;
-    let anisotropy = mat.fx_params.w;
-
-    // 1. Illuminazione Direzionale Solare / Lunare (`w < 0` indica chiarore lunare da `-sun_dir`) + Ombre CSM + Ombre Nubi Volumetriche.
+    // 1. Valutazione anticipata Sole/Luna + Ombre CSM/Nubi (usata anche per riparare portici e sottogronda dalle pozzanghere!).
     let astro_sun = normalize(frame.sun_dir_illum.xyz);
     let is_moon = frame.sun_dir_illum.w < 0.0;
     let sun_l = select(astro_sun, -astro_sun, is_moon);
     let dir_rad_mag = abs(frame.sun_dir_illum.w);
     let sun_rad = frame.sun_color_ambient.rgb * dir_rad_mag;
-    let view_dist = distance(frame.cam_pos_time.xyz, in.world_pos);
 
+    var csm_vis = 1.0;
     var sun_vis = 1.0;
     let geom_sun_ndl = dot(geom_n, sun_l);
+    if ((in.flags & 1u) != 0u && dir_rad_mag > 0.01 && !is_moon && geom_sun_ndl > 0.001) {
+        csm_vis = sample_csm_shadow(in.world_pos, geom_n, view_dist, in.clip_pos.xy);
+    }
     if (geom_sun_ndl <= 0.001) {
-        // Le facce orientate lontano dal sole sono naturalmente in ombra: risparmia i 12 campioni Vogel CSM!
         sun_vis = 0.0;
     } else if ((in.flags & 1u) != 0u && dir_rad_mag > 0.01) {
-        if (!is_moon) {
-            sun_vis = sample_csm_shadow(in.world_pos, geom_n, view_dist, in.clip_pos.xy);
-        }
-        sun_vis *= sample_cloud_shadow(
+        sun_vis = csm_vis * sample_cloud_shadow(
             in.world_pos,
             sun_l,
             frame.cam_pos_time.w,
@@ -955,6 +947,69 @@ fn fs_pbr(in: VsOut, @builtin(front_facing) is_front: bool) -> @location(0) vec4
             frame.ground_bounce.w
         );
     }
+
+    // Effetto pioggia, colature sui muri esterni & pozzanghere dinamiche (SOLO all'aperto: `is_sheltered == false`!).
+    let raw_wet = select(frame.wind_and_wet.z, 0.0, is_sheltered);
+    let wetness = raw_wet * smoothstep(0.10, 0.85, geom_n.y);
+    if (raw_wet > 0.01) {
+        // Colature verticali d'acqua piovana e umidità di rimbalzo sulle pareti esterne.
+        let wall_vertical = 1.0 - abs(geom_n.y);
+        if (wall_vertical > 0.55 && custom_kind == 0u) {
+            let streak = sin(in.world_pos.x * 3.4 + in.world_pos.z * 3.1 + sin(in.world_pos.y * 1.2) * 0.6) * 0.5 + 0.5;
+            let splash_low = 1.0 - smoothstep(0.0, 1.35, max(in.world_pos.y, 0.0));
+            let wall_damp = raw_wet * wall_vertical * clamp(0.28 + 0.36 * streak + 0.36 * splash_low, 0.0, 0.85);
+            let wall_porosity = clamp((roughness - 0.25) * 0.95, 0.0, 0.75);
+            albedo *= 1.0 - 0.28 * wall_porosity * wall_damp;
+            roughness = mix(roughness, 0.24, wall_damp * 0.48);
+        }
+    }
+    if (wetness > 0.01) {
+        // Sotto tettoie, portici, bancarelle e chiome fitte (`csm_vis` basso) non si formano pozzanghere a specchio.
+        let sky_exposure = select(1.0, mix(0.20, 1.0, csm_vis), !is_moon && astro_sun.y > 0.08 && geom_sun_ndl > 0.05);
+        let puddle_noise = (sin(in.world_pos.x * 0.55 + cos(in.world_pos.z * 0.48)) * 0.5 + 0.5) * 0.68
+                         + (cos(in.world_pos.x * 1.23 - sin(in.world_pos.z * 1.17)) * 0.5 + 0.5) * 0.32;
+        let puddle = smoothstep(0.58, 0.82, puddle_noise) * wetness * smoothstep(0.88, 0.98, geom_n.y) * sky_exposure;
+        // Porosità: materiali ruvidi (pietra, terra, legno) si scuriscono quando bagnati.
+        let porosity = clamp((roughness - 0.25) * 1.1, 0.0, 0.85);
+        albedo *= mix(1.0, 1.0 - 0.42 * porosity, wetness * mix(0.55, 1.0, sky_exposure));
+        roughness = mix(roughness, 0.12, wetness * 0.62 * mix(0.45, 1.0, sky_exposure));
+        roughness = mix(roughness, 0.042, puddle);
+        n = normalize(mix(n, vec3<f32>(0.0, 1.0, 0.0), puddle * 0.84));
+
+        // Cerchi concentrici a doppio strato delle gocce di pioggia nelle pozzanghere esposte al cielo.
+        let rain_i = frame.wind_and_wet.w;
+        if (rain_i > 0.05 && puddle > 0.14 && view_dist < 34.0) {
+            var rip_sum = vec2<f32>(0.0);
+            for (var layer: u32 = 0u; layer < 2u; layer = layer + 1u) {
+                let scale_g = select(3.4, 5.1, layer == 1u);
+                let shift = select(vec2<f32>(0.0), vec2<f32>(17.3, 29.7), layer == 1u);
+                let cell = floor(in.world_pos.xz * scale_g + shift);
+                let local = fract(in.world_pos.xz * scale_g + shift) - vec2<f32>(0.5);
+                let r_len = length(local);
+                let ph = fract(frame.cam_pos_time.w * select(1.75, 2.15, layer == 1u)
+                       + fract(sin(dot(cell, vec2<f32>(12.9898, 78.233))) * 43758.5453));
+                let ring = sin((r_len - ph * 0.46) * 54.0) * exp(-r_len * 6.2) * (1.0 - ph);
+                rip_sum += local * ring;
+            }
+            let dist_atten = 1.0 - smoothstep(18.0, 34.0, view_dist);
+            n = normalize(n + vec3<f32>(rip_sum.x, 0.0, rip_sum.y) * (0.26 * rain_i * puddle * dist_atten));
+        }
+    }
+
+    let v = normalize(frame.cam_pos_time.xyz - in.world_pos);
+    let nov = max(dot(n, v), 1e-4);
+    let a = roughness * roughness;
+    let domain = u32(mat.uv_off_domain.z + 0.5);
+    // La pelle umana ha indice di rifrazione lipidico F0 ≈ 0.028 invece del dielettrico plastico 0.04.
+    let base_dielectric = select(0.16 * mat.pbr_params.z * mat.pbr_params.z, 0.028, domain == 1u);
+    let dielectric_f0 = vec3<f32>(base_dielectric);
+    let f0 = mix(dielectric_f0, albedo, metallic);
+    let diffuse_color = albedo * (1.0 - metallic);
+
+    let sss = mat.fx_params.x;
+    let sheen = mat.fx_params.y;
+    let clearcoat = mat.fx_params.z;
+    let anisotropy = mat.fx_params.w;
 
     var lo = vec3<f32>(0.0);
     let nol_sun = max(dot(n, sun_l), 0.0);
@@ -968,24 +1023,36 @@ fn fs_pbr(in: VsOut, @builtin(front_facing) is_front: bool) -> @location(0) vec4
         let vis = v_smith_ggx_correlated(nov, max(nol_sun, 1e-4), max(a, 0.003));
         var spec = d * vis * f;
 
+        // Doppio lobo speculare epidermico per la pelle (strato sebaceo sottile + diffusione micro-rugosa).
+        if (domain == 1u) {
+            let a_skin2 = clamp(a * 0.38, 0.018, 0.25);
+            let d2 = d_ggx(noh, a_skin2);
+            let v2 = v_smith_ggx_correlated(nov, max(nol_sun, 1e-4), a_skin2);
+            spec = spec * 0.65 + (d2 * v2 * f) * 0.35;
+        }
+
         // Compensazione energetica multi-scattering per metalli e superfici ruvide.
         let energy_comp = 1.0 + f0 * (1.0 / max(0.15 + 0.85 * nov, 0.2) - 1.0) * a;
         spec *= energy_comp;
 
-        // Riflesso anisotropico Kajiya-Kay per i capelli (ShadingDomain::Hair == 3).
+        // Riflesso anisotropico doppio-shift Marschner/Kajiya-Kay per i capelli (ShadingDomain::Hair == 3).
         if (anisotropy > 0.05 && dot(in.world_tangent.xyz, in.world_tangent.xyz) > 0.1) {
-            let bitan = normalize(cross(n, normalize(in.world_tangent.xyz)) + n * 0.12);
-            let th = dot(bitan, h);
-            let sin_th = sqrt(max(1.0 - th * th, 0.001));
-            let dir_atten = smoothstep(-1.0, 0.0, th);
-            let aniso_spec = dir_atten * pow(sin_th, 64.0) * 0.085 * anisotropy;
-            spec += (albedo * 0.86 + vec3<f32>(0.10)) * aniso_spec;
+            let tan_n = normalize(in.world_tangent.xyz);
+            let bitan1 = normalize(cross(n, tan_n) + n * 0.09);
+            let bitan2 = normalize(cross(n, tan_n) - n * 0.16);
+            let th1 = dot(bitan1, h);
+            let th2 = dot(bitan2, h);
+            let sin1 = sqrt(max(1.0 - th1 * th1, 0.001));
+            let sin2 = sqrt(max(1.0 - th2 * th2, 0.001));
+            let primary = smoothstep(-1.0, 0.0, th1) * pow(sin1, 72.0) * 0.075 * anisotropy;
+            let secondary = smoothstep(-1.0, 0.0, th2) * pow(sin2, 26.0) * 0.065 * anisotropy;
+            spec += vec3<f32>(0.92, 0.90, 0.88) * primary + (albedo * 1.15 + vec3<f32>(0.04)) * secondary;
         }
 
         // Clearcoat corneale/vernice (ShadingDomain::Eye == 4 o armature lucide).
         if (clearcoat > 0.02) {
-            let dc = d_ggx(noh, 0.015);
-            let vc = v_smith_ggx_correlated(nov, max(nol_sun, 1e-4), 0.015);
+            let dc = d_ggx(noh, 0.012);
+            let vc = v_smith_ggx_correlated(nov, max(nol_sun, 1e-4), 0.012);
             let fc = f_schlick(loh, vec3<f32>(0.04)).r * clearcoat;
             spec += vec3<f32>(dc * vc * fc);
         }
@@ -993,13 +1060,13 @@ fn fs_pbr(in: VsOut, @builtin(front_facing) is_front: bool) -> @location(0) vec4
         // Sheen micro-velluto sui tessuti (ShadingDomain::Cloth == 2, attenuato sulle fibbie metalliche).
         if (sheen > 0.02 && metallic < 0.5) {
             let ds = d_charlie(roughness, noh);
-            let sheen_col = mix(vec3<f32>(1.0), albedo, 0.35) * sheen * (1.0 - metallic * 2.0);
-            spec += sheen_col * ds * 0.18;
+            let sheen_col = mix(vec3<f32>(1.0), albedo, 0.38) * sheen * (1.0 - metallic * 2.0);
+            spec += sheen_col * ds * 0.20;
         }
 
         var diff: vec3<f32>;
         if (domain == 1u && sss > 0.05) {
-            diff = diffuse_color * skin_sss_diffuse(n, sun_l, sss) * (vec3<f32>(1.0) - f);
+            diff = diffuse_color * skin_sss_diffuse(n, sun_l, v, sss) * (vec3<f32>(1.0) - f);
             lo += (diff + spec * nol_sun) * sun_rad * sun_vis;
         } else {
             diff = diffuse_color * ((vec3<f32>(1.0) - f) / PI) * nol_sun;
@@ -1015,8 +1082,9 @@ fn fs_pbr(in: VsOut, @builtin(front_facing) is_front: bool) -> @location(0) vec4
         }
     }
 
-    // 2. Luci Dinamiche Puntiformi e Spot (Forward+ Storage Buffer + Atlante Ombre Octaedriche).
+    // 2. Luci Dinamiche Puntiformi e Spot (Forward+ Storage Buffer + Cubemap 6-facce + tutti i domini BRDF!).
     let num_lights = u32(frame.light_shadow_cfg.x);
+    let has_valid_tan = dot(in.world_tangent.xyz, in.world_tangent.xyz) > 0.1;
     for (var li: u32 = 0u; li < num_lights; li = li + 1u) {
         let lt = lights[li];
         let to_l = lt.pos_range.xyz - in.world_pos;
@@ -1046,53 +1114,99 @@ fn fs_pbr(in: VsOut, @builtin(front_facing) is_front: bool) -> @location(0) vec4
         let tile_idx = i32(lt.color_shadow.w);
         if (tile_idx >= 0 && (in.flags & 1u) != 0u) {
             atten *= sample_point_light_shadow(in.world_pos, lt.pos_range.xyz, range, tile_idx, lt.extra.y);
+            if (atten <= 1e-5) {
+                continue;
+            }
         }
 
         let nol = max(dot(n, l), 0.0);
-        if (nol > 0.0 || (domain == 1u && sss > 0.05)) {
+        if (nol > 0.0 || ((domain == 1u || domain == 5u) && sss > 0.05)) {
             let h = normalize(v + l);
             let noh = max(dot(n, h), 0.0);
             let loh = max(dot(l, h), 0.0);
             let f = f_schlick(loh, f0);
             let d = d_ggx(noh, max(a, 0.004));
             let vis = v_smith_ggx_correlated(nov, max(nol, 1e-4), max(a, 0.004));
-            let spec = d * vis * f * nol;
-            let diff = select(
-                diffuse_color * ((vec3<f32>(1.0) - f) / PI) * nol,
-                diffuse_color * skin_sss_diffuse(n, l, sss) * (vec3<f32>(1.0) - f),
-                domain == 1u && sss > 0.05
-            );
-            lo += (diff + spec) * lt.color_shadow.rgb * atten;
+            var p_spec = d * vis * f;
+
+            if (domain == 1u) {
+                let a_s2 = clamp(a * 0.38, 0.018, 0.25);
+                p_spec = p_spec * 0.65 + (d_ggx(noh, a_s2) * v_smith_ggx_correlated(nov, max(nol, 1e-4), a_s2) * f) * 0.35;
+            }
+            if (anisotropy > 0.05 && has_valid_tan) {
+                let bitan_p = normalize(cross(n, normalize(in.world_tangent.xyz)) + n * 0.10);
+                let th_p = dot(bitan_p, h);
+                let sin_p = sqrt(max(1.0 - th_p * th_p, 0.001));
+                p_spec += (albedo * 0.95 + vec3<f32>(0.08)) * (smoothstep(-1.0, 0.0, th_p) * pow(sin_p, 48.0) * 0.085 * anisotropy);
+            }
+            if (clearcoat > 0.02) {
+                let dc_p = d_ggx(noh, 0.014);
+                let vc_p = v_smith_ggx_correlated(nov, max(nol, 1e-4), 0.014);
+                let fc_p = f_schlick(loh, vec3<f32>(0.04)).r * clearcoat;
+                p_spec += vec3<f32>(dc_p * vc_p * fc_p);
+            }
+            if (sheen > 0.02 && metallic < 0.5) {
+                let ds_p = d_charlie(roughness, noh);
+                let sc_p = mix(vec3<f32>(1.0), albedo, 0.38) * sheen * (1.0 - metallic * 2.0);
+                p_spec += sc_p * ds_p * 0.18;
+            }
+
+            var p_diff: vec3<f32>;
+            if (domain == 1u && sss > 0.05) {
+                p_diff = diffuse_color * skin_sss_diffuse(n, l, v, sss) * (vec3<f32>(1.0) - f);
+            } else {
+                p_diff = diffuse_color * ((vec3<f32>(1.0) - f) / PI) * nol;
+            }
+            lo += (p_diff + p_spec * nol) * lt.color_shadow.rgb * atten;
+
+            if (domain == 5u && sss > 0.05) {
+                let back_p = max(dot(-n, l), 0.0) * 0.45 + pow(max(dot(v, -l), 0.0), 2.8) * 0.55;
+                lo += diffuse_color * vec3<f32>(1.15, 1.18, 0.65) * (back_p * sss * 0.42) * lt.color_shadow.rgb * atten;
+            }
         }
     }
 
-    // 3. IBL Emisferico Dinamico (Cielo Zenith + Orizzonte + Rimbalzo del Terreno + Riflessione Speculare).
+    // 3. IBL Emisferico Dinamico + Multi-Bounce Colored AO + Horizon Specular Occlusion.
     let hemi_t = n.y * 0.5 + 0.5;
-    let sky_irr = mix(
+    var sky_irr = mix(
         frame.ground_bounce.rgb,
         mix(frame.sky_horizon.rgb, frame.sky_zenith.rgb, clamp(n.y, 0.0, 1.0)),
         hemi_t
     );
+    if (is_sheltered) {
+        // Negli interni la luce diffusa rimbalza tra legno e intonaco invece di prendere il blu freddo dello zenit.
+        let indoor_neutral = dot(sky_irr, vec3<f32>(0.299, 0.587, 0.114)) * vec3<f32>(1.06, 0.99, 0.90);
+        sky_irr = mix(sky_irr, indoor_neutral, 0.55) * 0.82;
+    }
     let r_dir = reflect(-v, n);
+    // Una superficie rivolta verso il basso (sottogronda, intradosso, soffitto di portico) è schermata dalla volta celeste.
+    let upper_hemi_vis = smoothstep(-0.12, 0.38, geom_n.y);
+    let open_sky_spec = mix(frame.sky_horizon.rgb, frame.sky_zenith.rgb, pow(clamp(r_dir.y, 0.0, 1.0), 0.55));
     let spec_sky = mix(
-        frame.ground_bounce.rgb * 0.65,
-        mix(frame.sky_horizon.rgb, frame.sky_zenith.rgb, pow(clamp(r_dir.y, 0.0, 1.0), 0.55)),
-        smoothstep(-0.25, 0.15, r_dir.y)
+        frame.ground_bounce.rgb * 0.62,
+        open_sky_spec,
+        smoothstep(-0.22, 0.16, r_dir.y) * upper_hemi_vis
     );
-    // Approssimazione analitica Split-Sum BRDF di Lazarov per metalli e dielettrici bagnati.
+    // Approssimazione analitica Split-Sum BRDF + Horizon Specular Occlusion (elimina light-leak radenti da normal map).
     let env_gf = vec2<f32>(1.0 - roughness, pow(1.0 - nov, 4.0));
     let f_env = f0 + (max(vec3<f32>(1.0 - roughness), f0) - f0) * env_gf.y;
-    let spec_occ = clamp(pow(nov + ao, a) - 1.0 + ao, 0.0, 1.0);
+    let horizon_occ = clamp(1.0 + dot(r_dir, geom_n) * 1.4, 0.0, 1.0);
+    let spec_occ = clamp(pow(nov + ao, a) - 1.0 + ao, 0.0, 1.0) * (horizon_occ * horizon_occ);
+
+    // Multi-bounce Ambient Occlusion cromatica di Jimenez: le pieghe conservano calore cromatico naturale.
+    let ao_bounce_tint = clamp(diffuse_color, vec3<f32>(0.04), vec3<f32>(0.88));
+    let ao_multi = vec3<f32>(ao) / (vec3<f32>(1.0) - ao_bounce_tint * (1.0 - ao) * 0.62);
 
     let amb_scale = frame.sun_color_ambient.w;
-    // Occlusione del cielo aperto nelle zone in ombra e nei pozzi/ipogei sotterranei (`y < -1.15`).
+    // Occlusione del cielo aperto nelle zone in ombra, negli interni e nei pozzi/ipogei sotterranei (`y < -1.15`).
     let underground_occ = mix(
         mix(0.12, 1.0, smoothstep(-4.2, -1.15, in.world_pos.y)),
         1.0,
         smoothstep(0.05, 0.35, sun_vis)
     );
-    let shadow_sky_spec = mix(0.32, 1.0, sun_vis) * underground_occ;
-    let ibl_diffuse = diffuse_color * sky_irr * (1.0 - f_env) * ao * amb_scale * underground_occ;
+    let indoor_spec_atten = select(1.0, 0.22, is_sheltered);
+    let shadow_sky_spec = mix(0.32, 1.0, sun_vis) * underground_occ * indoor_spec_atten;
+    let ibl_diffuse = diffuse_color * sky_irr * (1.0 - f_env) * ao_multi * amb_scale * underground_occ;
     let ibl_specular = spec_sky * f_env * (0.28 + 0.72 * (1.0 - roughness)) * spec_occ * amb_scale * shadow_sky_spec;
 
     let emissive = mat.emissive.rgb * textureSampleGrad(emissive_tex, linear_repeat_samp, in.uv, uv_dx, uv_dy).rgb;
