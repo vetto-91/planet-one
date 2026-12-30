@@ -129,6 +129,7 @@ Strategia: **vertical slice prima**. Una demo giocabile (1 quest, 1 NPC, 1 nemic
 | Atto I, eventi | I dodici eventi della piana con luogo, ora e meteo: Martino, la tettoia, il cervo bianco, la barca, la corda tesa, la quercia spaccata, il carretto del sale, i fuochi azzurri, la contesa, i funghi d'argento, il nascondiglio sul Rio, la campana nella nebbia; sette personaggi di passaggio (ADR 0079) | `v0.0.99.0` |
 | Atto I, suite dei copioni | Missioni, eventi, segreti, orizzonte e secondarie (con i bivi) coperti dai copioni; 34 foto di riferimento e teletrasporti riportati sul terreno | `v0.0.99.1` |
 | Grafica realistica PBR e preset Alto | Cielo atmosferico Rayleigh/Mie, ombre Gaussian e ContactShadows, mare Gerstner + Beer-Lambert, mappe PBR procedurali e bagnato dinamico, erba/chiome al vento su GPU, dettagli architettonici, armi scolpite, fumo volumetrico, fiamme multistrato, cinematica personaggi e +22–30% FPS sul preset Alto (ADR 0080) | `v0.0.100.0` |
+| Motore 3D OneEngine e PBR HDR | Motore 3D proprietario `OneEngine` scritto da zero in Rust (`wgpu 30` Vulkan/DX12/Metal, ECS sparse-set, fisica 3D `parry3d`, animazioni glTF + Foot-IK, audio 3D `rodio`, UI `egui`, shader `.wgsl` esterni, estraibile su `One-Engine`), terreno splatting 5 biomi, 131.072 fili d'erba 3D GPU, alberi botanici, acqua 3D SSR, ombre cubemap 6-facce, nubi volumetriche, god-rays, AgX e **212–326 FPS** a 1080p sul preset Alto (ADR 0081) | `v0.0.101.0` |
 
 ## Backlog (fasi future, non ancora pianificate nel dettaglio)
 
@@ -145,7 +146,7 @@ aperto per finire ciò che manca o per esplorare.
 
 ## Decisioni architetturali
 
-Vedi [docs/decisions/](decisions/README.md) (ADR-lite). Stack: Rust + Bevy 0.20.1, Avian 0.8, bevy_egui 0.43.
+Vedi [docs/decisions/](decisions/README.md) (ADR-lite). Stack: Rust + motore 3D proprietario `OneEngine` (`wgpu 30.0.1`, `parry3d 0.31.1`, `rodio 0.22.2`, `egui 0.36.2`).
 
 ## Convenzioni di sviluppo
 

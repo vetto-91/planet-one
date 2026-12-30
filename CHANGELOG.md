@@ -4,6 +4,15 @@ Formato versione: `vMAJOR.MINOR.FEATURE.BUGFIX` (vedi [docs/VERSIONING.md](docs/
 
 ## In sviluppo
 
+## v0.0.101.0 — Motore 3D proprietario OneEngine e grafica fotorealistica HDR (2026-12-30)
+
+Costruzione da zero del motore 3D proprietario **`OneEngine`** in Rust (`crates/one_engine`, estraibile come repository autonomo su [One-Engine](https://github.com/vetto-91/One-Engine)), migrazione completa del gioco con rimozione totale di `bevy`, `avian3d` e `bevy_egui`, revisione fotorealistica PBR HDR e forte incremento del frame rate (ADR 0081), senza alcuna modifica a trama, quest, dialoghi, meccaniche, IA locale o salvataggi:
+- **Motore 3D `OneEngine` da zero:** ECS sparse-set cache-friendly con allocatore atomico lock-free e puntatori diretti alle colonne pre-risolti per sistema, ciclo `FixedUpdate` a 64 Hz con interpolazione visiva, fisica 3D `parry3d` con `MoveAndSlide` e `SharedSpatialBvh` statica/dinamica `O(1)`, animazioni `.gltf`/`.glb` con cross-fade scheletrico e **Foot-IK analitico a 2 ossa** su scale e pendii, audio spaziale 3D `rodio`, UI `egui` e supporto runtime per shader `.wgsl` esterni (`WgslShader`).
+- **Renderer Forward+ HDR `wgpu 30` (Vulkan / DX12 / Metal):** hardware instancing automatico in un singolo upload per fotogramma, 4 cascate d'ombra solari CSM stabilizzate `4096×4096` (PCF 12-tap Vogel + contact shadows) e atlante `2048×2048` per fino a 10 luci puntiformi con **cubemap prospettiche a 6 facce `90°`** prive di distorsioni.
+- **Mondo naturale, architettura 3D e personaggi PBR:** terreno continuo height-blended a 5 biomi con rocce triplanari, fino a `131.072` fili d'erba e fiori 3D curvi istanziati su GPU con vento FBM e calpestamento, alberi botanici multi-ordine (conifere e latifoglie con atlanti fogliari `512×512`), architettura scolpita (coppi 3D estrusi, conci, infissi), acqua 3D Gerstner con SSR/rifrazione/Beer-Lambert/caustiche e domini PBR dedicati (`Skin` SSS, `Cloth` Charlie sheen, `Hair` anisotropo, `Eye` clearcoat).
+- **Cielo volumetrico e post-processing cinematografico:** atmosfera Rayleigh/Mie, nubi cumulo volumetriche 3D raymarched con ombre sul paesaggio, raggi crepuscolari (God-Rays), GTAO, Dual-Kawase HDR Bloom a 5 mip, auto-esposizione morbida, tonemapping AgX, FXAA/SMAA e CAS.
+- **Prestazioni a 1920×1080 (RTX 3080 Ti):** sul preset **Alto** raggiunge **212–326,5 FPS** (+56% / +142% rispetto al motore precedente), **226,5–336 FPS** sul preset **Medio** e **296–524 FPS** sul preset **Integrata**.
+
 ## v0.0.100.0 — Grafica realistica PBR e ottimizzazione preset Alto (2026-12-30)
 
 Aggiornamento completo del comparto visivo e ottimizzazione per frame rate elevati sul preset Alto (ADR 0080), senza modifiche a trama, quest o meccaniche di gioco:
