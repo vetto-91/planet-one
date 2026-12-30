@@ -204,28 +204,28 @@ const WATER: Col = [0.1, 0.25, 0.4, 1.0];
 const HAY: Col = [0.85, 0.7, 0.3, 1.0];
 const HAY_DARK: Col = [0.8, 0.62, 0.22, 1.0];
 
-pub(crate) const STONE: Col = [0.74, 0.72, 0.68, 1.0];
-pub(crate) const STONE_DARK: Col = [0.5, 0.5, 0.52, 1.0];
-pub(crate) const TIMBER: Col = [0.3, 0.2, 0.12, 1.0];
-const DOOR: Col = [0.38, 0.24, 0.13, 1.0];
+pub(crate) const STONE: Col = [0.72, 0.70, 0.66, 1.0];
+pub(crate) const STONE_DARK: Col = [0.50, 0.50, 0.52, 1.0];
+pub(crate) const TIMBER: Col = [0.32, 0.22, 0.14, 1.0];
+const DOOR: Col = [0.38, 0.25, 0.15, 1.0];
 const GLASS: Col = [0.16, 0.22, 0.32, 1.0];
 const WALLS: [Col; 5] = [
-    [0.93, 0.87, 0.72, 1.0],
-    [0.88, 0.72, 0.45, 1.0],
-    [0.95, 0.94, 0.9, 1.0],
-    [0.9, 0.68, 0.6, 1.0],
-    [0.72, 0.8, 0.66, 1.0],
+    [0.88, 0.83, 0.73, 1.0],
+    [0.83, 0.72, 0.55, 1.0],
+    [0.91, 0.89, 0.85, 1.0],
+    [0.81, 0.66, 0.58, 1.0],
+    [0.72, 0.77, 0.69, 1.0],
 ];
 pub(crate) const ROOFS: [Col; 3] = [
-    [0.72, 0.33, 0.2, 1.0],
-    [0.33, 0.36, 0.42, 1.0],
-    [0.58, 0.46, 0.27, 1.0],
+    [0.70, 0.34, 0.21, 1.0],
+    [0.34, 0.37, 0.42, 1.0],
+    [0.57, 0.46, 0.28, 1.0],
 ];
 const SHUTTERS: [Col; 4] = [
-    [0.2, 0.45, 0.3, 1.0],
-    [0.25, 0.4, 0.6, 1.0],
-    [0.6, 0.22, 0.2, 1.0],
-    [0.3, 0.2, 0.12, 1.0],
+    [0.23, 0.35, 0.26, 1.0],
+    [0.25, 0.33, 0.43, 1.0],
+    [0.45, 0.23, 0.20, 1.0],
+    [0.29, 0.20, 0.13, 1.0],
 ];
 
 /// Generatore pseudo-casuale deterministico.
@@ -338,7 +338,33 @@ impl B {
     fn face(&mut self, pts: &[Vec3], n: Vec3, col: Col) -> (u32, Mat) {
         let (mat, tint) = match self.force {
             Some(Mat::Plain) => (Mat::Plain, col),
-            Some(m) => (m, [col[0] * 1.8, col[1] * 1.8, col[2] * 1.8, 1.0]),
+            Some(Mat::Cloth) => (
+                Mat::Cloth,
+                [
+                    (col[0] * 1.12).min(1.02),
+                    (col[1] * 1.12).min(1.02),
+                    (col[2] * 1.12).min(1.02),
+                    1.0,
+                ],
+            ),
+            Some(Mat::Plaster) => (
+                Mat::Plaster,
+                [
+                    (col[0] * 1.06).min(1.02),
+                    (col[1] * 1.06).min(1.02),
+                    (col[2] * 1.06).min(1.02),
+                    1.0,
+                ],
+            ),
+            Some(m) => (
+                m,
+                [
+                    (col[0] * 1.32).min(1.08),
+                    (col[1] * 1.32).min(1.08),
+                    (col[2] * 1.32).min(1.08),
+                    1.0,
+                ],
+            ),
             None => classify(col),
         };
         let u = if n.y.abs() > 0.99 {
@@ -827,34 +853,39 @@ fn classify(col: Col) -> (Mat, Col) {
         return (Mat::Glass, col);
     }
     if near(HAY) || near(HAY_DARK) {
-        return (Mat::Thatch, [1.25, 1.1, 0.75, 1.0]);
+        return (Mat::Thatch, [1.06, 0.98, 0.76, 1.0]);
     }
     if near(TIMBER) {
-        return (Mat::Planks, [0.8, 0.75, 0.7, 1.0]);
+        return (Mat::Planks, [0.74, 0.69, 0.64, 1.0]);
     }
     if near(DOOR) {
-        return (Mat::Planks, [1.05, 0.95, 0.85, 1.0]);
+        return (Mat::Planks, [0.96, 0.88, 0.80, 1.0]);
     }
     if SHUTTERS.iter().any(|c| near(*c)) {
-        let k = 1.9;
+        let k = 1.38;
         return (Mat::Planks, [col[0] * k, col[1] * k, col[2] * k, 1.0]);
     }
     if WALLS.iter().any(|c| near(*c)) {
         return (
             Mat::Plaster,
-            [col[0] * 1.7, col[1] * 1.7, col[2] * 1.7, 1.0],
+            [col[0] * 1.04, col[1] * 1.03, col[2] * 1.02, 1.0],
         );
     }
     // Marroni sparsi (molo, barche, pali, casse): legno, schiarito o scurito come il colore originale.
     let lum = (col[0] + col[1] + col[2]) / 3.0;
     if col[0] > col[1] && col[1] > col[2] && col[0] / col[2].max(0.01) > 1.4 && lum < 0.62 {
-        let k = lum / 0.3;
-        return (Mat::Planks, [k, k * 0.95, k * 0.9, 1.0]);
+        let k = (lum / 0.34).clamp(0.45, 1.25);
+        return (Mat::Planks, [k, k * 0.95, k * 0.90, 1.0]);
     }
-    // Il resto (fasce del faro, stendardi): vernice su intonaco.
+    // Il resto (fasce del faro, stendardi): vernice minerale su intonaco, entro limiti PBR fisici.
     (
         Mat::Plaster,
-        [col[0] * 1.7, col[1] * 1.7, col[2] * 1.7, 1.0],
+        [
+            (col[0] * 1.06).min(1.04),
+            (col[1] * 1.06).min(1.04),
+            (col[2] * 1.06).min(1.04),
+            1.0,
+        ],
     )
 }
 

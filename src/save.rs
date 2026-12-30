@@ -97,6 +97,7 @@ pub struct SaveData {
     pub played_secs: f32,
     pub place: String,
     pub name: String,
+    pub sex: crate::character::Sex,
     pub class: Class,
     pub stats: Stats,
     pub age: crate::character::Age,
@@ -347,6 +348,7 @@ impl SaveData {
             played_secs: 0.0,
             place: String::new(),
             name: String::new(),
+            sex: Default::default(),
             class: Class::Custom,
             stats: Stats::default(),
             age: Default::default(),
@@ -435,6 +437,7 @@ impl SaveData {
         line(String::new());
         line("[personaggio]".into());
         line(format!("nome = {}", self.name));
+        line(format!("sesso = {}", self.sex.key()));
         line(format!("classe = {}", self.class.name()));
         line(format!("eta = {}", self.age.key()));
         line(format!("risveglio = {}", self.awakening));
@@ -792,6 +795,7 @@ impl SaveData {
                 let (k, v) = pair?;
                 match k {
                     "nome" => self.name = v.to_string(),
+                    "sesso" => self.sex = crate::character::Sex::parse(v)?,
                     "classe" => {
                         self.class = Class::ALL.into_iter().find(|c| c.name() == v)?;
                     }
@@ -1474,6 +1478,7 @@ fn collect(kind: SaveKind, session: &Session, hero: &HeroParams, world: &WorldPa
     d.played_secs = session.played;
     d.place = place_name(&world.village, pos);
     d.name = hero.character.name.clone();
+    d.sex = hero.character.sex;
     d.class = hero.character.class;
     d.stats = hero.character.stats;
     d.age = hero.character.age;
@@ -1598,6 +1603,7 @@ fn apply(d: &SaveData, hero: &mut HeroParams, world: &mut WorldParams) {
     if has("personaggio") {
         *hero.character = Character {
             name: d.name.clone(),
+            sex: d.sex,
             class: d.class,
             stats: d.stats,
             age: d.age,
@@ -2174,6 +2180,12 @@ mod tests {
         d.karma.judged.insert("ladro".into());
         let text = d.to_text();
         let back = SaveData::parse(&text).unwrap();
+        assert_eq!(back.sex, crate::character::Sex::Female);
+        d.sex = crate::character::Sex::Male;
+        assert_eq!(
+            SaveData::parse(&d.to_text()).unwrap().sex,
+            crate::character::Sex::Male
+        );
         assert_eq!(back.skills, d.skills);
         assert_eq!(back.thievery.stolen_coins, 23);
         assert_eq!(back.thievery, d.thievery);

@@ -1386,6 +1386,7 @@ pub fn snapshot(world: &mut World) -> Value {
             .get_resource::<crate::awakening::Awakening>()
             .map(|a| format!("{:?}", a.panel)),
         "eta": who.age.key(),
+        "sesso": who.sex.key(),
         "classe": who.class.name(),
         "nome": who.name.clone(),
     });

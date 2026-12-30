@@ -1,7 +1,7 @@
 //! **Planet One Asset Forge** — Generatore deterministico 100% originale (GPLv3) di tutti gli asset
 //! 3D, animazioni scheletriche, materiali PBR e insegne vettoriali del progetto:
 //! - 14 set di texture PBR `1024×1024` + copie `half/` `512×512` in `assets/textures/pbr/`
-//! - 11 personaggi umanoidi 3D scolpiti e skinnati + 16 clip d'animazione in `assets/models/characters/`
+//! - 12 personaggi umanoidi 3D scolpiti e skinnati + 16 clip d'animazione in `assets/models/characters/`
 //! - 2 erbivori animati `.glb` (`cow.glb`, `sheep.glb`) con 6 clip ciascuno in `assets/models/animals/`
 //! - 24 cartelli del mondo in `assets/textures/cartelli/*.png` + `assets/textures/serranda.png`
 //!
@@ -65,7 +65,7 @@ fn main() {
     let t_chars = Instant::now();
     characters_gen::generate_all_characters(root).expect("generazione personaggi e animazioni");
     println!(
-        "[FORGE] 11 personaggi glTF + 16 clip d'animazione generati in {:.2} s",
+        "[FORGE] 12 personaggi glTF + 16 clip d'animazione generati in {:.2} s",
         t_chars.elapsed().as_secs_f32()
     );
 

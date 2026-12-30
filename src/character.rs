@@ -178,6 +178,47 @@ impl Class {
 /// Punti da distribuire nella creazione personalizzata, a partire da 8 in tutto.
 pub const CUSTOM_POINTS: u8 = 14;
 
+/// Sesso del protagonista: la protagonista donna (`giocatrice`) è quella principale di base.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Sex {
+    #[default]
+    Female,
+    Male,
+}
+
+impl Sex {
+    pub const ALL: [Sex; 2] = [Sex::Female, Sex::Male];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Sex::Female => "Donna",
+            Sex::Male => "Uomo",
+        }
+    }
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Sex::Female => "donna",
+            Sex::Male => "uomo",
+        }
+    }
+
+    pub fn model(self) -> &'static str {
+        match self {
+            Sex::Female => "giocatrice",
+            Sex::Male => "giocatore",
+        }
+    }
+
+    pub fn parse(text: &str) -> Option<Sex> {
+        match text.trim().to_ascii_lowercase().as_str() {
+            "donna" | "f" | "femmina" | "female" => Some(Sex::Female),
+            "uomo" | "m" | "maschio" | "male" => Some(Sex::Male),
+            _ => None,
+        }
+    }
+}
+
 /// Età del personaggio, scelta guardandosi nello «Specchio della Marea» (ADR 0047).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Age {
@@ -258,6 +299,7 @@ pub const AWAKE: u8 = 3;
 #[derive(Resource, Clone, Debug)]
 pub struct Character {
     pub name: String,
+    pub sex: Sex,
     pub class: Class,
     pub stats: Stats,
     pub age: Age,
@@ -269,6 +311,7 @@ impl Default for Character {
     fn default() -> Self {
         Self {
             name: "Viaggiatore".to_string(),
+            sex: Sex::Female,
             class: Class::Custom,
             stats: Stats::default(),
             age: Age::Adult,
@@ -286,10 +329,16 @@ impl Character {
         }
     }
 
-    /// Il naufrago appena arrivato: senza nome, senza età né indole (le sceglie sulla spiaggia).
+    /// Il naufrago appena arrivato (protagonista donna di base): senza nome, senza età né indole.
     pub fn castaway() -> Self {
+        Self::castaway_with_sex(Sex::Female)
+    }
+
+    /// Il naufrago appena arrivato con il sesso scelto all'avvio della nuova partita.
+    pub fn castaway_with_sex(sex: Sex) -> Self {
         Self {
             name: "Nessuno".to_string(),
+            sex,
             awakening: 0,
             ..Default::default()
         }
@@ -480,7 +529,8 @@ pub fn character_window(
                             .color(crate::ui_style::GOLD),
                     );
                     ui.label(format!(
-                        "{} · livello {}",
+                        "{} · {} · livello {}",
+                        character.sex.name(),
                         character.class.name(),
                         progress.level
                     ));
@@ -830,5 +880,17 @@ mod tests {
             .map(|s| u32::from(Class::Custom.stats().get(*s)))
             .sum();
         assert_eq!(custom + u32::from(CUSTOM_POINTS), 70);
+    }
+
+    #[test]
+    fn female_protagonist_is_default_and_sex_parses() {
+        assert_eq!(Sex::default(), Sex::Female);
+        assert_eq!(Character::default().sex, Sex::Female);
+        assert_eq!(Character::castaway().sex, Sex::Female);
+        assert_eq!(Sex::Female.model(), "giocatrice");
+        assert_eq!(Sex::Male.model(), "giocatore");
+        assert_eq!(Sex::parse("donna"), Some(Sex::Female));
+        assert_eq!(Sex::parse("Uomo"), Some(Sex::Male));
+        assert_eq!(Sex::parse("altro"), None);
     }
 }
