@@ -247,6 +247,8 @@ fn cave_floor(b: &mut B, int: &mut Interior, a: Vec3, c: Vec3) {
 /// e un cunicolo stretto che gira ad angolo e finisce in una nicchia con un forziere.
 /// Quote locali: pavimento delle gallerie -1,2 (mondo ≈0,9, sopra il mare), soffitto 2,5 (0,95 nel cunicolo).
 fn cave_depths(b: &mut B, int: &mut Interior) {
+    let prev_sheltered = b.sheltered;
+    b.sheltered = true;
     const FL: f32 = -1.2; // pavimento delle gallerie
     const LO: f32 = -1.6; // base delle pareti
     const CEIL: f32 = 2.5;
@@ -340,6 +342,7 @@ fn cave_depths(b: &mut B, int: &mut Interior) {
     }
     campfire(b, int, v(5.3, FL, -23.2));
     sunken_passage(b, int);
+    b.sheltered = prev_sheltered;
 }
 
 /// Vano della Porta Sommersa in fondo alla nicchia (coordinate locali della grotta).
@@ -435,6 +438,7 @@ pub fn resonance_chamber(b: &mut B, int: &mut Interior) {
     let v = Vec3::new;
     let (x0, x1, z0, z1) = (-3.0, 4.0, -3.0, 4.0);
     let (hx0, hz0) = (WELL_HOLE.0.x, WELL_HOLE.0.y);
+    b.sheltered = true;
     cave_floor(b, int, v(x0, RES_FLOOR - 0.3, z0), v(x1, RES_FLOOR, z1));
     // Muri e soffitto (il soffitto ha il vano del pozzetto).
     for (min, max) in [
@@ -473,6 +477,7 @@ pub fn resonance_chamber(b: &mut B, int: &mut Interior) {
     // le celle della griglia (0,5 m, girate rispetto al pozzo: fino a 0,71 m oltre il buco). Con 0,6
     // in un angolo si vedeva sotto la mappa (segnalazione 2026-11-28_19-58-20).
     const RIM_OUT: f32 = 0.8;
+    b.sheltered = false;
     for (min, max) in [
         (
             v(x1, RES_CEIL, hz0 - RIM_OUT),
@@ -486,6 +491,7 @@ pub fn resonance_chamber(b: &mut B, int: &mut Interior) {
         let solid = Vec3::new(max.x, max.y.min(0.0), max.z);
         int.walls.push(((min + solid) / 2.0, solid - min));
     }
+    b.sheltered = true;
     rooms::square_helix(b, int, (hx0, x1, hz0, z1), RES_FLOOR, 0.06, 0.8);
     // La colonna del pozzo scende fino a una vasca d'acqua ferma: cava, è la canna del pozzo, e
     // dall'alto si vede l'acqua della vasca giù in fondo.
@@ -539,6 +545,7 @@ pub fn resonance_chamber(b: &mut B, int: &mut Interior) {
         }
     }
     b.force = None;
+    b.sheltered = false;
 }
 
 /// Il cavo di rame della Camera di Risonanza, in coordinate del pozzo: esce dalla colonna e corre
@@ -575,17 +582,20 @@ pub fn resonance_cable(
             base_color: Color::srgb(0.62, 0.36, 0.2),
             metallic: 0.9,
             perceptual_roughness: 0.45,
+            weather_exposed: false,
             ..default()
         });
         let verdigris = materials.add(StandardMaterial {
             base_color: Color::srgb(0.3, 0.52, 0.44),
             perceptual_roughness: 0.8,
+            weather_exposed: false,
             ..default()
         });
         let iron = materials.add(StandardMaterial {
             base_color: Color::srgb(0.12, 0.11, 0.1),
             metallic: 0.7,
             perceptual_roughness: 0.6,
+            weather_exposed: false,
             ..default()
         });
         let spark = materials.add(StandardMaterial {
@@ -1189,6 +1199,7 @@ fn cave(b: &mut B, int: &mut Interior) {
     const Z_IN: f32 = 8.8; // facciata d'ingresso
     const Z_BACK: f32 = -8.8; // fondo
     const Z_MID: f32 = 2.0; // dove il corridoio entra nella camera
+    b.sheltered = true;
     let mut wall = |b: &mut B, min: Vec3, max: Vec3| {
         b.cuboid(min, max, STONE_DARK);
         int.walls.push(((min + max) / 2.0, max - min));
@@ -1245,6 +1256,7 @@ fn cave(b: &mut B, int: &mut Interior) {
         b.cuboid(min, max, STONE);
         int.ground.push(((min + max) / 2.0, max - min));
     }
+    b.sheltered = false;
     // Rampa di pietra fuori dall'arco: il terreno davanti scende ripido verso il mare. La rampa
     // (≈19°) è ciò su cui si cammina; sotto, un terrapieno a gradoni la sostiene.
     let (ramp_top, ramp_end, ramp_drop) = (Z_IN + 0.4, Z_IN + 6.8, 2.16);
@@ -1332,11 +1344,13 @@ fn cave(b: &mut B, int: &mut Interior) {
         ));
     }
     cave_depths(b, int);
+    b.sheltered = true;
     campfire(b, int, Vec3::new(-1.6, 0.06, -3.0));
     bedroll(b, Vec3::new(-3.0, 0.06, -4.4));
     rooms::chest(b, int, 2.6, -5.0, 0.06);
     rooms::barrel(b, int, 3.4, -3.0, 0.06);
     rooms::crate_box(b, int, 1.4, -6.0, 0.06, 0.7);
+    b.sheltered = false;
 }
 
 /// Santuario: basamento, altare, quattro colonne e un tetto a piramide.

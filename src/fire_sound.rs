@@ -5,7 +5,7 @@
 //! - chi si scotta dice «ahi», «oooh», «caldo caldo», «brucia»…: clip di Piper con la voce del
 //!   giocatore (profilo «Giocatore», `scripts/gen_voci_giocatore.py`).
 
-use one_engine::audio::Volume;
+use one_engine::audio::{AudioSinkPlayback, SpatialAudioSink, Volume};
 use one_engine::prelude::*;
 use std::sync::Mutex;
 
@@ -16,9 +16,12 @@ pub const HIT_LINES: [&str; 6] = ["ahi", "ahia", "oooh", "argh", "accidenti", "u
 /// Secondi fra un lamento e l'altro, finché si resta nel fuoco.
 const PAIN_EVERY: f32 = 1.8;
 /// Oltre questa distanza (m) un fuoco non ha il suo suono: i focolari del paese sono tanti.
-const CRACKLE_NEAR: f32 = 18.0;
+const CRACKLE_NEAR: f32 = 9.0;
 /// Un po' di margine prima di spegnerlo, per non accenderlo e spegnerlo sul confine.
-const CRACKLE_FAR: f32 = 21.0;
+const CRACKLE_FAR: f32 = 11.0;
+/// Portata maggiore per il grande braciere del faro.
+const BEACON_NEAR: f32 = 13.0;
+const BEACON_FAR: f32 = 15.0;
 
 #[derive(Resource)]
 struct FireSounds {
@@ -74,12 +77,15 @@ fn setup(
     });
 }
 
-/// Sistema: i fuochi vicini crepitano, quelli lontani o spenti tacciono.
-#[allow(clippy::type_complexity)]
+/// Sistema: i fuochi vicini crepitano con attenuazione quadratica e schermatura dei muri;
+/// quelli lontani o spenti tacciono.
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
 fn crackle(
     mut commands: Commands,
     sounds: Res<FireSounds>,
     settings: Res<crate::audio::AudioSettings>,
+    duck: Res<crate::audio::MusicDuck>,
+    weather: Res<crate::weather::WeatherState>,
     player: Query<&GlobalTransform, With<crate::player::Player>>,
     fires: Query<
         (
@@ -98,11 +104,13 @@ fn crackle(
         )>,
     >,
     states: Query<&crate::hut::PropState>,
+    mut sinks: Query<&mut SpatialAudioSink>,
 ) {
     let Ok(me) = player.single() else {
         return;
     };
     let me = me.translation();
+    let master = settings.ambient_volume * duck.level * crate::diving::muffle();
     for (e, at, hearth, beacon, seen, crackling) in &fires {
         // Del braciere del faro basta una fiamma (sono cinque).
         if beacon.is_some_and(|b| b.0 != 0.0) {
@@ -114,25 +122,48 @@ fn crackle(
             _ => true,
         };
         let d = at.translation().distance(me);
+        let (near_r, far_r, base_gain) = if beacon.is_some() {
+            (BEACON_NEAR, BEACON_FAR, 0.34)
+        } else if hearth.is_some() {
+            (7.5, 9.0, 0.24)
+        } else {
+            (CRACKLE_NEAR, CRACKLE_FAR, 0.28)
+        };
+        let wall_muffle = if hearth.is_some() {
+            // Un focolare interno non attraversa i muri esterni della casa.
+            0.06 + 0.94 * weather.sheltered
+        } else {
+            // Un falò all'aperto si attutisce dentro casa.
+            1.0 - 0.82 * weather.sheltered
+        };
+        let falloff = (1.0 - d / near_r).clamp(0.0, 1.0).powi(2);
+        let vol = master * base_gain * falloff * wall_muffle;
+
         match crackling {
-            None if lit && d < CRACKLE_NEAR => {
-                // Il braciere del faro è grande e in alto: si sente di più.
-                let gain = if beacon.is_some() { 1.2 } else { 0.7 };
+            None if lit && d < near_r => {
                 let sound = commands
                     .spawn((
                         AudioPlayer::new(sounds.crackle.clone()),
-                        crate::audio::spatial_loop(settings.ambient_volume * gain),
+                        crate::audio::spatial_loop(vol),
                         Transform::default(),
                     ))
                     .id();
                 commands.entity(e).add_child(sound).insert(Crackling(sound));
                 info!("[FUOCO] crepitio a {d:.1} m");
             }
-            Some(c) if !lit || d > CRACKLE_FAR => {
+            Some(c) if !lit || d > far_r => {
                 if let Ok(mut s) = commands.get_entity(c.0) {
                     s.despawn();
                 }
                 commands.entity(e).remove::<Crackling>();
+            }
+            Some(c) => {
+                if let Ok(mut sink) = sinks.get_mut(c.0) {
+                    let target = Volume::Linear(vol * crate::audio::SPATIAL_GAIN);
+                    if sink.volume() != target {
+                        sink.set_volume(target);
+                    }
+                }
             }
             _ => {}
         }

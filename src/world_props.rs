@@ -384,11 +384,13 @@ pub fn sync_world_props(
                 base_color: Color::srgb(0.12, 0.11, 0.1),
                 metallic: 0.8,
                 perceptual_roughness: 0.5,
+                weather_exposed: false,
                 ..default()
             }),
             wax: materials.add(StandardMaterial {
                 base_color: Color::srgb(0.93, 0.88, 0.76),
                 perceptual_roughness: 0.7,
+                weather_exposed: false,
                 ..default()
             }),
             fire: materials.add(StandardMaterial {
@@ -639,11 +641,14 @@ pub fn sync_world_props(
                     for (m, mesh) in model.parts {
                         c.spawn((Mesh3d(meshes.add(mesh)), MeshMaterial3d(pbr.get(m))));
                     }
+                    for (m, mesh) in model.sheltered_parts {
+                        c.spawn((Mesh3d(meshes.add(mesh)), MeshMaterial3d(pbr.get_indoor(m))));
+                    }
                     for (m, mesh) in model.inner {
                         c.spawn((
                             crate::graphics::InnerMesh,
                             Mesh3d(meshes.add(mesh)),
-                            MeshMaterial3d(pbr.get(m)),
+                            MeshMaterial3d(pbr.get_indoor(m)),
                         ));
                     }
                     for (i, (center, size)) in model.colliders.into_iter().enumerate() {
@@ -976,7 +981,7 @@ pub fn sync_world_props(
                             c.spawn((
                                 crate::graphics::InnerMesh,
                                 Mesh3d(meshes.add(Cuboid::new(0.12, 0.18, 0.03))),
-                                MeshMaterial3d(pbr.get(crate::pbr::Mat::Planks)),
+                                MeshMaterial3d(pbr.get_indoor(crate::pbr::Mat::Planks)),
                                 Transform::from_translation(at),
                                 one_engine::light::NotShadowCaster,
                             ));

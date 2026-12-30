@@ -168,10 +168,35 @@ pub(crate) struct ExtractedDraw {
     pub max_scale: f32,
     pub cast_shadows: bool,
     pub receive_shadows: bool,
+    pub sheltered: bool,
     pub no_frustum_cull: bool,
     pub vis_range: Option<(f32, f32)>,
     pub layers: RenderLayers,
     pub skin_offset: u32,
+}
+
+#[inline]
+fn is_entity_sheltered(
+    mut cur: Entity,
+    sh_col: Option<&crate::ecs::storage::ComponentColumn<Sheltered>>,
+    parent_col: Option<&crate::ecs::storage::ComponentColumn<crate::transform::ChildOf>>,
+) -> bool {
+    let Some(sh) = sh_col else {
+        return false;
+    };
+    if sh.entities().is_empty() {
+        return false;
+    }
+    for _ in 0..16 {
+        if sh.contains(cur) {
+            return true;
+        }
+        let Some((p, _, _)) = parent_col.and_then(|c| c.get(cur)) else {
+            break;
+        };
+        cur = p.0;
+    }
+    false
 }
 
 type CustomExtractorFn = fn(
@@ -253,6 +278,8 @@ fn extract_material_type<M: Material>(
     let nsc_col = world.column::<NotShadowCaster>();
     let nsr_col = world.column::<NotShadowReceiver>();
     let nfc_col = world.column::<NoFrustumCulling>();
+    let sh_col = world.column::<Sheltered>();
+    let parent_col = world.column::<crate::transform::ChildOf>();
 
     for &entity in col.entities() {
         if iv_col
@@ -297,13 +324,14 @@ fn extract_material_type<M: Material>(
             .unwrap_or_default();
 
         let alpha_mode = mat.alpha_mode();
-        let (double_sided, depth_bias) = if let Some(base) = mat.base_material() {
+        let (double_sided, depth_bias, mat_sheltered) = if let Some(base) = mat.base_material() {
             (
                 base.double_sided || base.cull_mode.is_none(),
                 base.depth_bias,
+                !base.weather_exposed,
             )
         } else {
-            (true, 0.0)
+            (true, 0.0, false)
         };
 
         out.push(ExtractedDraw {
@@ -319,6 +347,7 @@ fn extract_material_type<M: Material>(
             max_scale,
             cast_shadows: !nsc_col.is_some_and(|c| c.contains(entity)),
             receive_shadows: !nsr_col.is_some_and(|c| c.contains(entity)),
+            sheltered: mat_sheltered || is_entity_sheltered(entity, sh_col, parent_col),
             no_frustum_cull: nfc_col.is_some_and(|c| c.contains(entity)),
             vis_range,
             layers,
@@ -2907,6 +2936,9 @@ pub(crate) fn render_frame(app: &mut App) {
         let mut draws: Vec<ExtractedDraw> = Vec::with_capacity(4096);
         let mut sky_override: Option<([f32; 4], [f32; 4], [f32; 4])> = None;
 
+        let sh_col = world.column::<Sheltered>();
+        let parent_col = world.column::<crate::transform::ChildOf>();
+
         if let Some(std_mats) = world.get_resource::<Assets<StandardMaterial>>() {
             // Aggiorna i BindGroup GPU una sola volta per materiale unico (~180 materiali invece di ~3500 entità!).
             for (mat_id, _) in std_mats.iter() {
@@ -2966,6 +2998,8 @@ pub(crate) fn render_frame(app: &mut App) {
                         max_scale,
                         cast_shadows: !nsc_col.is_some_and(|c| c.contains(entity)),
                         receive_shadows: !nsr_col.is_some_and(|c| c.contains(entity)),
+                        sheltered: !std_mat.weather_exposed
+                            || is_entity_sheltered(entity, sh_col, parent_col),
                         no_frustum_cull: nfc_col.is_some_and(|c| c.contains(entity)),
                         vis_range,
                         layers,
@@ -3244,6 +3278,12 @@ pub(crate) fn render_frame(app: &mut App) {
             }
             if matches!(d.custom_kind, CustomShaderKind::FoliageWind { .. }) {
                 flags |= 2u32;
+            }
+            if d.skin_offset == u32::MAX && matches!(d.custom_kind, CustomShaderKind::None) {
+                flags |= 4u32;
+            }
+            if d.sheltered {
+                flags |= 8u32;
             }
             let cols = d.transform.to_cols_array_2d();
             let inst = GpuInstance {

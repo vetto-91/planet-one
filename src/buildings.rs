@@ -84,9 +84,11 @@ pub fn is_building(kind: &str) -> bool {
 
 /// Edificio costruito: mesh, collider (centro, dimensioni) e semi-lati dell'impronta.
 pub struct Building {
-    /// Una mesh per materiale.
+    /// Una mesh per materiale per le parti esterne esposte al meteo.
     pub parts: Vec<(Mat, Mesh)>,
-    /// Arredamento interno, una mesh per materiale: nascosto quando la camera è lontana.
+    /// Strutture interne fisse (pavimenti, scale, soffitti): sempre visibili ma riparate dalla pioggia.
+    pub sheltered_parts: Vec<(Mat, Mesh)>,
+    /// Arredamento interno, una mesh per materiale: riparato dalla pioggia e nascosto da lontano.
     pub inner: Vec<(Mat, Mesh)>,
     /// Manto di neve sui tetti (mostrato solo d'inverno); vuoto se non ci sono tetti.
     pub snow: Mesh,
@@ -286,8 +288,12 @@ pub(crate) struct B {
     tri_mat: Vec<Mat>,
     /// Triangoli dell'arredamento interno (`inner` acceso quando sono stati aggiunti).
     tri_inner: Vec<bool>,
+    /// Triangoli strutturali al coperto (`sheltered` acceso: pavimenti, scale, soffitti interni).
+    tri_sheltered: Vec<bool>,
     /// Le prossime facce sono arredamento interno: vanno in mesh a parte, nascoste da lontano.
     pub(crate) inner: bool,
+    /// Le prossime facce sono al chiuso (pavimenti, scale, soffitti, ipogei): restano asciutte sotto la pioggia.
+    pub(crate) sheltered: bool,
     /// Materiale imposto alle prossime facce (`None` = dedotto dal colore).
     pub(crate) force: Option<Mat>,
     /// Triangoli del manto di neve (sopra le falde dei tetti).
@@ -344,7 +350,7 @@ impl B {
         let base = self.pos.len() as u32;
         for p in pts {
             // Sfumatura di contatto a terra e patina naturale alla base delle pareti esterne.
-            let ground_ao = if !self.inner && mat != Mat::Glass {
+            let ground_ao = if !self.inner && !self.sheltered && mat != Mat::Glass {
                 0.78 + 0.22 * ((p.y - 0.36) / 0.92).clamp(0.0, 1.0)
             } else {
                 1.0
@@ -376,6 +382,8 @@ impl B {
             .extend([base, base + 1, base + 2, base, base + 2, base + 3]);
         self.tri_mat.extend([mat, mat]);
         self.tri_inner.extend([self.inner, self.inner]);
+        let sh = self.sheltered || self.inner;
+        self.tri_sheltered.extend([sh, sh]);
     }
 
     pub(crate) fn tri(&mut self, a: Vec3, b: Vec3, c: Vec3, hint: Vec3, col: Col) {
@@ -390,6 +398,7 @@ impl B {
         self.idx.extend([base, base + 1, base + 2]);
         self.tri_mat.push(mat);
         self.tri_inner.push(self.inner);
+        self.tri_sheltered.push(self.sheltered || self.inner);
     }
 
     /// Parallelepipedo (sei facce).
@@ -733,22 +742,26 @@ impl B {
 
     /// Una mesh per materiale, con le tangenti per le normal map.
     pub(crate) fn finish_parts(self) -> Vec<(Mat, Mesh)> {
-        self.parts_where(|_| true)
+        self.parts_where(|_, _| true)
     }
 
-    /// Le mesh per materiale dell'esterno e, a parte, dell'arredamento interno (`inner`).
-    pub(crate) fn finish_split(self) -> (Parts, Parts) {
-        (self.parts_where(|i| !i), self.parts_where(|i| i))
+    /// Le mesh per materiale dell'esterno, delle strutture interne riparate e dell'arredamento (`inner`).
+    pub(crate) fn finish_split(self) -> (Parts, Parts, Parts) {
+        (
+            self.parts_where(|inner, sheltered| !inner && !sheltered),
+            self.parts_where(|inner, sheltered| !inner && sheltered),
+            self.parts_where(|inner, _| inner),
+        )
     }
 
-    fn parts_where(&self, keep: impl Fn(bool) -> bool) -> Vec<(Mat, Mesh)> {
+    fn parts_where(&self, keep: impl Fn(bool, bool) -> bool) -> Vec<(Mat, Mesh)> {
         let mut out = Vec::new();
         for mat in MATS {
             let mut remap = std::collections::HashMap::new();
             let (mut pos, mut nor, mut uv, mut col, mut idx) =
                 (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
             for (t, tri) in self.idx.as_chunks::<3>().0.iter().enumerate() {
-                if self.tri_mat[t] != mat || !keep(self.tri_inner[t]) {
+                if self.tri_mat[t] != mat || !keep(self.tri_inner[t], self.tri_sheltered[t]) {
                     continue;
                 }
                 for &i in tri {
@@ -1230,19 +1243,49 @@ fn house(
             }
         }
     } else if wall != STONE {
-        // Case intonacate: cornice marcapiano in pietra modanata + cantonali squadrati alternati.
-        b.cuboid_c(
-            Vec3::new(0.0, 0.42, 0.0),
-            Vec3::new(w + 0.28, 0.08, d + 0.28),
+        // Case intonacate: modanatura dello zoccolo e cornici marcapiano SOLO lungo il perimetro
+        // esterno dei muri (mai lastre piene sull'impronta della casa, che ostruirebbero il vano
+        // scale dei piani superiori o il pavimento di legno del piano terra!).
+        b.cuboid(
+            Vec3::new(-hw - 0.14, 0.36, -hd - 0.14),
+            Vec3::new(hw + 0.14, 0.43, -hd + 0.02),
             STONE_DARK,
         );
+        for (xa, xb) in [(-hw - 0.14, -hw + 0.02), (hw - 0.02, hw + 0.14)] {
+            b.cuboid(
+                Vec3::new(xa, 0.36, -hd + 0.02),
+                Vec3::new(xb, 0.43, hd - 0.02),
+                STONE_DARK,
+            );
+        }
+        for (xa, xb) in [
+            (-hw - 0.14, door_x - door_w / 2.0),
+            (door_x + door_w / 2.0, hw + 0.14),
+        ] {
+            if xb > xa + 0.02 {
+                b.cuboid(
+                    Vec3::new(xa, 0.36, hd - 0.02),
+                    Vec3::new(xb, 0.43, hd + 0.14),
+                    STONE_DARK,
+                );
+            }
+        }
         for f in 1..floors {
             let ym = y0 + f as f32 * STOREY - 0.04;
-            b.cuboid_c(
-                Vec3::new(0.0, ym, 0.0),
-                Vec3::new(w + 0.10, 0.10, d + 0.10),
-                STONE,
-            );
+            for z in [-hd - 0.025, hd + 0.025] {
+                b.cuboid_c(
+                    Vec3::new(0.0, ym, z),
+                    Vec3::new(w + 0.10, 0.10, 0.06),
+                    STONE,
+                );
+            }
+            for x in [-hw - 0.025, hw + 0.025] {
+                b.cuboid_c(
+                    Vec3::new(x, ym, 0.0),
+                    Vec3::new(0.06, 0.10, d + 0.10),
+                    STONE,
+                );
+            }
         }
         let mut qy = 0.46;
         let mut step_idx = 0usize;
@@ -1284,7 +1327,8 @@ fn house(
     for (z0, z1) in [(-hd, -hd + t), (hd - t, hd)] {
         b.cuboid(Vec3::new(-hw, wh, z0), Vec3::new(hw, wh + gap, z1), wall);
     }
-    // Dentro: falde e timpani visti dal sottotetto.
+    // Dentro: falde e timpani visti dal sottotetto (riparati dalla pioggia).
+    b.sheltered = true;
     b.force = Some(Mat::Planks);
     let side = (hd + 0.4, rh * (hd + 0.4) / hd);
     for s in [-1.0f32, 1.0] {
@@ -1321,6 +1365,7 @@ fn house(
             wall,
         );
     }
+    b.sheltered = false;
     door_front(b, int, door_x, hd, door_w, door_h);
     if barn && let Some(d) = int.door.as_mut() {
         d.leaves = 2;
@@ -1338,7 +1383,9 @@ fn house(
     *ys.last_mut().unwrap() = attic_y;
     // Semi-larghezza del sottotetto in cui si sta in piedi.
     let knee = hd * (1.0 - 1.85 / rh).max(0.25);
+    b.sheltered = true;
     let layout = rooms::floors_and_stairs(b, int, (x0, x1, z0, z1), &ys, knee);
+    b.sheltered = false;
     int.door_inside = Some(Vec3::new(door_x, y0, hd - t - 0.45));
     int.routes = layout.routes.clone();
     for (f, &y) in ys.iter().enumerate().take(floors) {
@@ -1520,7 +1567,8 @@ fn church(b: &mut B, r: &mut Rng, int: &mut Interior) {
         roof,
         wall,
     );
-    // Interno del tetto a vista.
+    // Interno del tetto a vista e pavimento di pietra (riparati dalla pioggia).
+    b.sheltered = true;
     b.force = Some(Mat::Planks);
     for s in [-1.0f32, 1.0] {
         b.quad(
@@ -1552,6 +1600,7 @@ fn church(b: &mut B, r: &mut Rng, int: &mut Interior) {
         b.cuboid(min, max, STONE);
         int.ground.push(((min + max) / 2.0, max - min));
     }
+    b.sheltered = false;
     // Abside poligonale (più bassa, piena).
     b.cuboid(
         Vec3::new(-2.2, -1.4, z_back - 2.6),
@@ -1649,7 +1698,8 @@ fn church(b: &mut B, r: &mut Rng, int: &mut Interior) {
     tower_wall(b, Some(1.0), None, None);
     tower_wall(b, None, Some(-1.0), Some((nd_w / 2.0, nd_h)));
     tower_wall(b, None, Some(1.0), Some((0.85, 2.8)));
-    // Scala a chiocciola e cella campanaria.
+    // Scala a chiocciola e cella campanaria (al coperto).
+    b.sheltered = true;
     let inner = (-thw + tt, thw - tt, t_back + tt, t_front - tt);
     let belfry = 8.0;
     let holes = rooms::square_helix(b, int, inner, y0, belfry, 0.8);
@@ -1694,6 +1744,7 @@ fn church(b: &mut B, r: &mut Rng, int: &mut Interior) {
         Vec3::new(2.0 * (thw - tt), 0.2, 0.2),
         TIMBER,
     );
+    b.sheltered = false;
     b.cuboid(
         Vec3::new(-1.85, 10.4, tz - 1.95),
         Vec3::new(1.85, 10.7, tz + 1.95),
@@ -2670,8 +2721,10 @@ fn lighthouse(b: &mut B, int: &mut Interior) {
     door_front(b, int, 0.0, 1.95, door_w, door_h);
     int.door_inside = Some(Vec3::new(0.0, y0, 1.3));
     int.routes = vec![Vec::new()];
-    // Interni, fino al pavimento della stanza di guardia.
+    // Interni, fino al pavimento della stanza di guardia (riparati dalla pioggia).
+    b.sheltered = true;
     rooms::lighthouse_interior(b, int, y0, floor1, top);
+    b.sheltered = false;
     // Balconata percorribile attorno alla stanza di guardia, con ringhiera solida.
     for (min, max) in [
         (Vec3::new(-2.3, y, -2.3), Vec3::new(2.3, top, -1.15)),
@@ -3707,10 +3760,11 @@ pub fn model(kind: &str, seed: u32) -> Building {
     };
     int.roofs = std::mem::take(&mut b.slabs);
     let snow = b.snow_mesh();
-    let (parts, inner) = b.finish_split();
+    let (parts, sheltered_parts, inner) = b.finish_split();
     Building {
         snow,
         parts,
+        sheltered_parts,
         inner,
         colliders,
         half: Vec2::new(w / 2.0, d / 2.0),
@@ -3965,7 +4019,7 @@ mod tests {
     fn triangles(b: &Building) -> Vec<[Vec3; 3]> {
         use one_engine::mesh::VertexAttributeValues;
         let mut out = Vec::new();
-        for (_, mesh) in b.parts.iter().chain(&b.inner) {
+        for (_, mesh) in b.parts.iter().chain(&b.sheltered_parts).chain(&b.inner) {
             let Some(VertexAttributeValues::Float32x3(pos)) =
                 mesh.attribute(Mesh::ATTRIBUTE_POSITION)
             else {
@@ -4229,6 +4283,77 @@ mod tests {
                 "{kind}: {} raggi escono, es. {:?}",
                 leaks.len(),
                 &leaks[..leaks.len().min(3)]
+            );
+        }
+    }
+
+    #[test]
+    fn stairwells_are_visually_unobstructed_in_all_buildings() {
+        for kind in [
+            "casa",
+            "casa-piccola",
+            "casa-naufrago",
+            "casa-naufrago-pietra",
+            "casa-media",
+            "casa-grande",
+            "locanda",
+            "caserma",
+            "fabbro",
+            "forno",
+            "arcere",
+            "mulino",
+            "chiesa",
+            "faro",
+            "torre-rovina",
+            "pozzo",
+        ] {
+            for seed in [1u32, 2, 7, 14, 33] {
+                let m = model(kind, seed);
+                let tris = triangles(&m);
+                assert!(
+                    !m.interior.steps.is_empty(),
+                    "{kind}/{seed}: nessun gradino registrato"
+                );
+                for (step_idx, (c, sz)) in m.interior.steps.iter().enumerate() {
+                    let step_top = c.y + sz.y * 0.5;
+                    let probe = Vec3::new(c.x, step_top + 0.35, c.z);
+                    if let Some(hit_d) = ray_dist(&tris, probe, Vec3::Y) {
+                        assert!(
+                            hit_d >= 1.35,
+                            "{kind}/{seed} gradino {step_idx} ({c:.2?}): soffitto o soletta ostruisce \
+                             visivamente il vano scala a soli {hit_d:.2} m sopra il gradino!"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn indoor_floors_stairs_and_furniture_are_sheltered_from_rain() {
+        for kind in [
+            "casa",
+            "casa-piccola",
+            "casa-media",
+            "casa-grande",
+            "locanda",
+            "caserma",
+            "fabbro",
+            "forno",
+            "arcere",
+            "mulino",
+            "chiesa",
+            "faro",
+        ] {
+            let m = model(kind, 7);
+            let sheltered_verts: usize = m
+                .sheltered_parts
+                .iter()
+                .map(|(_, p)| p.count_vertices())
+                .sum();
+            assert!(
+                sheltered_verts > 0,
+                "{kind}: pavimenti e scale interni devono andare in sheltered_parts"
             );
         }
     }

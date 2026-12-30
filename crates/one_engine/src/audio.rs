@@ -469,16 +469,21 @@ fn start_pending_audio(
         (Without<AudioSink>, Without<SpatialAudioSink>),
     >,
 ) {
-    let (left_ear, right_ear) = listeners
+    let (l_pos, left_world, right_world) = listeners
         .iter()
         .next()
         .map(|(gt, l)| {
             (
-                gt.transform_point(l.left_ear_offset) * device.default_spatial_scale.0,
-                gt.transform_point(l.right_ear_offset) * device.default_spatial_scale.0,
+                gt.translation(),
+                gt.transform_point(l.left_ear_offset),
+                gt.transform_point(l.right_ear_offset),
             )
         })
-        .unwrap_or((Vec3::new(-0.15, 0.0, 0.0), Vec3::new(0.15, 0.0, 0.0)));
+        .unwrap_or((
+            Vec3::ZERO,
+            Vec3::new(0.15, 0.0, 0.0),
+            Vec3::new(-0.15, 0.0, 0.0),
+        ));
 
     for (entity, player, settings, gt) in &pending {
         let Some(src) = sources.get(&player.0) else {
@@ -493,7 +498,9 @@ fn start_pending_audio(
                 .spatial_scale
                 .unwrap_or(device.default_spatial_scale)
                 .0;
-            let emitter = gt.map_or(Vec3::ZERO, |g| g.translation() * scale);
+            let left_ear = (left_world - l_pos) * scale;
+            let right_ear = (right_world - l_pos) * scale;
+            let emitter = gt.map_or(Vec3::ZERO, |g| (g.translation() - l_pos) * scale);
 
             let backend = if let Some(ref dev_mutex) = device.sink
                 && let Ok(guard) = dev_mutex.lock()
@@ -565,14 +572,17 @@ fn update_spatial_sinks(
     let Some((l_gt, listener)) = listeners.iter().next() else {
         return;
     };
+    let l_pos = l_gt.translation();
+    let left_world = l_gt.transform_point(listener.left_ear_offset);
+    let right_world = l_gt.transform_point(listener.right_ear_offset);
     for (gt, settings, sink) in &emitters {
         let scale = settings
             .spatial_scale
             .unwrap_or(device.default_spatial_scale)
             .0;
-        let left = l_gt.transform_point(listener.left_ear_offset) * scale;
-        let right = l_gt.transform_point(listener.right_ear_offset) * scale;
-        let pos = gt.translation() * scale;
+        let left = (left_world - l_pos) * scale;
+        let right = (right_world - l_pos) * scale;
+        let pos = (gt.translation() - l_pos) * scale;
         sink.set_ears_position(left, right);
         sink.set_emitter_position(pos);
     }

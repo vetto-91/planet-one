@@ -663,7 +663,13 @@ fn hut_mesh() -> Mesh {
         ],
         rect_uv(0.0, 0.0, 70.0, 45.0, 190.0, 95.0),
     );
-    // Pavimento di assi.
+    b.finish()
+}
+
+/// Pavimento interno di assi della casetta (mesh separata dal tetto così resta asciutto con la pioggia).
+fn hut_floor_mesh() -> Mesh {
+    let mut b = MeshBuf::new();
+    let (hw, hd) = (W / 2.0, D / 2.0);
     b.quad(
         [
             Vec3::new(hw, Y0, hd),
@@ -780,6 +786,7 @@ fn solid(
         base_color: color,
         perceptual_roughness: rough,
         metallic: metal,
+        weather_exposed: false,
         ..default()
     })
 }
@@ -869,13 +876,24 @@ pub fn spawn_hut(
     pos: Vec3,
     yaw: f32,
 ) -> Entity {
+    let hut_tex = crate::pbr::load_gpu(asset_server, "textures/capanna.png");
     let hut_mat = materials.add(StandardMaterial {
         base_color: Color::WHITE,
-        base_color_texture: Some(crate::pbr::load_gpu(asset_server, "textures/capanna.png")),
+        base_color_texture: Some(hut_tex.clone()),
         alpha_mode: AlphaMode::Mask(0.5),
         double_sided: true,
         cull_mode: None,
         perceptual_roughness: 0.9,
+        ..default()
+    });
+    let hut_floor_mat = materials.add(StandardMaterial {
+        base_color: Color::WHITE,
+        base_color_texture: Some(hut_tex),
+        alpha_mode: AlphaMode::Mask(0.5),
+        double_sided: true,
+        cull_mode: None,
+        perceptual_roughness: 0.9,
+        weather_exposed: false,
         ..default()
     });
     let stone_tex = asset_server
@@ -950,6 +968,7 @@ pub fn spawn_hut(
         .collect();
 
     let hut_mesh = meshes.add(hut_mesh());
+    let hut_floor = meshes.add(hut_floor_mesh());
     let stone = meshes.add(stone_mesh());
     let (hw, hd) = (W / 2.0, D / 2.0);
     let door_cx = DOOR_X_HINGE + DOOR_W / 2.0;
@@ -971,8 +990,9 @@ pub fn spawn_hut(
 
     let mut parts: Option<HutParts> = None;
     commands.entity(root).with_children(|c| {
-        // Pareti e tetto, fondamenta e gradini.
+        // Pareti e tetto, pavimento interno asciutto, fondamenta e gradini.
         c.spawn((Mesh3d(hut_mesh), MeshMaterial3d(hut_mat)));
+        c.spawn((Mesh3d(hut_floor), MeshMaterial3d(hut_floor_mat)));
         c.spawn((Mesh3d(stone), MeshMaterial3d(stone_mat)));
 
         // --- Collisioni ---

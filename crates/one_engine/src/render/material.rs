@@ -141,6 +141,8 @@ pub struct StandardMaterial {
     pub shading_domain: ShadingDomain,
     pub subsurface_strength: f32,
     pub sheen_strength: f32,
+    /// Se `false`, la superficie è riparata al chiuso e non riceve bagnatura, pozzanghere o gocce di pioggia.
+    pub weather_exposed: bool,
     pub custom_shader_kind: CustomShaderKind,
     pub custom_shader: Option<Handle<WgslShader>>,
     pub custom_params_a: [f32; 4],
@@ -185,6 +187,7 @@ impl Default for StandardMaterial {
             shading_domain: ShadingDomain::Standard,
             subsurface_strength: 0.0,
             sheen_strength: 0.0,
+            weather_exposed: true,
             custom_shader_kind: CustomShaderKind::None,
             custom_shader: None,
             custom_params_a: [0.0; 4],
