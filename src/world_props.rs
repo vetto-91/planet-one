@@ -259,6 +259,7 @@ pub fn sync_world_props(
     mut materials: ResMut<Assets<StandardMaterial>>,
     asset_server: Res<AssetServer>,
     pbr: Res<crate::pbr::PbrMaterials>,
+    smoke: Res<crate::hut::SmokePalette>,
     village: Res<crate::village::VillageInfo>,
     field: Option<Res<crate::terrain::TerrainField>>,
     props: Query<Entity, With<WorldProp>>,
@@ -350,9 +351,9 @@ pub fn sync_world_props(
     let water_mat = materials.add(crate::buildings::clear_water_material());
     // Fiamma dei focolari: come quella dei falò (`village_life::spawn_campfire`), ma segue lo
     // stato del focolare e non ha luce sua (il bagliore è `HearthLight`).
-    // Due lingue di fuoco: una arancione larga e una gialla più piccola dentro.
-    let flame_mesh = meshes.add(Cone::new(0.15, 0.42));
-    let flame_core = meshes.add(Cone::new(0.08, 0.28));
+    // Fiamma dei focolari: lingue di fuoco organiche intrecciate, come nei falò.
+    let flame_mesh = meshes.add(crate::village_life::flame_outer_mesh(0.155, 0.43));
+    let flame_core = meshes.add(crate::village_life::flame_core_mesh(0.085, 0.28));
     let flame_mat = materials.add(StandardMaterial {
         base_color: Color::srgba(1.0, 0.42, 0.08, 0.6),
         emissive: LinearRgba::rgb(2.6, 0.8, 0.1),
@@ -361,8 +362,9 @@ pub fn sync_world_props(
         ..default()
     });
     let flame_core_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(1.0, 0.8, 0.35),
-        emissive: LinearRgba::rgb(3.0, 1.9, 0.5),
+        base_color: Color::srgba(1.0, 0.78, 0.28, 0.72),
+        emissive: LinearRgba::rgb(2.8, 1.7, 0.38),
+        alpha_mode: AlphaMode::Add,
         unlit: true,
         ..default()
     });
@@ -836,7 +838,7 @@ pub fn sync_world_props(
                         crate::village_life::spawn_campfire(c, at, &mut meshes, &mut materials);
                     }
                     for at in &interior.forges {
-                        crate::forge::spawn(c, *at, &mut meshes, &mut materials);
+                        crate::forge::spawn(c, *at, &mut meshes, &mut materials, &smoke);
                     }
                     for (at, key) in &interior.signs {
                         // Tabella con la scritta della bottega sulla targa accanto alla porta.
@@ -1697,8 +1699,11 @@ pub fn update_interior_lights(
             Visibility::Hidden
         });
         if lit {
-            let k = 1.0 + 0.2 * (now * 9.0 + flame.seed).sin() * (now * 6.1 + flame.seed).cos();
-            tf.scale = Vec3::new(k, k * 1.3, k);
+            let k = 1.0 + 0.18 * (now * 9.0 + flame.seed).sin() * (now * 6.1 + flame.seed).cos();
+            let sx = 0.08 * (now * 5.8 + flame.seed).sin();
+            let sz = 0.08 * (now * 4.7 + flame.seed * 1.3).cos();
+            tf.scale = Vec3::new(0.92 + k * 0.08, k * 1.15, 0.92 + k * 0.08);
+            tf.rotation = Quat::from_euler(EulerRot::XYZ, sx, 0.0, sz);
         }
     }
     for (key, tf, footprint, children) in &buildings {

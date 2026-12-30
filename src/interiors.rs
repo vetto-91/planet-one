@@ -969,6 +969,7 @@ pub(crate) fn furnish(
             );
             b.force = None;
             // La cappa: quattro montanti di ferro e un tronco di piramide di pietra sopra.
+            b.force = Some(crate::pbr::Mat::Iron);
             for (dx, dz) in [(-1.0f32, -1.0f32), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
                 b.cuboid_c(
                     Vec3::new(fx + dx * 0.62, top + 0.55, fz + dz * 0.42),
@@ -976,6 +977,7 @@ pub(crate) fn furnish(
                     IRON,
                 );
             }
+            b.force = None;
             b.cuboid_c(
                 Vec3::new(fx, top + 1.2, fz),
                 Vec3::new(1.4, 0.2, 1.0),
@@ -987,16 +989,65 @@ pub(crate) fn furnish(
                 STONE_FIRE,
             );
             int.forges.push(Vec3::new(fx, top + 0.05, fz));
-            // Incudine su ceppo.
+            // Incudine scolpita in ferro battuto su ceppo cerchiato.
             let (ax, az) = (r.x(0.66), r.z(0.62));
             solid(
                 b,
                 int,
                 Vec3::new(ax, y + 0.36, az),
-                Vec3::new(0.5, 0.72, 0.5),
+                Vec3::new(0.50, 0.72, 0.50),
                 WOOD_DARK,
             );
-            b.cuboid_c(Vec3::new(ax, y + 0.82, az), Vec3::new(0.8, 0.2, 0.3), IRON);
+            b.force = Some(crate::pbr::Mat::Iron);
+            // Cerchiature in ferro sul ceppo di quercia.
+            b.cuboid_c(
+                Vec3::new(ax, y + 0.16, az),
+                Vec3::new(0.53, 0.04, 0.53),
+                IRON,
+            );
+            b.cuboid_c(
+                Vec3::new(ax, y + 0.62, az),
+                Vec3::new(0.53, 0.04, 0.53),
+                IRON,
+            );
+            // Piedi svasati, vita stretta, piano di battuta e corno conico dell'incudine.
+            b.cuboid_c(
+                Vec3::new(ax, y + 0.745, az),
+                Vec3::new(0.42, 0.05, 0.30),
+                IRON,
+            );
+            b.cuboid_c(
+                Vec3::new(ax, y + 0.81, az),
+                Vec3::new(0.28, 0.09, 0.20),
+                IRON,
+            );
+            b.cuboid_c(
+                Vec3::new(ax - 0.04, y + 0.89, az),
+                Vec3::new(0.52, 0.08, 0.24),
+                IRON,
+            );
+            // Tallone posteriore e corno anteriore affusolato a gradini.
+            b.cuboid_c(
+                Vec3::new(ax - 0.34, y + 0.895, az),
+                Vec3::new(0.12, 0.06, 0.19),
+                IRON,
+            );
+            b.cuboid_c(
+                Vec3::new(ax + 0.28, y + 0.885, az),
+                Vec3::new(0.15, 0.065, 0.17),
+                IRON,
+            );
+            b.cuboid_c(
+                Vec3::new(ax + 0.40, y + 0.885, az),
+                Vec3::new(0.12, 0.048, 0.11),
+                IRON,
+            );
+            b.cuboid_c(
+                Vec3::new(ax + 0.49, y + 0.885, az),
+                Vec3::new(0.09, 0.030, 0.06),
+                IRON,
+            );
+            b.force = None;
             table(b, int, r.x(0.2), r.z(0.82), y, 1.5, 0.7);
             barrel(b, int, r.x(0.9), r.z(0.75), y);
         }

@@ -312,6 +312,7 @@ fn main() -> AppExit {
         .add_plugins(bells::plugin)
         .add_plugins(ambience::plugin)
         .add_plugins(terrain::plugin)
+        .add_plugins(MaterialPlugin::<hut::SmokeMaterial>::default())
         .init_resource::<camera::FlyCamera>()
         .init_resource::<camera::CameraShake>()
         .init_resource::<player::JumpRequest>()
@@ -364,6 +365,7 @@ fn main() -> AppExit {
         .add_systems(
             Startup,
             (
+                hut::init_smoke_palette,
                 scene::spawn_camera,
                 scene::spawn_world_startup,
                 daynight::spawn_sky_discs,
