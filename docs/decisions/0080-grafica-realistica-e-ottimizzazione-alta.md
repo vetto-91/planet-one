@@ -2,7 +2,7 @@
 
 - Stato: accettato
 - Data: 2026-12-30
-- Versione: v0.0.99.1 (`feat/grafica-realistica`)
+- Versione: v0.0.100.0
 
 ## Contesto
 

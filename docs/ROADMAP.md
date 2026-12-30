@@ -128,6 +128,7 @@ Strategia: **vertical slice prima**. Una demo giocabile (1 quest, 1 NPC, 1 nemic
 | Atto I, secondarie (primo giro) | Sette secondarie della piana: Lauro e Rosa, il Corriere in Rosso, la Corazza di Ferro Bruno, Rocco e Brenno, la Cera d'Oro, la Bussola Gemella, Barnaba; mantello di giunchi, mappa di Barnaba, sassi parlanti (ADR 0078) | `v0.0.98.0` |
 | Atto I, eventi | I dodici eventi della piana con luogo, ora e meteo: Martino, la tettoia, il cervo bianco, la barca, la corda tesa, la quercia spaccata, il carretto del sale, i fuochi azzurri, la contesa, i funghi d'argento, il nascondiglio sul Rio, la campana nella nebbia; sette personaggi di passaggio (ADR 0079) | `v0.0.99.0` |
 | Atto I, suite dei copioni | Missioni, eventi, segreti, orizzonte e secondarie (con i bivi) coperti dai copioni; 34 foto di riferimento e teletrasporti riportati sul terreno | `v0.0.99.1` |
+| Grafica realistica PBR e preset Alto | Cielo atmosferico Rayleigh/Mie, ombre Gaussian e ContactShadows, mare Gerstner + Beer-Lambert, mappe PBR procedurali e bagnato dinamico, erba/chiome al vento su GPU, dettagli architettonici, armi scolpite, fumo volumetrico, fiamme multistrato, cinematica personaggi e +22–30% FPS sul preset Alto (ADR 0080) | `v0.0.100.0` |
 
 ## Backlog (fasi future, non ancora pianificate nel dettaglio)
 

@@ -4,6 +4,15 @@ Formato versione: `vMAJOR.MINOR.FEATURE.BUGFIX` (vedi [docs/VERSIONING.md](docs/
 
 ## In sviluppo
 
+## v0.0.100.0 — Grafica realistica PBR e ottimizzazione preset Alto (2026-12-30)
+
+Aggiornamento completo del comparto visivo e ottimizzazione per frame rate elevati sul preset Alto (ADR 0080), senza modifiche a trama, quest o meccaniche di gioco:
+- **Cielo atmosferico, luci, ombre e post-processing:** cupola `SkyDome` con diffusione Rayleigh/Mie in tempo reale, alba/tramonto dorati, sole con corona, luna 3D con crateri e fasi, cielo stellato rotante con Via Lattea e nuvole dinamiche su GPU; ombre solari Gaussian 4096×4096, `ContactShadows`, occlusione ambientale GTAO, nitidezza adattiva `CAS` e nebbia con diffusione Mie.
+- **Mare, battigia e corsi d'acqua:** onde analitiche multi-scala Gerstner + increspature capillari FBM senza griglia ripetuta, colore per profondità Beer-Lambert, riflessi di Fresnel, frangenti costieri animati con sabbia bagnata e ruscello con caustiche solari.
+- **Materiali PBR procedurali, vegetazione e vento su GPU:** mappe normal/ARM mipmappate (anisotropico 16×, solo GPU) per sentieri con ciottoli, cortecce, chiome e manti di lana/pelo; bagnato dinamico sotto la pioggia; erba arcuata 3D, fiori a 5 petali e massi stratificati mossi dal vento nel vertex shader a costo CPU zero.
+- **Architettura, oggetti, armi, animali, fuoco, fumo e animazioni:** tetti con sottogronda, mantovane e colmo, conci angolari in pietra, scuri falegnamati a Z, ferramenta delle porte, lampioni/torce/lanterne in ferro battuto, incudine su ceppo cerchiato, armi scolpite, galline e volatili anatomici; fumo volumetrico morbido (`SmokePalette` senza allocazioni a runtime), falò e forgia multistrato; transizioni d'animazione contestuali, piega in curva, ammortizzamento all'atterraggio, respiro e sguardo procedurale degli abitanti.
+- **Prestazioni sul preset Alto (1080p):** +22–30% di FPS nelle scene serali e interne più pesanti grazie a fusione delle mesh statiche, LOD delle rocce lontane, taglio delle viste d'ombra ridondanti e filtro degli aggiornamenti per-frame.
+
 ## v0.0.99.1 — Atto I, la suite dei copioni (2026-12-05)
 
 La suite dell'Atto I ora copre tutte le missioni, gli eventi, i segreti, l'orizzonte e le secondarie:
