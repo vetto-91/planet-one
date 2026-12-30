@@ -121,19 +121,18 @@ impl MaterialExtension for StreamFlow {
     }
 }
 
-/// Il mare è trasparente fino a `SEA_CLEAR_M` metri dalla camera e opaco da `SEA_OPAQUE_M`:
-/// la camera sta qualche metro dietro al giocatore, quindi il fondale si vede fino a una
-/// decina di metri da lui.
-pub const SEA_CLEAR_M: f32 = 4.0;
-/// Lato (m) di una piastrella delle onde sul mare.
-const SEA_WAVE_TILE_M: f32 = 8.0;
-pub const SEA_OPAQUE_M: f32 = 14.0;
+/// Il mare è trasparente vicino alla riva e diventa progressivamente opaco entro `SEA_OPAQUE_M`,
+/// così il fondale sabbioso traspare sul bagnasciuga senza mai mostrarsi al largo (ADR 0061).
+pub const SEA_CLEAR_M: f32 = 5.0;
+/// Lato (m) della piastrella base sul mare (le onde principali sono analitiche in spazio mondo).
+const SEA_WAVE_TILE_M: f32 = 19.0;
+pub const SEA_OPAQUE_M: f32 = 22.0;
 
 impl DistanceFade {
-    /// Il mare: l'alfa del materiale vicino, opaco lontano.
+    /// Il mare: trasparenza per profondità e Fresnel da vicino, opaco lontano (`params.z` = moto onde).
     pub fn sea() -> Self {
         Self {
-            params: Vec4::new(SEA_CLEAR_M, SEA_OPAQUE_M, 0.0, 0.0),
+            params: Vec4::new(SEA_CLEAR_M, SEA_OPAQUE_M, 1.0, 0.0),
         }
     }
 
@@ -141,6 +140,13 @@ impl DistanceFade {
     pub fn horizon(edge: f32) -> Self {
         Self {
             params: Vec4::new(SEA_LEVEL, edge, 0.0, 1.0),
+        }
+    }
+
+    /// Schiuma di battigia e frangenti costieri animati (`params.x` = moto onde).
+    pub fn foam() -> Self {
+        Self {
+            params: Vec4::new(1.0, 0.0, 0.0, 2.0),
         }
     }
 }
@@ -553,7 +559,8 @@ pub fn update_terrain(
     let ocean = flood_ocean(&field, SEA_LEVEL);
     let shore_mask = flood_ocean(&field, SHORE_LEVEL);
     let sand_w = sand_weights(&field, &ocean);
-    let sand_mesh = build_sand_mesh(&mesh, &sand_w);
+    let mut sand_mesh = build_sand_mesh(&mesh, &sand_w);
+    tint_wet_shore_sand(&mut sand_mesh);
     let (paved, paths): (Vec<Road>, Vec<Road>) =
         vil.spec.roads.iter().cloned().partition(|r| !r.dirt);
     let road_w = road_weights(&field, &paved);
@@ -833,16 +840,21 @@ pub fn update_terrain(
         TerrainExtra,
         crate::water::ShoreFoam,
         Mesh3d(meshes.add(gpu(foam_mesh))),
-        MeshMaterial3d(materials.add(StandardMaterial {
-            base_color: Color::srgba(0.95, 0.97, 1.0, 0.6),
-            alpha_mode: AlphaMode::Blend,
-            // Dopo il mare: la schiuma è piatta sull'acqua, il mare ha il centro della mesh alzato
-            // alla quota degli strati del terreno (`build_sea_mesh`); il bias recupera la
-            // differenza.
-            depth_bias: 5.0 + foam_lift,
-            perceptual_roughness: 0.6,
-            unlit: false,
-            ..Default::default()
+        MeshMaterial3d(fade_materials.add(FadeMaterial {
+            base: StandardMaterial {
+                base_color: Color::srgba(0.95, 0.97, 1.0, 0.9),
+                alpha_mode: AlphaMode::Blend,
+                // Dopo il mare: la schiuma è piatta sull'acqua, il mare ha il centro della mesh alzato
+                // alla quota degli strati del terreno (`build_sea_mesh`); il bias recupera la
+                // differenza.
+                depth_bias: 5.0 + foam_lift,
+                perceptual_roughness: 0.75,
+                unlit: false,
+                cull_mode: None,
+                double_sided: true,
+                ..Default::default()
+            },
+            extension: DistanceFade::foam(),
         })),
         Transform::default(),
         Visibility::default(),
@@ -1285,29 +1297,100 @@ fn cliff_fence(field: &Field, island: &crate::water::IslandSpec) -> Vec<bool> {
 }
 
 /// Schiuma: una striscia sul mare lungo la riva, alta sul livello dell'acqua.
+/// Distanza in celle di mare dalla terraferma più vicina (`0` a terra, fino a `max_cells`).
+fn ocean_shore_cells(n: usize, ocean: &[bool], max_cells: u16) -> Vec<u16> {
+    let mut dist = vec![u16::MAX; n * n];
+    let mut queue = std::collections::VecDeque::new();
+    for (i, is_sea) in ocean.iter().enumerate() {
+        if !*is_sea {
+            dist[i] = 0;
+            queue.push_back(i);
+        }
+    }
+    while let Some(i) = queue.pop_front() {
+        let d = dist[i];
+        if d >= max_cells {
+            continue;
+        }
+        let (x, z) = (i % n, i / n);
+        let mut visit = |j: usize| {
+            if dist[j] == u16::MAX {
+                dist[j] = d + 1;
+                queue.push_back(j);
+            }
+        };
+        if x > 0 {
+            visit(i - 1);
+        }
+        if x + 1 < n {
+            visit(i + 1);
+        }
+        if z > 0 {
+            visit(i - n);
+        }
+        if z + 1 < n {
+            visit(i + n);
+        }
+    }
+    dist
+}
+
+/// Scurisce dolcemente la fascia di sabbia bagnata lambita dalle onde lungo il bagnasciuga.
+fn tint_wet_shore_sand(mesh: &mut Mesh) {
+    let Some(VertexAttributeValues::Float32x3(positions)) =
+        mesh.attribute(Mesh::ATTRIBUTE_POSITION)
+    else {
+        return;
+    };
+    let wets: Vec<f32> = positions
+        .iter()
+        .map(|p| 1.0 - smooth(SEA_LEVEL - 0.12, SEA_LEVEL + 0.62, p[1]))
+        .collect();
+    if let Some(VertexAttributeValues::Float32x4(colors)) =
+        mesh.attribute_mut(Mesh::ATTRIBUTE_COLOR)
+    {
+        for (c, wet) in colors.iter_mut().zip(wets) {
+            c[0] = 1.0 - 0.42 * wet;
+            c[1] = 1.0 - 0.45 * wet;
+            c[2] = 1.0 - 0.49 * wet;
+        }
+    }
+}
+
 fn build_foam_mesh(terrain: &Mesh, field: &Field, ocean: &[bool]) -> Mesh {
     let n = field.n;
+    let st = step();
+    let max_cells = (8.0 / st).ceil() as u16;
+    let dist_cells = ocean_shore_cells(n, ocean, max_cells);
     let weights: Vec<f32> = (0..n * n)
         .map(|i| {
-            if !ocean[i] {
+            let c = dist_cells[i];
+            if c == u16::MAX {
                 return 0.0;
             }
-            let (x, z) = (i % n, i / n);
-            let near_land = (x.saturating_sub(3)..=(x + 3).min(n - 1))
-                .any(|xx| (z.saturating_sub(3)..=(z + 3).min(n - 1)).any(|zz| !ocean[zz * n + xx]));
-            if !near_land {
-                return 0.0;
-            }
-            0.5 + 0.5 * noise2(x as f32 * 0.45, z as f32 * 0.45)
+            let d = c as f32 * st;
+            // Copre la fascia costiera fino a ~7.5 m dal bagnasciuga per ospitare risacca e frangenti.
+            1.0 - smooth(4.5, 7.8, d)
         })
         .collect();
     let mut mesh = build_sand_mesh(terrain, &weights);
+    let mut uv_b: Vec<[f32; 2]> = Vec::new();
     if let Some(VertexAttributeValues::Float32x3(positions)) =
         mesh.attribute_mut(Mesh::ATTRIBUTE_POSITION)
     {
+        let half = size() / 2.0;
+        uv_b.reserve(positions.len());
         for p in positions.iter_mut() {
+            let ix = ((p[0] + half) / st).round().clamp(0.0, (n - 1) as f32) as usize;
+            let iz = ((p[2] + half) / st).round().clamp(0.0, (n - 1) as f32) as usize;
+            let c = dist_cells[iz * n + ix];
+            let d = if c == u16::MAX { 8.0 } else { c as f32 * st };
+            uv_b.push([d, 0.0]);
             p[1] = SEA_LEVEL + 0.03;
         }
+    }
+    if !uv_b.is_empty() {
+        mesh.insert_attribute(Mesh::ATTRIBUTE_UV_1, uv_b);
     }
     mesh
 }
@@ -1764,18 +1847,35 @@ fn build_sea_mesh(field: &Field, ocean: &[bool]) -> Mesh {
         idx.extend([b, b + 2, b + 1, b, b + 3, b + 2]);
     };
     let w = |i: usize| -size() / 2.0 + i as f32 * 2.0 * step();
+    let st = step();
+    let half = size() / 2.0;
+    let max_shore = (16.0 / st).ceil() as u16;
+    let shore_cells = ocean_shore_cells(n, ocean, max_shore);
+    let is_shallow = |gx: usize, gz: usize| {
+        let idx_c = gz * n + gx;
+        shore_cells[idx_c] != u16::MAX || (SEA_LEVEL - field.h[idx_c]) < 9.5
+    };
     for bz in 0..blocks {
         let mut run: Option<usize> = None;
         for bx in 0..=blocks {
             let sea = bx < blocks
                 && (0..3).any(|dz| (0..3).any(|dx| ocean[(2 * bz + dz) * n + 2 * bx + dx]));
-            match (sea, run) {
-                (true, None) => run = Some(bx),
-                (false, Some(r0)) => {
+            let split =
+                sea && (0..3).any(|dz| (0..3).any(|dx| is_shallow(2 * bx + dx, 2 * bz + dz)));
+            if split {
+                if let Some(r0) = run.take() {
                     quad(w(r0), w(bz), w(bx), w(bz + 1));
-                    run = None;
                 }
-                _ => {}
+                quad(w(bx), w(bz), w(bx + 1), w(bz + 1));
+            } else {
+                match (sea, run) {
+                    (true, None) => run = Some(bx),
+                    (false, Some(r0)) => {
+                        quad(w(r0), w(bz), w(bx), w(bz + 1));
+                        run = None;
+                    }
+                    _ => {}
+                }
             }
         }
     }
@@ -1806,9 +1906,29 @@ fn build_sea_mesh(field: &Field, ocean: &[bool]) -> Mesh {
         .iter()
         .map(|p| [p[0] / SEA_WAVE_TILE_M, p[2] / SEA_WAVE_TILE_M])
         .collect();
+    // UV secondarie `(profondità_norm, distanza_riva_norm)` per il colore Beer-Lambert e i frangenti.
+    let uv_b: Vec<[f32; 2]> = pos
+        .iter()
+        .map(|p| {
+            let edge = p[0].abs().max(p[2].abs());
+            if edge > half - 0.01 {
+                return [1.0, 1.0];
+            }
+            let border = smooth(half - 9.0, half - 0.5, edge);
+            let depth = (SEA_LEVEL - field_height(field, Vec2::new(p[0], p[2]))).max(0.0);
+            let ix = ((p[0] + half) / st).round().clamp(0.0, (n - 1) as f32) as usize;
+            let iz = ((p[2] + half) / st).round().clamp(0.0, (n - 1) as f32) as usize;
+            let c = shore_cells[iz * n + ix];
+            let shore_d = if c == u16::MAX { 16.0 } else { c as f32 * st };
+            let dn = (depth / 9.5).clamp(0.0, 1.0);
+            let sn = (shore_d / 15.0).clamp(0.0, 1.0);
+            [dn + (1.0 - dn) * border, sn + (1.0 - sn) * border]
+        })
+        .collect();
     mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, pos);
     mesh.insert_attribute(Mesh::ATTRIBUTE_NORMAL, vec![[0.0, 1.0, 0.0]; count]);
     mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, uv);
+    mesh.insert_attribute(Mesh::ATTRIBUTE_UV_1, uv_b);
     mesh.insert_attribute(
         Mesh::ATTRIBUTE_TANGENT,
         vec![[1.0f32, 0.0, 0.0, 1.0]; count],

@@ -3059,10 +3059,10 @@ fn well_roof_hull() -> Vec<Vec3> {
 /// ma più trasparente e liscia, senza onde.
 pub fn clear_water_material() -> StandardMaterial {
     StandardMaterial {
-        base_color: Color::srgba(0.1, 0.3, 0.36, 0.55),
-        reflectance: 0.5,
+        base_color: Color::srgba(0.06, 0.24, 0.30, 0.64),
+        reflectance: 0.62,
         alpha_mode: AlphaMode::Blend,
-        perceptual_roughness: 0.08,
+        perceptual_roughness: 0.045,
         // Si vede anche da sotto (prima il pozzo, guardato dal basso, perdeva l'acqua).
         double_sided: true,
         cull_mode: None,

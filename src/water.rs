@@ -6,7 +6,6 @@
 use crate::terrain::SEA_LEVEL;
 use bevy::asset::RenderAssetUsages;
 use bevy::image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor};
-use bevy::math::Affine2;
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
@@ -664,77 +663,61 @@ pub struct StreamSurface;
 #[derive(Component)]
 pub struct ShoreFoam;
 
-/// Sistema: onde, corrente e schiuma; con le onde spente l'acqua resta ferma.
+/// Sistema: regola il moto di onde, corrente e schiuma sugli shader GPU (`globals.time`);
+/// i materiali vengono toccati solo quando cambia l'opzione `waves`, azzerando gli upload per frame.
 #[allow(clippy::type_complexity)]
-#[allow(clippy::too_many_arguments)]
 pub fn animate_water(
-    time: Res<Time>,
     settings: Res<crate::audio::AudioSettings>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
     mut sea_materials: ResMut<Assets<crate::terrain::FadeMaterial>>,
     sea: Query<&MeshMaterial3d<crate::terrain::FadeMaterial>, With<SeaSurface>>,
     mut stream_materials: ResMut<Assets<crate::terrain::StreamMaterial>>,
     stream: Query<&MeshMaterial3d<crate::terrain::StreamMaterial>, With<StreamSurface>>,
-    mut foam: Query<(&MeshMaterial3d<StandardMaterial>, &mut Visibility), With<ShoreFoam>>,
+    mut foam: Query<
+        (
+            &MeshMaterial3d<crate::terrain::FadeMaterial>,
+            &mut Visibility,
+        ),
+        With<ShoreFoam>,
+    >,
 ) {
     let on = settings.gfx.waves;
-    let t = time.elapsed_secs();
-    // I materiali tornano alla GPU solo se cambiano: con le onde spente restano fermi invece di
-    // ricaricarsi a ogni fotogramma (ADR 0056).
-    // Due moti sovrapposti: la corrente che scorre e un lento respiro della scala delle onde.
-    let sea_uv = if on {
-        let swell = 1.0 + 0.06 * (t * 0.35).sin();
-        Affine2::from_scale_angle_translation(
-            Vec2::splat(swell),
-            0.04 * (t * 0.1).sin(),
-            Vec2::new(t * 0.035, t * 0.022),
-        )
-    } else {
-        Affine2::IDENTITY
-    };
+    let speed = if on { 1.0 } else { 0.0 };
     for m in &sea {
         if sea_materials
             .get(&m.0)
-            .is_some_and(|m| m.base.uv_transform != sea_uv)
+            .is_some_and(|mat| mat.extension.params.z != speed)
             && let Some(mut mat) = sea_materials.get_mut(&m.0)
         {
-            mat.base.uv_transform = sea_uv;
+            mat.extension.params.z = speed;
         }
     }
-    let offset = if on {
-        Vec2::new(0.0, -t * 0.25)
-    } else {
-        Vec2::ZERO
-    };
-    // La corrente dello shader (schiuma che scende) va con le onde: spente, l'acqua è ferma.
     let flow = if on {
         crate::terrain::STREAM_FLOW
     } else {
         crate::terrain::STREAM_FLOW * Vec4::new(0.0, 1.0, 1.0, 1.0)
     };
-    let uv = Affine2::from_translation(offset);
     for m in &stream {
         if stream_materials
             .get(&m.0)
-            .is_some_and(|m| m.base.uv_transform != uv || m.extension.params != flow)
+            .is_some_and(|mat| mat.extension.params != flow)
             && let Some(mut mat) = stream_materials.get_mut(&m.0)
         {
-            mat.base.uv_transform = uv;
             mat.extension.params = flow;
         }
     }
+    let wanted_vis = if on {
+        Visibility::Inherited
+    } else {
+        Visibility::Hidden
+    };
     for (m, mut vis) in &mut foam {
-        let wanted = if on {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        };
-        if *vis != wanted {
-            *vis = wanted;
-        }
-        if on && let Some(mut mat) = materials.get_mut(&m.0) {
-            let alpha = 0.45 + 0.3 * (t * 0.7).sin();
-            mat.base_color = Color::srgba(0.95, 0.97, 1.0, alpha);
+        vis.set_if_neq(wanted_vis);
+        if sea_materials
+            .get(&m.0)
+            .is_some_and(|mat| mat.extension.params.x != speed)
+            && let Some(mut mat) = sea_materials.get_mut(&m.0)
+        {
+            mat.extension.params.x = speed;
         }
     }
 }
