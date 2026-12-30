@@ -132,7 +132,8 @@ fn token_options(cmd: &str, args: &[&str], index: usize, vocab: &Vocab) -> Vec<S
         ("volume", 0) => words(&["musica", "ambiente", "voci"]),
         ("scala", 0) => words(&["100", "75", "50"]),
         ("regione" | "region" | "viaggia", 0) => words(&["isola", "nord"]),
-        ("risveglio", 0) => words(&["nuovo", "eta", "classe", "nome"]),
+        ("risveglio", 0) => words(&["nuovo", "sesso", "eta", "classe", "nome"]),
+        ("risveglio", 1) if first == "sesso" => words(&["donna", "uomo"]),
         ("risveglio", 1) if first == "eta" => words(&["giovane", "adulto", "maturo"]),
         ("risveglio", 1) if first == "classe" => crate::character::Class::ALL
             .iter()

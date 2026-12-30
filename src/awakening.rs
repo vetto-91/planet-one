@@ -138,9 +138,10 @@ impl Default for Awakening {
     }
 }
 
-/// Una risposta ai pannelli data dalla shell (`risveglio eta <…>`, `risveglio classe <…>`, `risveglio nome <…>`).
+/// Una risposta ai pannelli data dalla shell (`risveglio sesso <…>`, `risveglio eta <…>`, `risveglio classe <…>`, `risveglio nome <…>`).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Request {
+    Sex(crate::character::Sex),
     Age(Age),
     Class(Class),
     Name(String),
@@ -441,6 +442,11 @@ fn answer(
     session: &mut crate::save::Session,
 ) -> bool {
     match request {
+        Request::Sex(sex) => {
+            character.sex = sex;
+            info!("[RISVEGLIO] sesso: {}", sex.key());
+            false
+        }
         Request::Age(age) => {
             character.age = age;
             character.awakening = character.awakening.max(1);
@@ -528,6 +534,21 @@ pub fn awakening_window(
                             "Il mare cancella le storie, ma non le primavere che hai sulle spalle. \
                              Che cosa vedi nell'acqua ferma?",
                         );
+                        ui.add_space(6.0);
+                        ui.horizontal(|ui| {
+                            ui.label(egui::RichText::new("Figura nell'acqua:").strong());
+                            for sex in crate::character::Sex::ALL {
+                                if ui
+                                    .selectable_label(
+                                        character.sex == sex,
+                                        egui::RichText::new(sex.name()).size(16.0).strong(),
+                                    )
+                                    .clicked()
+                                {
+                                    chosen = Some(Request::Sex(sex));
+                                }
+                            }
+                        });
                         ui.add_space(8.0);
                         for age in Age::ALL {
                             if ui
@@ -802,10 +823,20 @@ mod tests {
     #[test]
     fn the_answers_walk_through_the_awakening() {
         let mut c = Character::castaway();
+        assert_eq!(c.sex, crate::character::Sex::Female);
         let mut a = Awakening::default();
         let mut inv = Inventory::default();
         let mut p = crate::skills::Progress::default();
         let mut s = crate::save::Session::default();
+        assert!(!answer(
+            Request::Sex(crate::character::Sex::Male),
+            &mut c,
+            &mut a,
+            &mut inv,
+            &mut p,
+            &mut s
+        ));
+        assert_eq!(c.sex, crate::character::Sex::Male);
         assert!(answer(
             Request::Age(Age::Elder),
             &mut c,

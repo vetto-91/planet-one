@@ -176,6 +176,7 @@ fn pain_voice(
     time: Res<Time>,
     sounds: Res<FireSounds>,
     settings: Res<crate::audio::AudioSettings>,
+    character: Res<crate::character::Character>,
     mut wait: Local<f32>,
     mut last: Local<usize>,
 ) {
@@ -195,9 +196,16 @@ fn pain_voice(
     let n = clips.len();
     let pick = (*last + 1 + (time.elapsed_secs() * 7.3) as usize % (n - 1).max(1)) % n;
     *last = pick;
+    let speed = if character.sex == crate::character::Sex::Female {
+        1.30
+    } else {
+        1.0
+    };
     commands.spawn((
         AudioPlayer::new(clips[pick].clone()),
-        PlaybackSettings::DESPAWN.with_volume(Volume::Linear(settings.voice_volume)),
+        PlaybackSettings::DESPAWN
+            .with_volume(Volume::Linear(settings.voice_volume))
+            .with_speed(speed),
     ));
     let tag = if pain == Pain::Burn {
         "FUOCO"

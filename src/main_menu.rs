@@ -20,6 +20,8 @@ pub enum Screen {
 #[derive(Resource)]
 pub struct MenuUi {
     pub screen: Screen,
+    /// Protagonista scelta per la nuova partita (`Sex::Female` principale di base).
+    pub new_sex: crate::character::Sex,
     selected: Option<String>,
     saves: Vec<SaveEntry>,
     message: Option<String>,
@@ -34,6 +36,7 @@ impl Default for MenuUi {
     fn default() -> Self {
         Self {
             screen: Screen::Main,
+            new_sex: crate::character::Sex::Female,
             selected: None,
             saves: Vec::new(),
             message: None,
@@ -106,6 +109,7 @@ fn main_screen(
         }
         if big_button(ui, "Nuova partita", true) {
             menu.screen = Screen::New;
+            menu.new_sex = crate::character::Sex::Female;
             menu.message = None;
         }
         ui.add_space(8.0);
@@ -140,10 +144,25 @@ fn new_screen(ui: &mut egui::Ui, menu: &mut MenuUi) -> Option<Choice> {
         "Ti svegli su una spiaggia, tra rottami che non sai riconoscere. Non ricordi chi sei, \
          né quanti anni hai, né come ti chiami.",
     );
+    ui.add_space(10.0);
+    ui.horizontal(|ui| {
+        ui.label(egui::RichText::new("Protagonista:").strong());
+        for sex in crate::character::Sex::ALL {
+            if ui
+                .selectable_label(
+                    menu.new_sex == sex,
+                    egui::RichText::new(sex.name()).size(17.0).strong(),
+                )
+                .clicked()
+            {
+                menu.new_sex = sex;
+            }
+        }
+    });
     ui.add_space(12.0);
     ui.horizontal(|ui| {
         if ui.button("Svegliati").clicked() {
-            choice = Some(Choice::Start(Character::castaway()));
+            choice = Some(Choice::Start(Character::castaway_with_sex(menu.new_sex)));
         }
         if ui.button("Indietro").clicked() {
             menu.screen = Screen::Main;

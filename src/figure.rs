@@ -274,9 +274,55 @@ pub fn tick_corpses(
     }
 }
 
+/// Sistema: aggiorna dal vivo il modello 3D del protagonista (`giocatrice` / `giocatore`)
+/// quando cambia `Character::sex` (Nuova partita, Specchio della Marea, caricamento o shell).
+pub fn sync_player_model(
+    mut commands: Commands,
+    asset_server: Res<AssetServer>,
+    character: Res<crate::character::Character>,
+    mut visuals: Query<
+        (Entity, &mut ModelName, Option<&Children>),
+        With<crate::player::PlayerVisual>,
+    >,
+    models: Query<(), With<CharacterModel>>,
+    held: Query<Entity, With<crate::equipment::HeldItem>>,
+) {
+    let wanted = character.sex.model();
+    for (visual_entity, mut current, children) in &mut visuals {
+        if current.0 == wanted {
+            continue;
+        }
+        current.0 = wanted;
+        if let Some(children) = children {
+            for child in children.iter() {
+                if models.contains(child) {
+                    commands.entity(child).despawn();
+                }
+            }
+        }
+        for item in &held {
+            commands.entity(item).despawn();
+        }
+        commands
+            .entity(visual_entity)
+            .remove::<HandBones>()
+            .remove::<crate::animation::Animator>()
+            .with_children(|visual| {
+                spawn_character(visual, &asset_server, wanted);
+            });
+    }
+}
+
 pub fn plugin(app: &mut App) {
-    app.add_systems(Startup, load_character_anims)
-        .add_systems(Update, (attach_to_hands, model_fallback, tick_corpses));
+    app.add_systems(Startup, load_character_anims).add_systems(
+        Update,
+        (
+            sync_player_model,
+            attach_to_hands,
+            model_fallback,
+            tick_corpses,
+        ),
+    );
 }
 
 #[cfg(test)]
@@ -310,7 +356,7 @@ mod tests {
                 def.model
             );
         }
-        for model in ["giocatore", "viandante", "ladro"] {
+        for model in ["giocatrice", "giocatore", "viandante", "ladro"] {
             assert!(dir().join(format!("{model}.gltf")).exists(), "{model}");
         }
     }

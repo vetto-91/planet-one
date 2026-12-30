@@ -228,14 +228,16 @@ pub fn spawn(commands: &mut Commands, asset_server: &AssetServer) {
         ))
         .with_children(|body| {
             // Anche la rotazione del corpo visivo (`facing`, in FixedUpdate) va interpolata.
+            let default_model = crate::character::Sex::default().model();
             body.spawn((
                 PlayerVisual,
+                crate::figure::ModelName(default_model),
                 Transform::default(),
                 Visibility::default(),
                 TransformInterpolation,
             ))
             .with_children(|visual| {
-                crate::figure::spawn_character(visual, asset_server, "giocatore");
+                crate::figure::spawn_character(visual, asset_server, default_model);
             });
         });
 }

@@ -151,6 +151,7 @@ const HELP: &[(&str, &str)] = &[
     ),
     ("ferisci <danno>", "ferisce il compagno"),
     ("risveglio nuovo", "ricomincia il risveglio"),
+    ("risveglio sesso <donna|uomo>", "sceglie il protagonista"),
     ("risveglio eta <giovane|adulto|maturo>", "sceglie l'età"),
     ("risveglio classe <nome>", "sceglie l'indole"),
     ("risveglio nome <nome>", "sceglie il nome"),
@@ -1467,6 +1468,17 @@ fn run(cmd: Cmd, shell: &mut Shell, ctx: &mut ShellCtx) {
                     shell.say("sei di nuovo un naufrago sulla spiaggia");
                     None
                 }
+                "sesso" => match crate::character::Sex::parse(rest) {
+                    Some(sex) => {
+                        ctx.character.sex = sex;
+                        shell.say(format!("protagonista: {}", sex.name()));
+                        None
+                    }
+                    None => {
+                        shell.say("uso: risveglio sesso <donna|uomo>");
+                        None
+                    }
+                },
                 "eta" => crate::character::Age::parse(rest).map(Request::Age),
                 "classe" => crate::character::Class::ALL
                     .into_iter()
@@ -1474,7 +1486,9 @@ fn run(cmd: Cmd, shell: &mut Shell, ctx: &mut ShellCtx) {
                     .map(Request::Class),
                 "nome" if !rest.trim().is_empty() => Some(Request::Name(rest.trim().to_string())),
                 _ => {
-                    shell.say("uso: risveglio nuovo|eta <età>|classe <classe>|nome <nome>");
+                    shell.say(
+                        "uso: risveglio nuovo|sesso <donna|uomo>|eta <età>|classe <classe>|nome <nome>",
+                    );
                     None
                 }
             };
