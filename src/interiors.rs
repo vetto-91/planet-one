@@ -553,27 +553,134 @@ fn shelf(b: &mut B, int: &mut Interior, x: f32, z: f32, y: f32, lx: f32, facing:
 }
 
 pub(crate) fn barrel(b: &mut B, int: &mut Interior, x: f32, z: f32, y: f32) {
-    solid(
-        b,
-        int,
-        Vec3::new(x, y + 0.42, z),
-        Vec3::new(0.62, 0.84, 0.62),
-        WOOD,
-    );
-    for hy in [0.18, 0.66] {
-        b.cuboid_c(Vec3::new(x, y + hy, z), Vec3::new(0.66, 0.05, 0.66), IRON);
+    // Collisione invariata per percorsi e appoggi; mesh a doghe bombate a 12 facce e cerchi di ferro.
+    int.furniture
+        .push((Vec3::new(x, y + 0.42, z), Vec3::new(0.62, 0.84, 0.62)));
+    let sides = 12usize;
+    let rings = [
+        (0.0f32, 0.255f32),
+        (0.16, 0.295),
+        (0.42, 0.322),
+        (0.68, 0.295),
+        (0.84, 0.255),
+    ];
+    for seg in 0..sides {
+        let a0 = seg as f32 / sides as f32 * std::f32::consts::TAU;
+        let a1 = (seg + 1) as f32 / sides as f32 * std::f32::consts::TAU;
+        let (c0, s0) = (a0.cos(), a0.sin());
+        let (c1, s1) = (a1.cos(), a1.sin());
+        let stave_col = if seg % 2 == 0 {
+            WOOD
+        } else {
+            [WOOD[0] * 0.91, WOOD[1] * 0.91, WOOD[2] * 0.91, 1.0]
+        };
+        let hint = Vec3::new((c0 + c1) * 0.5, 0.0, (s0 + s1) * 0.5);
+        for w in rings.windows(2) {
+            let (y0, r0) = (y + w[0].0, w[0].1);
+            let (y1, r1) = (y + w[1].0, w[1].1);
+            b.quad(
+                Vec3::new(x + c0 * r0, y0, z + s0 * r0),
+                Vec3::new(x + c1 * r0, y0, z + s1 * r0),
+                Vec3::new(x + c1 * r1, y1, z + s1 * r1),
+                Vec3::new(x + c0 * r1, y1, z + s0 * r1),
+                hint,
+                stave_col,
+            );
+        }
+        // Fondi leggermente incassati entro il bordo delle doghe.
+        let top_y = y + 0.815;
+        let bot_y = y + 0.025;
+        let rt = 0.245;
+        b.tri(
+            Vec3::new(x, top_y, z),
+            Vec3::new(x + c0 * rt, top_y, z + s0 * rt),
+            Vec3::new(x + c1 * rt, top_y, z + s1 * rt),
+            Vec3::Y,
+            WOOD_DARK,
+        );
+        b.tri(
+            Vec3::new(x, bot_y, z),
+            Vec3::new(x + c1 * rt, bot_y, z + s1 * rt),
+            Vec3::new(x + c0 * rt, bot_y, z + s0 * rt),
+            Vec3::NEG_Y,
+            WOOD_DARK,
+        );
+        // Quattro cerchi di ferro battuto avvolti attorno alla pancia.
+        for (hy, hr) in [
+            (0.11f32, 0.285f32),
+            (0.28, 0.316),
+            (0.56, 0.316),
+            (0.73, 0.285),
+        ] {
+            let yh0 = y + hy - 0.018;
+            let yh1 = y + hy + 0.018;
+            b.quad(
+                Vec3::new(x + c0 * hr, yh0, z + s0 * hr),
+                Vec3::new(x + c1 * hr, yh0, z + s1 * hr),
+                Vec3::new(x + c1 * hr, yh1, z + s1 * hr),
+                Vec3::new(x + c0 * hr, yh1, z + s0 * hr),
+                hint,
+                IRON,
+            );
+        }
     }
     container(int, Vec3::new(x, y + 0.94, z), ContainerKind::Barrel);
 }
 
 pub(crate) fn crate_box(b: &mut B, int: &mut Interior, x: f32, z: f32, y: f32, size: f32) {
-    solid(
-        b,
-        int,
-        Vec3::new(x, y + size / 2.0, z),
-        Vec3::splat(size),
-        WOOD,
-    );
+    let center = Vec3::new(x, y + size / 2.0, z);
+    // Corpo interno di assi + listelli angolari in rilievo e traverse diagonali da imballo.
+    b.cuboid_c(center, Vec3::splat(size * 0.95), WOOD);
+    int.furniture.push((center, Vec3::splat(size)));
+    let rail = (size * 0.095).max(0.042);
+    let half = size * 0.5 - rail * 0.38;
+    // Quattro montanti verticali d'angolo.
+    for sx in [-1.0f32, 1.0] {
+        for sz in [-1.0f32, 1.0] {
+            b.cuboid_c(
+                Vec3::new(x + sx * half, center.y, z + sz * half),
+                Vec3::new(rail, size, rail),
+                WOOD_DARK,
+            );
+        }
+    }
+    // Cornici orizzontali superiore e inferiore + diagonali sulle facce laterali.
+    for sy in [-1.0f32, 1.0] {
+        let ry = center.y + sy * (size * 0.5 - rail * 0.5);
+        for sz in [-1.0f32, 1.0] {
+            b.cuboid_c(
+                Vec3::new(x, ry, z + sz * half),
+                Vec3::new(size, rail, rail),
+                WOOD_DARK,
+            );
+        }
+        for sx in [-1.0f32, 1.0] {
+            b.cuboid_c(
+                Vec3::new(x + sx * half, ry, z),
+                Vec3::new(rail, rail, size - rail * 1.6),
+                WOOD_DARK,
+            );
+        }
+    }
+    let diag = (size - rail * 1.8).max(0.1) * 1.28;
+    let rot_z = Quat::from_rotation_z(std::f32::consts::FRAC_PI_4);
+    let rot_x = Quat::from_rotation_x(std::f32::consts::FRAC_PI_4);
+    for sz in [-1.0f32, 1.0] {
+        b.cuboid_rot(
+            Vec3::new(x, center.y, z + sz * (size * 0.485)),
+            Vec3::new(diag, rail * 0.78, rail * 0.55),
+            rot_z,
+            WOOD_DARK,
+        );
+    }
+    for sx in [-1.0f32, 1.0] {
+        b.cuboid_rot(
+            Vec3::new(x + sx * (size * 0.485), center.y, z),
+            Vec3::new(rail * 0.55, rail * 0.78, diag),
+            rot_x,
+            WOOD_DARK,
+        );
+    }
     container(int, Vec3::new(x, y + size + 0.08, z), ContainerKind::Crate);
 }
 

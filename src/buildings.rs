@@ -527,17 +527,38 @@ impl B {
                 Vec3::new(sv, 1.0, 0.0)
             }
         };
+        let th = Vec3::Y * 0.055;
         for (vs, sv) in [(b1, 1.0), (b0, -1.0)] {
+            let (e0, e1, r1, r0) = (p(a0, y0, vs), p(a1, y0, vs), p(a1, yr, vc), p(a0, yr, vc));
+            self.quad(e0, e1, r1, r0, dir(sv), roof);
+            // Sottotetto in legno e mantovana di gronda/frontespizio per dare spessore reale alla falda.
+            self.quad(e0 - th, e1 - th, r1 - th, r0 - th, -dir(sv), TIMBER);
             self.quad(
-                p(a0, y0, vs),
-                p(a1, y0, vs),
-                p(a1, yr, vc),
-                p(a0, yr, vc),
-                dir(sv),
-                roof,
+                e0 - th,
+                e1 - th,
+                e1,
+                e0,
+                if ridge_x {
+                    Vec3::new(0.0, 0.0, sv)
+                } else {
+                    Vec3::new(sv, 0.0, 0.0)
+                },
+                TIMBER,
             );
-            self.snow_tri(p(a0, y0, vs), p(a1, y0, vs), p(a1, yr, vc));
-            self.snow_tri(p(a0, y0, vs), p(a1, yr, vc), p(a0, yr, vc));
+            let end_n = |s: f32| {
+                if ridge_x {
+                    Vec3::new(s, 0.0, 0.0)
+                } else {
+                    Vec3::new(0.0, 0.0, s)
+                }
+            };
+            self.quad(e0 - th, r0 - th, r0, e0, end_n(-1.0), TIMBER);
+            self.quad(e1 - th, r1 - th, r1, e1, end_n(1.0), TIMBER);
+            self.snow_tri(e0, e1, r1);
+            self.snow_tri(e0, e1, r1);
+            let _ = e0;
+            self.snow.pop();
+            self.snow_tri(e0, r1, r0);
             self.slabs.push(roof_slab(
                 p((a0 + a1) / 2.0, y0, vs),
                 p((a0 + a1) / 2.0, yr, vc),
@@ -545,6 +566,19 @@ impl B {
                 a1 - a0,
             ));
         }
+        // Colmo di copertura lungo la cresta del tetto e testa dell'arcareccio.
+        let ridge_size = if ridge_x {
+            Vec3::new(a1 - a0 + 0.04, 0.09, 0.16)
+        } else {
+            Vec3::new(0.16, 0.09, a1 - a0 + 0.04)
+        };
+        self.cuboid_c(p((a0 + a1) / 2.0, yr + 0.02, vc), ridge_size, roof);
+        let purlin_size = if ridge_x {
+            Vec3::new(a1 - a0 + 0.14, 0.11, 0.11)
+        } else {
+            Vec3::new(0.11, 0.11, a1 - a0 + 0.14)
+        };
+        self.cuboid_c(p((a0 + a1) / 2.0, yr - 0.06, vc), purlin_size, TIMBER);
         let end = |s: f32| {
             if ridge_x {
                 Vec3::new(s, 0.0, 0.0)
@@ -1085,6 +1119,38 @@ fn house(
             for z in [hd + 0.01, -hd - 0.01] {
                 b.cuboid_c(Vec3::new(0.0, y, z), Vec3::new(w + 0.1, 0.16, 0.12), TIMBER);
             }
+        }
+    } else if wall != STONE {
+        // Case intonacate: cantonali di pietra squadrata alternata lungo i quattro spigoli.
+        let mut qy = 0.44;
+        let mut step_idx = 0usize;
+        while qy + 0.24 < wh - 0.05 {
+            let qh = 0.30;
+            let (long, short) = (0.34, 0.20);
+            let along_x = step_idx.is_multiple_of(2);
+            let (sx, sz) = if along_x {
+                (long, short)
+            } else {
+                (short, long)
+            };
+            for (cx, cz, dx, dz) in [
+                (-hw, -hd, 1.0f32, 1.0f32),
+                (hw, -hd, -1.0, 1.0),
+                (-hw, hd, 1.0, -1.0),
+                (hw, hd, -1.0, -1.0),
+            ] {
+                b.cuboid_c(
+                    Vec3::new(
+                        cx + dx * (sx * 0.5 - 0.025),
+                        qy + qh * 0.5,
+                        cz + dz * (sz * 0.5 - 0.025),
+                    ),
+                    Vec3::new(sx, qh, sz),
+                    STONE,
+                );
+            }
+            qy += qh + 0.03;
+            step_idx += 1;
         }
     }
     // Tetto ripido con il colmo lungo X (lato lungo): il sottotetto è abitabile.
@@ -1993,12 +2059,118 @@ fn stall(b: &mut B, int: &mut Interior, kind: &str) -> Vec<(Vec3, Vec3)> {
         Vec3::X,
         3.2,
     ));
-    // Merce sul bancone e casse dietro.
+    // Merce sul bancone ( cassette di legno con frutta, pesce su ghiaccio o mazzi d'erbe e vasi) e casse dietro.
+    b.force = None;
+    let tray_wood: Col = [0.46, 0.32, 0.18, 1.0];
     for i in 0..6 {
         let x = -1.1 + 0.44 * i as f32;
-        b.cuboid_c(Vec3::new(x, 1.12, 0.45), Vec3::new(0.28, 0.2, 0.28), goods);
+        // Cassetta bassa da mercato con bordini.
+        b.cuboid_c(
+            Vec3::new(x, 1.04, 0.45),
+            Vec3::new(0.36, 0.04, 0.38),
+            tray_wood,
+        );
+        for sx in [-0.17f32, 0.17] {
+            b.cuboid_c(
+                Vec3::new(x + sx, 1.09, 0.45),
+                Vec3::new(0.025, 0.08, 0.38),
+                tray_wood,
+            );
+        }
+        for sz in [-0.18f32, 0.18] {
+            b.cuboid_c(
+                Vec3::new(x, 1.09, 0.45 + sz),
+                Vec3::new(0.33, 0.08, 0.025),
+                tray_wood,
+            );
+        }
+        b.force = Some(Mat::Plain);
+        match kind {
+            "bancarella-frutta" => {
+                let fruit_col = match i % 3 {
+                    0 => [0.80, 0.16, 0.14, 1.0], // mele rosse
+                    1 => [0.90, 0.62, 0.14, 1.0], // agrumi / pere dorate
+                    _ => [0.56, 0.72, 0.20, 1.0], // mele verdi
+                };
+                for (ox, oz, oy) in [
+                    (-0.08f32, -0.08f32, 1.11f32),
+                    (0.08, -0.07, 1.11),
+                    (-0.07, 0.08, 1.11),
+                    (0.08, 0.08, 1.11),
+                    (0.0, 0.0, 1.17),
+                ] {
+                    b.pyramid(
+                        Vec3::new(x + ox, oy - 0.04, 0.45 + oz),
+                        0.055,
+                        0.08,
+                        fruit_col,
+                    );
+                }
+            }
+            "bancarella-pesce" => {
+                // Letto di ghiaccio tritato + due pesci argentati per cassetta.
+                b.cuboid_c(
+                    Vec3::new(x, 1.075, 0.45),
+                    Vec3::new(0.31, 0.03, 0.33),
+                    [0.86, 0.92, 0.96, 1.0],
+                );
+                for side in [-0.075f32, 0.075] {
+                    let fish_c = if (i + (side > 0.0) as usize).is_multiple_of(2) {
+                        [0.62, 0.69, 0.76, 1.0]
+                    } else {
+                        [0.48, 0.56, 0.64, 1.0]
+                    };
+                    b.cuboid_c(
+                        Vec3::new(x + side, 1.11, 0.44),
+                        Vec3::new(0.065, 0.04, 0.22),
+                        fish_c,
+                    );
+                    b.cuboid_c(
+                        Vec3::new(x + side, 1.115, 0.57),
+                        Vec3::new(0.085, 0.02, 0.05),
+                        fish_c,
+                    );
+                }
+            }
+            _ => {
+                // Mazzi d'erbe aromatiche legati e vasetti di terracotta.
+                if i % 2 == 0 {
+                    let herb = if i == 0 {
+                        [0.28, 0.52, 0.22, 1.0]
+                    } else {
+                        [0.42, 0.58, 0.26, 1.0]
+                    };
+                    for ox in [-0.08f32, 0.0, 0.08] {
+                        b.cuboid_c(
+                            Vec3::new(x + ox, 1.12, 0.45),
+                            Vec3::new(0.065, 0.07, 0.26),
+                            herb,
+                        );
+                        b.cuboid_c(
+                            Vec3::new(x + ox, 1.125, 0.45),
+                            Vec3::new(0.072, 0.076, 0.03),
+                            [0.76, 0.64, 0.42, 1.0],
+                        );
+                    }
+                } else {
+                    for (ox, oz) in [(-0.07f32, -0.06f32), (0.08, 0.07)] {
+                        b.cuboid_c(
+                            Vec3::new(x + ox, 1.14, 0.45 + oz),
+                            Vec3::new(0.10, 0.14, 0.10),
+                            [0.68, 0.36, 0.22, 1.0],
+                        );
+                        b.cuboid_c(
+                            Vec3::new(x + ox, 1.22, 0.45 + oz),
+                            Vec3::new(0.07, 0.03, 0.07),
+                            [0.82, 0.72, 0.52, 1.0],
+                        );
+                    }
+                }
+            }
+        }
+        b.force = None;
     }
-    b.force = None;
+    let _ = goods;
     b.cuboid_c(
         Vec3::new(-0.9, 0.3, -0.8),
         Vec3::new(0.7, 0.6, 0.6),

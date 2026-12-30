@@ -304,9 +304,7 @@ pub fn sync_world_props(
     )));
     let back_mesh = meshes.add(crate::pbr::with_tangents(Cuboid::new(1.5, 0.36, 0.06)));
     let leg_mesh = meshes.add(crate::pbr::with_tangents(Cuboid::new(0.08, 0.7, 0.08)));
-    let pole_mesh = meshes.add(crate::pbr::with_tangents(Cylinder::new(0.06, 3.4)));
-    let base_mesh = meshes.add(crate::pbr::with_tangents(Cylinder::new(0.15, 0.7)));
-    let lantern_mesh = meshes.add(Cuboid::new(0.28, 0.4, 0.28));
+    let (lamp_frame_mesh, lamp_glass_mesh) = street_lamp_meshes(&mut meshes);
     // Lampadario delle stanze (segnalazione 2026-11-28_20-28-23: la luce c'era, l'oggetto no):
     // anello di ferro con quattro candele, appeso a una catena che sale fin dentro il soffitto.
     let chandelier = Chandelier {
@@ -342,7 +340,6 @@ pub fn sync_world_props(
     ));
     let mut sign_mats: std::collections::HashMap<String, Handle<StandardMaterial>> =
         std::collections::HashMap::new();
-    let cap_mesh = meshes.add(crate::pbr::with_tangents(Cone::new(0.26, 0.22)));
 
     let building_mat = materials.add(StandardMaterial {
         base_color: Color::WHITE,
@@ -370,9 +367,9 @@ pub fn sync_world_props(
         ..default()
     });
     let (mut spawned, mut skipped) = (0usize, 0usize);
-    let door_mesh_cache: &mut Vec<(f32, f32, Handle<Mesh>)> = &mut Vec::new();
+    let door_mesh_cache: &mut Vec<(f32, f32, Handle<Mesh>, Handle<Mesh>)> = &mut Vec::new();
     let shutter_mats: &mut Vec<([f32; 4], Handle<StandardMaterial>)> = &mut Vec::new();
-    let shutter_mesh = meshes.add(Cuboid::new(0.33, 0.9, 0.04));
+    let shutter_mesh = meshes.add(carpentered_shutter_mesh());
     // Vetri delle finestre delle case: un poco più grandi del vano, i bordi restano nel muro.
     let window_size = crate::buildings::WINDOW_SIZE;
     let pane_mesh = meshes.add(Cuboid::new(
@@ -672,10 +669,15 @@ pub fn sync_world_props(
                         {
                             Some((_, m)) => m.clone(),
                             None => {
-                                let m = mat(
-                                    &mut materials,
-                                    Color::srgb(win.shutter[0], win.shutter[1], win.shutter[2]),
-                                );
+                                let base_planks = materials.get(&wood).cloned().unwrap_or_default();
+                                let m = materials.add(StandardMaterial {
+                                    base_color: Color::srgb(
+                                        (win.shutter[0] * 1.45).min(1.3),
+                                        (win.shutter[1] * 1.45).min(1.3),
+                                        (win.shutter[2] * 1.45).min(1.3),
+                                    ),
+                                    ..base_planks
+                                });
                                 shutter_mats.push((win.shutter, m.clone()));
                                 m
                             }
@@ -969,16 +971,17 @@ pub fn sync_world_props(
                             Vec3::ZERO
                         };
                         let (w, h) = (door.width / leaves as f32, door.height);
-                        let leaf = match door_mesh_cache.iter().find(|(a, b, _)| *a == w && *b == h)
-                        {
-                            Some((_, _, m)) => m.clone(),
-                            None => {
-                                let m =
-                                    meshes.add(crate::pbr::with_tangents(Cuboid::new(w, h, 0.07)));
-                                door_mesh_cache.push((w, h, m.clone()));
-                                m
-                            }
-                        };
+                        let (leaf, fittings) =
+                            match door_mesh_cache.iter().find(|(a, b, ..)| *a == w && *b == h) {
+                                Some((_, _, m, f)) => (m.clone(), f.clone()),
+                                None => {
+                                    let m = meshes
+                                        .add(crate::pbr::with_tangents(Cuboid::new(w, h, 0.07)));
+                                    let f = meshes.add(door_iron_fittings_mesh(w, h));
+                                    door_mesh_cache.push((w, h, m.clone(), f.clone()));
+                                    (m, f)
+                                }
+                            };
                         // Lo stato sta al centro del vano: si usa da fuori e da dentro.
                         let state = c
                             .spawn((
@@ -1030,6 +1033,12 @@ pub fn sync_world_props(
                                     Mesh3d(leaf.clone()),
                                     MeshMaterial3d(wood.clone()),
                                     Transform::from_translation(mid),
+                                ));
+                                d.spawn((
+                                    Mesh3d(fittings.clone()),
+                                    MeshMaterial3d(iron.clone()),
+                                    Transform::from_translation(mid)
+                                        .with_scale(Vec3::new(along, 1.0, 1.0)),
                                 ));
                                 d.spawn((
                                     crate::hut::DoorCollider,
@@ -1354,28 +1363,16 @@ pub fn sync_world_props(
                             // 2026-11-19_20-41-42). Le ombre restano a chi passa nella luce.
                             use bevy::light::NotShadowCaster;
                             c.spawn((
-                                Mesh3d(base_mesh.clone()),
+                                Mesh3d(lamp_frame_mesh.clone()),
                                 MeshMaterial3d(iron.clone()),
-                                Transform::from_xyz(0.0, -0.05, 0.0),
-                                NotShadowCaster,
-                            ));
-                            c.spawn((
-                                Mesh3d(pole_mesh.clone()),
-                                MeshMaterial3d(iron.clone()),
-                                Transform::from_xyz(0.0, 1.3, 0.0),
+                                Transform::default(),
                                 NotShadowCaster,
                             ));
                             c.spawn((
                                 LampBulb(bulb_mat.clone()),
-                                Mesh3d(lantern_mesh.clone()),
+                                Mesh3d(lamp_glass_mesh.clone()),
                                 MeshMaterial3d(bulb_mat.clone()),
-                                Transform::from_xyz(0.0, 3.15, 0.0),
-                                NotShadowCaster,
-                            ));
-                            c.spawn((
-                                Mesh3d(cap_mesh.clone()),
-                                MeshMaterial3d(iron.clone()),
-                                Transform::from_xyz(0.0, 3.46, 0.0),
+                                Transform::default(),
                                 NotShadowCaster,
                             ));
                             c.spawn((
@@ -1406,6 +1403,256 @@ pub fn sync_world_props(
     info!("[PROPS] oggetti veri creati: {spawned} (alberi saltati: {skipped})");
     *built = (Some(dbg.revision()), spawned);
     homes.built = true;
+}
+
+/// Unisce piccole primitive in una singola mesh dotata di UV e tangenti PBR.
+fn push_transformed_mesh(
+    out_pos: &mut Vec<[f32; 3]>,
+    out_nor: &mut Vec<[f32; 3]>,
+    out_uv: &mut Vec<[f32; 2]>,
+    out_idx: &mut Vec<u32>,
+    part: Mesh,
+    tf: Transform,
+) {
+    use bevy::mesh::{Indices, VertexAttributeValues};
+    let (Some(VertexAttributeValues::Float32x3(p)), Some(VertexAttributeValues::Float32x3(n))) = (
+        part.attribute(Mesh::ATTRIBUTE_POSITION),
+        part.attribute(Mesh::ATTRIBUTE_NORMAL),
+    ) else {
+        return;
+    };
+    let uvs = match part.attribute(Mesh::ATTRIBUTE_UV_0) {
+        Some(VertexAttributeValues::Float32x2(u)) => Some(u),
+        _ => None,
+    };
+    let base = out_pos.len() as u32;
+    for i in 0..p.len() {
+        let wp = tf.transform_point(Vec3::from_array(p[i]));
+        let wn = (tf.rotation * Vec3::from_array(n[i])).normalize_or(Vec3::Y);
+        out_pos.push(wp.to_array());
+        out_nor.push(wn.to_array());
+        out_uv.push(uvs.map_or([wp.x, wp.y], |u| u[i]));
+    }
+    match part.indices() {
+        Some(Indices::U32(ix)) => out_idx.extend(ix.iter().map(|i| base + *i)),
+        Some(Indices::U16(ix)) => out_idx.extend(ix.iter().map(|i| base + u32::from(*i))),
+        None => out_idx.extend(base..base + p.len() as u32),
+    }
+}
+
+fn finish_merged_prop(
+    pos: Vec<[f32; 3]>,
+    nor: Vec<[f32; 3]>,
+    uv: Vec<[f32; 2]>,
+    idx: Vec<u32>,
+) -> Mesh {
+    use bevy::asset::RenderAssetUsages;
+    use bevy::mesh::{Indices, PrimitiveTopology};
+    let mut m = Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    m.insert_attribute(Mesh::ATTRIBUTE_POSITION, pos);
+    m.insert_attribute(Mesh::ATTRIBUTE_NORMAL, nor);
+    m.insert_attribute(Mesh::ATTRIBUTE_UV_0, uv);
+    m.insert_indices(Indices::U32(idx));
+    let _ = m.generate_tangents();
+    m
+}
+
+/// Scuro in legno falegnamato con traverse orizzontali e saetta diagonale a Z.
+fn carpentered_shutter_mesh() -> Mesh {
+    let (mut p, mut n, mut u, mut ix) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    push_transformed_mesh(
+        &mut p,
+        &mut n,
+        &mut u,
+        &mut ix,
+        Cuboid::new(0.33, 0.90, 0.032).into(),
+        Transform::default(),
+    );
+    for y in [-0.33f32, 0.33] {
+        push_transformed_mesh(
+            &mut p,
+            &mut n,
+            &mut u,
+            &mut ix,
+            Cuboid::new(0.31, 0.065, 0.052).into(),
+            Transform::from_xyz(0.0, y, 0.0),
+        );
+    }
+    push_transformed_mesh(
+        &mut p,
+        &mut n,
+        &mut u,
+        &mut ix,
+        Cuboid::new(0.055, 0.68, 0.048).into(),
+        Transform::from_rotation(Quat::from_rotation_z(0.40)),
+    );
+    finish_merged_prop(p, n, u, ix)
+}
+
+/// Bandelle in ferro battuto, bocchetta e anello su entrambe le facce della porta.
+fn door_iron_fittings_mesh(w: f32, h: f32) -> Mesh {
+    let (mut p, mut n, mut u, mut ix) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    let strap_w = (w * 0.58).min(0.62);
+    let hinge_x = -w * 0.5 + strap_w * 0.5 + 0.01;
+    for y in [-h * 0.32, h * 0.32] {
+        push_transformed_mesh(
+            &mut p,
+            &mut n,
+            &mut u,
+            &mut ix,
+            Cuboid::new(strap_w, 0.055, 0.086).into(),
+            Transform::from_xyz(hinge_x, y, 0.0),
+        );
+        // Cardine cilindrico sul bordo della cerniera.
+        push_transformed_mesh(
+            &mut p,
+            &mut n,
+            &mut u,
+            &mut ix,
+            Cylinder::new(0.022, 0.11).into(),
+            Transform::from_xyz(-w * 0.5 + 0.012, y, 0.0),
+        );
+    }
+    // Piastra della serratura e anello su ambo i lati verso il bordo libero (+X).
+    let handle_x = w * 0.34;
+    push_transformed_mesh(
+        &mut p,
+        &mut n,
+        &mut u,
+        &mut ix,
+        Cuboid::new(0.075, 0.18, 0.088).into(),
+        Transform::from_xyz(handle_x, -0.04, 0.0),
+    );
+    for sz in [-0.056f32, 0.056] {
+        push_transformed_mesh(
+            &mut p,
+            &mut n,
+            &mut u,
+            &mut ix,
+            Torus::new(0.028, 0.042).into(),
+            Transform::from_xyz(handle_x, -0.05, sz)
+                .with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)),
+        );
+    }
+    finish_merged_prop(p, n, u, ix)
+}
+
+/// Lampione stradale in ferro battuto: basamento gradinato, stelo rastremato con collare,
+/// gabbia a quattro montanti, cappello piramidale con pinnacolo (una sola mesh) + nucleo vitreo.
+fn street_lamp_meshes(meshes: &mut Assets<Mesh>) -> (Handle<Mesh>, Handle<Mesh>) {
+    let (mut p, mut n, mut u, mut ix) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    // Basamento sagomato e fusto rastremato.
+    push_transformed_mesh(
+        &mut p,
+        &mut n,
+        &mut u,
+        &mut ix,
+        Cylinder::new(0.18, 0.42).into(),
+        Transform::from_xyz(0.0, -0.14, 0.0),
+    );
+    push_transformed_mesh(
+        &mut p,
+        &mut n,
+        &mut u,
+        &mut ix,
+        Cylinder::new(0.13, 0.46).into(),
+        Transform::from_xyz(0.0, 0.25, 0.0),
+    );
+    push_transformed_mesh(
+        &mut p,
+        &mut n,
+        &mut u,
+        &mut ix,
+        Cylinder::new(0.062, 1.45).into(),
+        Transform::from_xyz(0.0, 1.15, 0.0),
+    );
+    push_transformed_mesh(
+        &mut p,
+        &mut n,
+        &mut u,
+        &mut ix,
+        Cylinder::new(0.048, 1.15).into(),
+        Transform::from_xyz(0.0, 2.38, 0.0),
+    );
+    // Collari forgiati e mensola sotto la lanterna.
+    for (cy, cr) in [(0.50f32, 0.095f32), (1.85, 0.076), (2.88, 0.11)] {
+        push_transformed_mesh(
+            &mut p,
+            &mut n,
+            &mut u,
+            &mut ix,
+            Cylinder::new(cr, 0.06).into(),
+            Transform::from_xyz(0.0, cy, 0.0),
+        );
+    }
+    // Piatto inferiore, 4 montanti angolari inclinati della gabbia e cornice superiore.
+    push_transformed_mesh(
+        &mut p,
+        &mut n,
+        &mut u,
+        &mut ix,
+        Cuboid::new(0.24, 0.035, 0.24).into(),
+        Transform::from_xyz(0.0, 2.93, 0.0),
+    );
+    push_transformed_mesh(
+        &mut p,
+        &mut n,
+        &mut u,
+        &mut ix,
+        Cuboid::new(0.32, 0.035, 0.32).into(),
+        Transform::from_xyz(0.0, 3.36, 0.0),
+    );
+    for sx in [-1.0f32, 1.0] {
+        for sz in [-1.0f32, 1.0] {
+            let bot = Vec3::new(sx * 0.105, 2.94, sz * 0.105);
+            let top = Vec3::new(sx * 0.145, 3.35, sz * 0.145);
+            let mid = (bot + top) * 0.5;
+            let dir = (top - bot).normalize();
+            push_transformed_mesh(
+                &mut p,
+                &mut n,
+                &mut u,
+                &mut ix,
+                Cuboid::new(0.022, (top - bot).length(), 0.022).into(),
+                Transform::from_translation(mid)
+                    .with_rotation(Quat::from_rotation_arc(Vec3::Y, dir)),
+            );
+        }
+    }
+    // Cappello a quattro falde / cono con cimiero.
+    push_transformed_mesh(
+        &mut p,
+        &mut n,
+        &mut u,
+        &mut ix,
+        Cone::new(0.27, 0.22).into(),
+        Transform::from_xyz(0.0, 3.48, 0.0),
+    );
+    push_transformed_mesh(
+        &mut p,
+        &mut n,
+        &mut u,
+        &mut ix,
+        Sphere::new(0.035).mesh().ico(1).expect("ico"),
+        Transform::from_xyz(0.0, 3.61, 0.0),
+    );
+    let frame = meshes.add(finish_merged_prop(p, n, u, ix));
+
+    // Corpo vitreo luminoso leggermente rastremato dentro la gabbia di ferro.
+    let (mut gp, mut gn, mut gu, mut gix) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    push_transformed_mesh(
+        &mut gp,
+        &mut gn,
+        &mut gu,
+        &mut gix,
+        Cuboid::new(0.215, 0.39, 0.215).into(),
+        Transform::from_xyz(0.0, 3.145, 0.0),
+    );
+    let glass = meshes.add(finish_merged_prop(gp, gn, gu, gix));
+    (frame, glass)
 }
 
 /// Fiamma di un focolare del paese: visibile e tremolante solo quando il focolare è acceso.
