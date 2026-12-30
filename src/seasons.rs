@@ -300,8 +300,17 @@ pub fn apply_season(
     season: Res<SeasonLook>,
     cover: Res<crate::weather::SnowCover>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut wind_materials: ResMut<Assets<crate::nature::FoliageWindMaterial>>,
     ground: Query<(&SeasonGround, &MeshMaterial3d<StandardMaterial>)>,
+    wind_ground: Query<(
+        &SeasonGround,
+        &MeshMaterial3d<crate::nature::FoliageWindMaterial>,
+    )>,
     leaves: Query<(&SeasonLeaf, &MeshMaterial3d<StandardMaterial>)>,
+    wind_leaves: Query<(
+        &SeasonLeaf,
+        &MeshMaterial3d<crate::nature::FoliageWindMaterial>,
+    )>,
     mut flowers: Query<(&SeasonFlower, &mut Transform)>,
     mut roofs: Query<&mut Visibility, (With<SeasonSnowRoof>, Without<SeasonSnowGround>)>,
     mut snow_ground: Query<
@@ -350,10 +359,26 @@ pub fn apply_season(
             mat.base_color = Color::srgb(c[0], c[1], c[2]);
         }
     }
+    for (g, m) in wind_ground.iter().filter(|_| ground_changed) {
+        if let Some(mut mat) = wind_materials.get_mut(&m.0) {
+            let mix = if g.sand { 0.35 } else { 1.0 };
+            let mut c = lerp3([1.0; 3], l.grass, mix);
+            if !g.sand {
+                c = [c[0] * 0.90, c[1] * 1.0, c[2] * 0.74];
+            }
+            mat.base.base_color = Color::srgb(c[0], c[1], c[2]);
+        }
+    }
     for (leaf, m) in leaves.iter().filter(|_| leaves_changed) {
         if let Some(mut mat) = materials.get_mut(&m.0) {
             let c = leaf_color(&l, leaf.0);
             mat.base_color = Color::srgb(c[0], c[1], c[2]);
+        }
+    }
+    for (leaf, m) in wind_leaves.iter().filter(|_| leaves_changed) {
+        if let Some(mut mat) = wind_materials.get_mut(&m.0) {
+            let c = leaf_color(&l, leaf.0);
+            mat.base.base_color = Color::srgb(c[0], c[1], c[2]);
         }
     }
     for (f, mut tf) in flowers.iter_mut().filter(|_| flowers_changed) {
