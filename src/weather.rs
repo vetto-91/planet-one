@@ -404,7 +404,30 @@ pub fn update_weather(
 // Nebbia
 // ---------------------------------------------------------------------------------------------
 
-/// Sistema: nebbia di distanza sulla camera (colore secondo l'ora, densità secondo il meteo).
+fn smooth01(e0: f32, e1: f32, x: f32) -> f32 {
+    let t = ((x - e0) / (e1 - e0)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// Colore lineare e peso di fusione all'orizzonte per accordare la volta celeste e la nebbia.
+pub fn sky_horizon_fog(elev: f32, state: &WeatherState) -> (Vec3, f32) {
+    let day = smooth01(-0.12, 0.26, elev);
+    let dusk = smooth01(-0.20, 0.03, elev) * (1.0 - smooth01(0.05, 0.34, elev));
+    let base_srgb = Vec3::new(0.05, 0.07, 0.13)
+        .lerp(Vec3::new(0.68, 0.76, 0.86), day)
+        .lerp(
+            Vec3::new(0.76, 0.50, 0.38),
+            dusk * (1.0 - 0.65 * state.cloud),
+        );
+    let grey_srgb = base_srgb * (1.0 - 0.28 * state.cloud) + Vec3::splat(state.flash * 0.55);
+    let lin = Color::srgb(grey_srgb.x, grey_srgb.y, grey_srgb.z).to_linear();
+    let blend =
+        (0.10 + state.fog * 0.88 + state.rain * 0.42 + state.snow * 0.48 + state.cloud * 0.16)
+            .clamp(0.0, 1.0);
+    (Vec3::new(lin.red, lin.green, lin.blue), blend)
+}
+
+/// Sistema: nebbia di distanza sulla camera (colore secondo l'ora, prospettiva aerea e diffusione solare).
 pub fn update_fog(
     mut commands: Commands,
     state: Res<WeatherState>,
@@ -413,29 +436,55 @@ pub fn update_fog(
     mut cameras: Query<(Entity, &GlobalTransform, Option<&mut DistanceFog>), With<Camera3d>>,
 ) {
     let elev = crate::daynight::sun_dir(clock.day_fraction().floor(), clock.hour).y;
-    let day = ((elev + 0.1) / 0.35).clamp(0.0, 1.0);
-    let base = Vec3::new(0.03, 0.04, 0.07).lerp(Vec3::new(0.74, 0.78, 0.84), day);
-    let grey = base * (1.0 - 0.3 * state.cloud) + Vec3::splat(state.flash * 0.6);
-    let density = state.fog * 0.04 + state.rain * 0.008 + state.snow * 0.012 + state.cloud * 0.0015;
+    let day = smooth01(-0.12, 0.26, elev);
+    let dusk = smooth01(-0.20, 0.03, elev) * (1.0 - smooth01(0.05, 0.34, elev));
+    let base = Vec3::new(0.05, 0.07, 0.13)
+        .lerp(Vec3::new(0.68, 0.76, 0.86), day)
+        .lerp(
+            Vec3::new(0.76, 0.50, 0.38),
+            dusk * (1.0 - 0.65 * state.cloud),
+        );
+    let grey = base * (1.0 - 0.28 * state.cloud) + Vec3::splat(state.flash * 0.55);
+    // Leggera prospettiva aerea anche col sereno per dare profondità a coste, boschi e rilievi lontani.
+    let density = 0.00042
+        + state.fog * 0.04
+        + state.rain * 0.0085
+        + state.snow * 0.012
+        + state.cloud * 0.0016;
     let color = Color::srgb(grey.x, grey.y, grey.z);
+    // Diffusione in avanti Mie verso il sole: aureola dorata nella foschia all'alba e al tramonto.
+    let sun_scatter = crate::daynight::direct_sun(state.cloud, state.fog)
+        * smooth01(-0.08, 0.16, elev)
+        * (0.28 + 0.55 * dusk + 0.30 * state.fog.min(0.6));
+    let inscatter_col = Vec3::new(1.0, 0.90, 0.74).lerp(Vec3::new(1.0, 0.56, 0.26), dusk);
+    let dir_color = Color::srgba(
+        inscatter_col.x,
+        inscatter_col.y,
+        inscatter_col.z,
+        sun_scatter.clamp(0.0, 0.85),
+    );
     for (e, cam, fog) in &mut cameras {
         // Sott'acqua (ADR 0067): acqua verde-azzurra che si vede per una ventina di metri e scurisce
         // scendendo, e di notte è buia.
         let p = cam.translation();
         let depth = underwater_depth(field.as_deref(), p);
-        let (color, density) = match depth {
+        let (color, density, directional_light_color) = match depth {
             Some(d) => {
                 let k = (d / 30.0).clamp(0.0, 1.0);
                 let water = Vec3::new(0.05, 0.27, 0.30).lerp(Vec3::new(0.01, 0.05, 0.08), k)
                     * (0.15 + 0.85 * day);
-                (Color::srgb(water.x, water.y, water.z), 0.09 + 0.05 * k)
+                (
+                    Color::srgb(water.x, water.y, water.z),
+                    0.09 + 0.05 * k,
+                    Color::NONE,
+                )
             }
-            None => (color, density),
+            None => (color, density, dir_color),
         };
         let new = DistanceFog {
             color,
-            directional_light_color: Color::NONE,
-            directional_light_exponent: 8.0,
+            directional_light_color,
+            directional_light_exponent: 10.0,
             falloff: FogFalloff::Exponential { density },
         };
         match fog {

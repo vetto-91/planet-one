@@ -1046,6 +1046,7 @@ type NotPickable = Or<(
     With<crate::player::Player>,
     With<crate::player::PlayerVisual>,
     With<crate::daynight::SkyDisc>,
+    With<crate::sky::SkyDome>,
 )>;
 
 #[derive(bevy::ecs::system::SystemParam)]

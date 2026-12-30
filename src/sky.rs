@@ -10,12 +10,171 @@
 //! `TextureViewDimension::Cube`, il formato richiesto da `Skybox`.
 
 use bevy::asset::RenderAssetUsages;
-use bevy::image::Image;
-use bevy::light::Skybox;
+use bevy::camera::visibility::NoFrustumCulling;
+use bevy::image::{Image, ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor};
+use bevy::light::{NotShadowCaster, Skybox};
+use bevy::pbr::{ExtendedMaterial, MaterialExtension};
 use bevy::prelude::*;
 use bevy::render::render_resource::{
-    Extent3d, TextureDimension, TextureFormat, TextureViewDescriptor, TextureViewDimension,
+    AsBindGroup, Extent3d, TextureDimension, TextureFormat, TextureViewDescriptor,
+    TextureViewDimension,
 };
+use bevy::shader::ShaderRef;
+
+/// Volta celeste atmosferica che avvolge la camera (`assets/shaders/sky_dome.wesl`).
+#[derive(Component)]
+pub struct SkyDome;
+
+/// Materiale esteso della volta celeste: atmosfera Rayleigh/Mie, nuvole, stelle, sole e luna.
+pub type SkyDomeMaterial = ExtendedMaterial<StandardMaterial, SkyAtmo>;
+
+/// Uniform e texture delle nuvole per [`SkyDomeMaterial`].
+#[derive(Asset, AsBindGroup, Reflect, Debug, Clone)]
+pub struct SkyAtmo {
+    /// `(sun_dir.x, sun_dir.y, sun_dir.z, cloud_drift)`.
+    #[uniform(100)]
+    pub sun_dir_time: Vec4,
+    /// `(cloud_cover, fog_amount, flash, sea_horizon_m)`.
+    #[uniform(101)]
+    pub sky_params: Vec4,
+    /// `(fog_linear_r, fog_linear_g, fog_linear_b, fog_blend)`.
+    #[uniform(102)]
+    pub horizon_fog: Vec4,
+    #[texture(103)]
+    #[sampler(104)]
+    pub clouds: Handle<Image>,
+}
+
+impl MaterialExtension for SkyAtmo {
+    fn fragment_shader() -> ShaderRef {
+        "shaders/sky_dome.wesl".into()
+    }
+
+    fn specialize(
+        _pipeline: &bevy::pbr::MaterialExtensionPipeline,
+        descriptor: &mut bevy::render::render_resource::RenderPipelineDescriptor,
+        _layout: &bevy::mesh::MeshVertexBufferLayoutRef,
+        _key: bevy::pbr::MaterialExtensionKey<Self>,
+    ) -> Result<(), bevy::render::render_resource::SpecializedMeshPipelineError> {
+        if let Some(fragment) = descriptor.fragment.as_mut() {
+            fragment
+                .shader_defs
+                .retain(|d| d != &bevy::shader::ShaderDefVal::from("LOAD_PREPASS_NORMALS"));
+        }
+        Ok(())
+    }
+}
+
+/// Crea una texture segnaposto 4×4 sulla GPU in attesa della panoramica delle nuvole.
+fn placeholder_clouds() -> Image {
+    let mut img = Image::new(
+        Extent3d {
+            width: 4,
+            height: 4,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        [80, 130, 200, 255].repeat(16),
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    img.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
+        address_mode_u: ImageAddressMode::Repeat,
+        address_mode_v: ImageAddressMode::ClampToEdge,
+        mag_filter: ImageFilterMode::Linear,
+        min_filter: ImageFilterMode::Linear,
+        mipmap_filter: ImageFilterMode::Linear,
+        ..Default::default()
+    });
+    img
+}
+
+/// Riduce la panoramica `sky.png` già letta in RAM a una mappa 1024×256 solo GPU per le nuvole
+/// dinamiche della volta celeste, così `SkyTexture` può continuare a liberare la RAM (ADR 0056).
+fn extract_cloud_panorama(src: &Image) -> Option<Image> {
+    let data = src.data.as_ref()?;
+    let (w, h) = (src.width(), src.height());
+    let bpp = data.len().checked_div((w * h) as usize)?;
+    if bpp < 3 || w == 0 || h == 0 {
+        return None;
+    }
+    let (ow, oh) = (1024u32, 256u32);
+    let rows = crate::par::map(oh as usize, |y| {
+        let v = (y as f32 + 0.5) / oh as f32;
+        let mut row = Vec::with_capacity((ow * 4) as usize);
+        for x in 0..ow {
+            let u = (x as f32 + 0.5) / ow as f32;
+            let c = sample_bilinear(data, w, h, bpp, u, v);
+            row.extend_from_slice(&[c[0] as u8, c[1] as u8, c[2] as u8, 255]);
+        }
+        row
+    });
+    let mut img = Image::new(
+        Extent3d {
+            width: ow,
+            height: oh,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        rows.concat(),
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    img.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
+        address_mode_u: ImageAddressMode::Repeat,
+        address_mode_v: ImageAddressMode::ClampToEdge,
+        mag_filter: ImageFilterMode::Linear,
+        min_filter: ImageFilterMode::Linear,
+        mipmap_filter: ImageFilterMode::Linear,
+        ..Default::default()
+    });
+    Some(img)
+}
+
+/// Crea la volta celeste atmosferica all'avvio.
+pub fn spawn_sky_dome(
+    mut commands: Commands,
+    mut images: ResMut<Assets<Image>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<SkyDomeMaterial>>,
+) {
+    let clouds = images.add(placeholder_clouds());
+    // Raggio oltre il mare (4000 m) e i monti lontani dell'Atto I (~1100 m): con la proiezione
+    // infinita reverse-Z di Bevy resta sempre dietro ogni geometria del mondo.
+    let dome = meshes.add(Sphere::new(4800.0).mesh().uv(72, 36));
+    let mat = materials.add(SkyDomeMaterial {
+        base: StandardMaterial {
+            unlit: true,
+            alpha_mode: AlphaMode::Blend,
+            // Disegnata per prima fra tutti i trasparenti, dietro mare, fumo, vetri e pioggia.
+            depth_bias: -5000.0,
+            cull_mode: None,
+            double_sided: true,
+            fog_enabled: false,
+            ..default()
+        },
+        extension: SkyAtmo {
+            sun_dir_time: Vec4::new(0.5, 0.7, 0.5, 0.0),
+            sky_params: Vec4::new(0.05, 0.0, 0.0, 4000.0),
+            horizon_fog: Vec4::new(0.5, 0.58, 0.68, 0.12),
+            clouds,
+        },
+    });
+    commands.spawn((
+        SkyDome,
+        NotShadowCaster,
+        NoFrustumCulling,
+        Mesh3d(dome),
+        MeshMaterial3d(mat),
+        Transform::default(),
+        Visibility::Inherited,
+    ));
+}
+
+pub fn plugin(app: &mut App) {
+    app.add_plugins(MaterialPlugin::<SkyDomeMaterial>::default())
+        .add_systems(Startup, spawn_sky_dome);
+}
 
 /// Larghezza/altezza di ogni faccia della cubemap (128 px è sufficiente per
 /// un gradiente e mantiene il costo in memoria trascurabile).
@@ -234,6 +393,7 @@ pub fn apply_sky_texture(
     mut commands: Commands,
     sky: Option<Res<SkyTexture>>,
     mut images: ResMut<Assets<Image>>,
+    mut dome_mats: ResMut<Assets<SkyDomeMaterial>>,
     mut skyboxes: Query<(Entity, &mut Skybox)>,
     mut done: Local<bool>,
 ) {
@@ -246,8 +406,15 @@ pub fn apply_sky_texture(
     };
     *done = true;
     let cube = equirect_to_cubemap(src);
+    let cloud_pano = extract_cloud_panorama(src);
     // La panoramica serve solo a questa conversione: lasciarla libera la RAM (ADR 0056).
     commands.remove_resource::<SkyTexture>();
+    if let Some(clouds) = cloud_pano {
+        let cloud_h = images.add(clouds);
+        for (_, mat) in dome_mats.iter_mut() {
+            mat.extension.clouds = cloud_h.clone();
+        }
+    }
     let Some(cube) = cube else {
         warn!("[SKY] formato della panoramica non supportato: resta il gradiente");
         return;

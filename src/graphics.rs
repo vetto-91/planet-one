@@ -5,9 +5,15 @@
 
 use crate::audio::AudioSettings;
 use crate::daynight::Sun;
-use bevy::anti_alias::smaa::Smaa;
-use bevy::light::{CascadeShadowConfig, CascadeShadowConfigBuilder, DirectionalLightShadowMap};
-use bevy::pbr::ScreenSpaceAmbientOcclusion;
+use bevy::anti_alias::contrast_adaptive_sharpening::ContrastAdaptiveSharpening;
+use bevy::anti_alias::smaa::{Smaa, SmaaPreset};
+use bevy::light::{
+    CascadeShadowConfig, CascadeShadowConfigBuilder, DirectionalLightShadowMap,
+    ShadowFilteringMethod,
+};
+use bevy::pbr::{
+    ContactShadows, ScreenSpaceAmbientOcclusion, ScreenSpaceAmbientOcclusionQualityLevel,
+};
 use bevy::post_process::bloom::Bloom;
 use bevy::prelude::*;
 use bevy::window::{PresentMode, PrimaryWindow};
@@ -396,35 +402,87 @@ pub fn apply_graphics(
     if shadow_map.size != size {
         shadow_map.size = size;
     }
+    let contact_shadows = gfx.ssao
+        && matches!(gfx.shadows, Shadows::High | Shadows::Medium)
+        && cascades > 0
+        && !optimization_off("ombre-contatto");
     for (mut light, mut config) in &mut suns {
         // `PLANET_ONE_OMBRE=0,…` (solo misure): il sole senza ombre, le luci puntiformi come prima.
         light.shadow_maps_enabled = gfx.shadows != Shadows::Off && cascades > 0;
+        light.contact_shadows_enabled = contact_shadows;
+        light.shadow_depth_bias = 0.03;
+        light.shadow_normal_bias = 1.8;
         let cascades = cascades.max(1);
         *config = CascadeShadowConfigBuilder {
             num_cascades: cascades,
-            minimum_distance: 0.5,
-            first_cascade_far_bound: (distance / 15.0).max(4.0),
+            minimum_distance: 0.35,
+            first_cascade_far_bound: (distance / 15.0).max(4.5),
             maximum_distance: distance,
-            overlap_proportion: 0.2,
+            overlap_proportion: 0.22,
         }
         .build();
     }
     for cam in &cameras {
         let mut c = commands.entity(cam);
+        let filter = match gfx.shadows {
+            Shadows::High | Shadows::Medium => ShadowFilteringMethod::Gaussian,
+            _ => ShadowFilteringMethod::Hardware2x2,
+        };
+        c.insert(filter);
         if gfx.ssao {
-            c.insert(ScreenSpaceAmbientOcclusion::default());
+            let quality_level = if gfx.shadows == Shadows::High {
+                ScreenSpaceAmbientOcclusionQualityLevel::Ultra
+            } else {
+                ScreenSpaceAmbientOcclusionQualityLevel::High
+            };
+            c.insert(ScreenSpaceAmbientOcclusion {
+                quality_level,
+                radius: if gfx.shadows == Shadows::High {
+                    0.85
+                } else {
+                    0.7285
+                },
+                constant_object_thickness: 0.22,
+            });
         } else {
             c.remove::<ScreenSpaceAmbientOcclusion>();
         }
+        if contact_shadows {
+            c.insert(ContactShadows {
+                linear_steps: if gfx.shadows == Shadows::High { 20 } else { 14 },
+                thickness: 0.12,
+                length: 0.36,
+            });
+        } else {
+            c.remove::<ContactShadows>();
+        }
         if gfx.bloom {
-            c.insert(Bloom::NATURAL);
+            c.insert(Bloom {
+                intensity: 0.11,
+                ..Bloom::NATURAL
+            });
         } else {
             c.remove::<Bloom>();
         }
         if gfx.antialias {
-            c.insert(Smaa::default());
+            c.insert(Smaa {
+                preset: if gfx.shadows == Shadows::High {
+                    SmaaPreset::Ultra
+                } else {
+                    SmaaPreset::High
+                },
+            });
         } else {
             c.remove::<Smaa>();
+        }
+        if (gfx.antialias || gfx.render_scale < 100) && !optimization_off("nitidezza") {
+            c.insert(ContrastAdaptiveSharpening {
+                enabled: true,
+                sharpening_strength: if gfx.render_scale < 100 { 0.42 } else { 0.24 },
+                denoise: false,
+            });
+        } else {
+            c.remove::<ContrastAdaptiveSharpening>();
         }
     }
     info!("[GRAFICA] opzioni applicate: {gfx:?}");

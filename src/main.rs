@@ -341,6 +341,7 @@ fn main() -> AppExit {
         .add_plugins(village_life::plugin)
         .add_plugins(seasons::plugin)
         .add_plugins(weather::plugin)
+        .add_plugins(sky::plugin)
         .add_plugins(figure::plugin)
         .add_plugins(animation::plugin)
         .add_plugins(graphics::plugin)
