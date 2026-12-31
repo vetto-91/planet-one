@@ -1867,16 +1867,17 @@ fn build_sand_mesh(terrain: &Mesh, weights: &[f32]) -> Mesh {
 
 /// Mesh 3D del mare (`y = 0` locale): quadtree isotropo a vertici condivisi senza giunzioni a T
 /// (`1 m` sulla costa con margine sommerso sotto la sabbia della battigia, `2 m` nella fascia
-/// intermedia, `4 m` in mare aperto fino a `half + 256 m` e raccordo fermo all'orizzonte `±4000 m`),
-/// con attributi di shoaling e passo locale in `ATTRIBUTE_COLOR` per `WATER_3D_WGSL`.
+/// intermedia, `4 m` in mare aperto fino a `mid_ring` e anelli concentrici cuciti senza T-junction
+/// fino all'orizzonte `±9600 m`), con attributi di shoaling e passo locale in `ATTRIBUTE_COLOR`.
 fn build_sea_mesh(field: &Field, ocean: &[bool], holes: &[TerrainHole]) -> Mesh {
     use std::collections::HashMap;
 
     let n = field.n;
     let st = step();
     let half = size() / 2.0;
-    let mid_ring = half + 256.0;
-    let big = 4000.0;
+    // Multiplo esatto di 32 m (`mc_n` divisibile per 16 su ogni regione) così il perimetro esterno
+    // a passo 4 m si cuce 16:1 senza giunzioni a T agli anelli concentrici dell'orizzonte!
+    let mid_ring = (half / 32.0).ceil() * 32.0 + 256.0;
     let max_shore = (96.0 / st).ceil() as u16;
     let shore_cells = ocean_shore_cells(n, ocean, max_shore);
     let swash_cells = (4.5 / st).ceil() as u16;
@@ -2125,18 +2126,77 @@ fn build_sea_mesh(field: &Field, ocean: &[bool], holes: &[TerrainHole]) -> Mesh 
         }
     }
 
-    // Orizzonte oceanico lontano (`mid_ring..4000 m`): lungo `±mid_ring` lo spostamento dei vertici
-    // è azzerato gradualmente da `cell_max_m`, quindi non c'è nessuna fessura o settore visibile.
-    for &(x0, z0, x1, z1) in &[
-        (-big, -big, big, -mid_ring),
-        (-big, mid_ring, big, big),
-        (-big, -mid_ring, -mid_ring, mid_ring),
-        (mid_ring, -mid_ring, big, mid_ring),
+    // Orizzonte oceanico lontano (`mid_ring..9600 m`): anello di cucitura 16:1 che condivide tutti
+    // i vertici a passo 4 m lungo `±mid_ring` (zero giunzioni a T!) seguito da anelli concentrici
+    // suddivisi fino a 9,6 km, oltre la linea dell'orizzonte geometrico anche dall'alto del faro.
+    let outer_segs = mc_n / 16;
+    let total_outer = 4 * outer_segs;
+    let perim_pt = |r: f32, step_idx: usize, per_side: usize| -> (f32, f32) {
+        let side = (step_idx / per_side) % 4;
+        let t = (step_idx % per_side) as f32 / per_side as f32;
+        let u = -r + 2.0 * r * t;
+        match side {
+            0 => (u, -r),  // Sud: (-r, -r) -> (+r, -r)
+            1 => (r, u),   // Est: (+r, -r) -> (+r, +r)
+            2 => (-u, r),  // Nord: (+r, +r) -> (-r, +r)
+            _ => (-r, -u), // Ovest: (-r, +r) -> (-r, -r)
+        }
+    };
+
+    let inner_perim: Vec<u32> = (0..(4 * mc_n))
+        .map(|k| {
+            let (ix, iz) = perim_pt(mid_ring, k, mc_n);
+            get_v(ix, iz, 64.0)
+        })
+        .collect();
+
+    let mut add_ring = |r: f32, cell_m: f32| -> Vec<u32> {
+        (0..total_outer)
+            .map(|s| {
+                let (rx, rz) = perim_pt(r, s, outer_segs);
+                let vi = pos.len() as u32;
+                pos.push([rx, 0.0, rz]);
+                cell_max_m.push(cell_m);
+                vi
+            })
+            .collect()
+    };
+
+    let r1 = mid_ring + 256.0;
+    let mut prev_ring = add_ring(r1, 96.0);
+    for s in 0..total_outer {
+        let o0 = prev_ring[s];
+        let o1 = prev_ring[(s + 1) % total_outer];
+        let mut inner_fan = [0u32; 17];
+        for (k, slot) in inner_fan.iter_mut().enumerate() {
+            *slot = inner_perim[(s * 16 + k) % (4 * mc_n)];
+        }
+        for k in 0..8 {
+            idx.extend_from_slice(&[inner_fan[k], inner_fan[k + 1], o0]);
+        }
+        idx.extend_from_slice(&[o0, inner_fan[8], o1]);
+        for k in 8..16 {
+            idx.extend_from_slice(&[inner_fan[k], inner_fan[k + 1], o1]);
+        }
+    }
+
+    for &(r_next, cm) in &[
+        (1800.0f32, 240.0f32),
+        (5200.0, 500.0),
+        (12000.0, 900.0),
+        (24000.0, 1500.0),
     ] {
-        let b = pos.len() as u32;
-        pos.extend([[x0, 0.0, z0], [x1, 0.0, z0], [x1, 0.0, z1], [x0, 0.0, z1]]);
-        cell_max_m.extend([500.0; 4]);
-        idx.extend_from_slice(&[b, b + 2, b + 1, b, b + 3, b + 2]);
+        if r_next <= r1 + 64.0 {
+            continue;
+        }
+        let next_ring = add_ring(r_next, cm);
+        for s in 0..total_outer {
+            let sn = (s + 1) % total_outer;
+            let (i0, i1) = (prev_ring[s], prev_ring[sn]);
+            let (o0, o1) = (next_ring[s], next_ring[sn]);
+            idx.extend_from_slice(&[i0, i1, o1, i0, o1, o0]);
+        }
+        prev_ring = next_ring;
     }
 
     // Un vertice non usato da nessun triangolo porta il centro del riquadro della mesh alla quota

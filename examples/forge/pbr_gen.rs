@@ -309,14 +309,30 @@ fn sample_material(kind: PbrKind, u: f32, v: f32) -> Sample {
             }
         }
         PbrKind::Cliff => {
-            // Roccia viva geologica fotografica per versanti, scogliere, massi erratici e grotte:
-            // banchi rocciosi stratificati e spigolosi di calcare/gneiss alpino, cenge fratturate
-            // asimmetriche, fessure tettoniche discontinue (zero reticoli cellulari chiusi e zero
-            // conci o malta!), micro-cristalli di quarzo/feldspato/biotite, alveoli d'erosione e licheni.
+            // Roccia viva geologica fotografica in calcare/dolomia/granito GRIGIO naturale per
+            // versanti, scogliere, massi erratici e grotte: riflettanza sRGB calibrata alla vera
+            // roccia grigia soleggiata (0.50..0.78 sRGB -> ~22..56% albedo lineare, mai nera!),
+            // sfaldature angolari 3D inclinate (zero reticoli neri cellulari e zero conci/malta),
+            // cenge stratificate, micro-cristalli di quarzo/feldspato/biotite e licheni sassosi.
             let wu = (fbm(u, v, 3, 3, 4, 15001) - 0.5) * 0.16
                 + (ridged_fbm(u, v, 7, 7, 3, 15017) - 0.5) * 0.07;
             let wv = (fbm(u, v, 3, 3, 4, 15031) - 0.5) * 0.16
                 + (ridged_fbm(u, v, 7, 7, 3, 15053) - 0.5) * 0.07;
+
+            // Piani di clivaggio angolari 3D (usati per inclinare le facce nella normal map senza
+            // alcun bordo Voronoi scuro nell'albedo!).
+            let cleave_macro = voronoi(
+                (u + wu * 1.15).rem_euclid(1.0),
+                (v + wv * 1.15).rem_euclid(1.0),
+                6,
+                5,
+                0.86,
+                15043,
+            );
+            let cleave_tilt = cleave_macro.local.x * (cleave_macro.id1 - 0.5) * 0.36
+                + cleave_macro.local.y * (cleave_macro.id2 - 0.5) * 0.36;
+            let cleave_step =
+                (cleave_macro.id3 - 0.5) * 0.18 * smoothstep(0.015, 0.09, cleave_macro.border);
 
             // Cenge e strati rocciosi naturali spezzati longitudinalmente (periodici `(1, 5)` su `[0,1)²`).
             let bed_mod = fbm(u + wu * 0.5, v + wv * 0.5, 4, 4, 3, 15061);
@@ -328,94 +344,95 @@ fn sample_material(kind: PbrKind, u: f32, v: f32) -> Sample {
             };
             let ledge_mask = smoothstep(0.24, 0.78, fbm(u, v, 5, 5, 3, 15073));
 
-            // Creste spigolose di frattura multi-scala (senza bordi Voronoi a nido d'ape!).
+            // Creste spigolose di frattura multi-scala e giunti rettilinei naturali di clivaggio
+            // (senza linee vermiformi di contorno `|fbm - 0.5|`!).
             let crag_macro = ridged_fbm(u + wu, v + wv, 4, 4, 4, 15077);
             let crag_mid = ridged_fbm(u - wv * 0.55, v + wu * 0.55, 9, 8, 4, 15101);
-            let crag_sharp = ridged_fbm(u + wu * 0.28, v + wv * 0.28, 20, 18, 3, 15131);
-            let crag_fine = ridged_fbm(u, v, 44, 40, 2, 15139);
+            let crag_sharp = ridged_fbm(u + wu * 0.28, v + wv * 0.28, 22, 20, 3, 15131);
+            let crag_fine = ridged_fbm(u, v, 48, 44, 2, 15139);
 
-            // Diaclasi tettoniche sottili e discontinue che si aprono e si richiudono nella massa rocciosa.
-            let fault_a = (fbm(u + wu * 0.65, v + wv * 0.65, 4, 5, 5, 15149) - 0.50).abs();
-            let gate_a = smoothstep(0.46, 0.78, fbm(u + 0.37, v + 0.19, 3, 3, 3, 15161));
-            let crack_a = (1.0 - smoothstep(0.0, 0.011, fault_a)) * gate_a;
-
-            let fault_b = (fbm(u - wv * 0.45, v + wu * 0.45, 7, 6, 4, 15173) - 0.515).abs();
-            let gate_b = smoothstep(0.52, 0.82, fbm(u + 0.71, v + 0.53, 5, 5, 3, 15187));
-            let crack_b = (1.0 - smoothstep(0.0, 0.008, fault_b)) * gate_b * 0.82;
-
+            // Diaclasi geologiche angolari lungo i piani di clivaggio (discontinue e sfumate in grigio ardesia).
+            let joint_gate = smoothstep(0.60, 0.86, fbm(u + 0.37, v + 0.19, 4, 4, 3, 15161));
+            let joint_cleave =
+                (1.0 - smoothstep(0.0, 0.022, cleave_macro.border)) * joint_gate * 0.68;
+            let scarp_shadow = crag_mid.powf(4.2) * smoothstep(0.54, 0.84, crag_macro) * 0.42;
             let undercut = (1.0 - smoothstep(0.76, 0.96, bed_raw))
                 * smoothstep(0.72, 0.84, bed_raw)
                 * ledge_mask
-                * 0.55;
-            let fissure = crack_a.max(crack_b).max(undercut).clamp(0.0, 1.0);
+                * 0.52;
+            let fissure = joint_cleave.max(undercut).max(scarp_shadow).clamp(0.0, 1.0);
 
             // Grana minerale cristallina ad alta frequenza (quarzo, feldspato, biotite) + alveoli d'erosione.
             let coarse_grain = fbm(u, v, 64, 64, 3, 15227);
             let crystal_speck = grad_noise(u, v, 256, 256, 15241);
-            let biotite_dark = smoothstep(0.72, 0.94, grad_noise(u, v, 320, 320, 15253));
-            let feldspar_light = smoothstep(0.80, 0.97, grad_noise(u, v, 384, 384, 15263));
+            let biotite_speck = smoothstep(0.76, 0.95, grad_noise(u, v, 320, 320, 15253));
+            let feldspar_light = smoothstep(0.78, 0.96, grad_noise(u, v, 384, 384, 15263));
             let pit = smoothstep(
-                0.81,
-                0.96,
+                0.83,
+                0.97,
                 grad_noise(u + wu * 0.1, v + wv * 0.1, 112, 112, 15211),
-            ) * 0.35;
+            ) * 0.26;
 
             let vein_d = (fbm(u + v, v * 2.0 - u, 6, 6, 4, 15269) - 0.508).abs();
             let quartz_vein = (1.0 - smoothstep(0.0, 0.0065, vein_d))
                 * smoothstep(0.54, 0.82, fbm(u, v, 4, 4, 2, 15287))
                 * (1.0 - fissure);
-            let iron_stain = smoothstep(0.50, 0.86, fbm(u + 0.31, v + 0.17, 5, 5, 4, 15307));
-            let lichen_patch = smoothstep(0.68, 0.91, fbm(u + 0.63, v + 0.49, 14, 14, 3, 15329))
+            let mineral_warmth = smoothstep(0.52, 0.88, fbm(u + 0.31, v + 0.17, 5, 5, 4, 15307));
+            let lichen_patch = smoothstep(0.70, 0.92, fbm(u + 0.63, v + 0.49, 14, 14, 3, 15329))
                 * smoothstep(0.45, 0.85, ledge)
                 * (1.0 - fissure);
 
-            let limestone_grey = Vec3::new(0.44, 0.43, 0.41);
-            let warm_dolomite = Vec3::new(0.53, 0.49, 0.43);
-            let dark_gneiss = Vec3::new(0.26, 0.26, 0.27);
-            let iron_ochre = Vec3::new(0.48, 0.38, 0.29);
-            let quartz_col = Vec3::new(0.74, 0.72, 0.68);
-            let lichen_col = Vec3::new(0.49, 0.52, 0.41);
-            let crevice_col = Vec3::new(0.10, 0.10, 0.10);
+            // Tavolozza autentica di roccia calcarea e granitica grigia chiara/media alla luce del sole.
+            let ash_grey = Vec3::new(0.62, 0.63, 0.65);
+            let silver_limestone = Vec3::new(0.74, 0.74, 0.73);
+            let slate_grey = Vec3::new(0.50, 0.51, 0.54);
+            let weathered_buff = Vec3::new(0.67, 0.65, 0.61);
+            let quartz_col = Vec3::new(0.87, 0.87, 0.85);
+            let lichen_col = Vec3::new(0.61, 0.64, 0.56);
+            let crevice_col = Vec3::new(0.39, 0.40, 0.42);
 
             let rock_body = (crag_macro * 0.55 + ledge * ledge_mask * 0.45).clamp(0.0, 1.0);
-            let mut col = limestone_grey.lerp(warm_dolomite, bed_mod);
-            col = col.lerp(dark_gneiss, smoothstep(0.58, 0.16, rock_body) * 0.52);
-            col = col.lerp(iron_ochre, iron_stain * 0.32);
-            col *= 0.82
-                + 0.28 * (crag_mid * 0.42 + crag_sharp * 0.30 + coarse_grain * 0.28)
-                + 0.10 * crystal_speck
-                + 0.11 * feldspar_light
-                - 0.12 * biotite_dark
-                - 0.14 * pit;
-            col = col.lerp(quartz_col, quartz_vein * 0.65);
-            col = col.lerp(lichen_col, lichen_patch * 0.36);
-            col = col.lerp(crevice_col, fissure * 0.86);
+            let mut col = ash_grey.lerp(silver_limestone, bed_mod * 0.65 + crag_sharp * 0.35);
+            col = col.lerp(slate_grey, smoothstep(0.56, 0.16, rock_body) * 0.46);
+            col = col.lerp(weathered_buff, mineral_warmth * 0.22);
+            col *= 0.90
+                + 0.19 * (crag_mid * 0.42 + crag_sharp * 0.32 + coarse_grain * 0.26)
+                + 0.07 * (cleave_macro.id1 - 0.5)
+                + 0.08 * crystal_speck
+                + 0.09 * feldspar_light
+                - 0.08 * biotite_speck
+                - 0.09 * pit;
+            col = col.lerp(quartz_col, quartz_vein * 0.68);
+            col = col.lerp(lichen_col, lichen_patch * 0.24);
+            col = col.lerp(crevice_col, fissure * 0.64);
 
-            let h = (0.34
-                + crag_macro * 0.36
+            let h = (0.38
+                + crag_macro * 0.34
                 + ledge * ledge_mask * 0.26
+                + cleave_tilt
+                + cleave_step
                 + crag_mid * 0.24
-                + crag_sharp * 0.15
-                + crag_fine * 0.08
+                + crag_sharp * 0.16
+                + crag_fine * 0.09
                 + coarse_grain * 0.10
                 + crystal_speck * 0.05
-                - pit * 0.18
-                - fissure * 0.56
+                - pit * 0.16
+                - fissure * 0.46
                 + quartz_vein * 0.03)
-                .clamp(0.0, 1.45);
+                .clamp(0.0, 1.55);
 
             Sample {
                 albedo: col,
                 alpha: 1.0,
                 height: h,
-                roughness: (0.80 + 0.12 * fissure + 0.08 * pit + 0.06 * lichen_patch
+                roughness: (0.76 + 0.12 * fissure + 0.07 * pit + 0.06 * lichen_patch
                     - 0.14 * crag_sharp
-                    - 0.18 * feldspar_light
+                    - 0.20 * feldspar_light
                     - 0.18 * quartz_vein)
-                    .clamp(0.42, 0.96),
+                    .clamp(0.38, 0.94),
                 metallic: 0.0,
-                cavity_ao: (0.95 - fissure * 0.74 - pit * 0.32 - (1.0 - crag_mid) * 0.14)
-                    .clamp(0.18, 1.0),
+                cavity_ao: (0.96 - fissure * 0.38 - pit * 0.20 - (1.0 - crag_mid) * 0.08)
+                    .clamp(0.52, 1.0),
             }
         }
         PbrKind::Cobble => {
@@ -1285,7 +1302,7 @@ pub fn generate_all_pbr(root: &Path) -> Result<(), String> {
             }
 
             let normal_strength = match kind {
-                PbrKind::Cliff => 9.6,
+                PbrKind::Cliff => 10.4,
                 PbrKind::Cobble | PbrKind::Stone | PbrKind::Tiles => 8.4,
                 PbrKind::FirBark | PbrKind::Pebbles => 7.2,
                 PbrKind::Planks | PbrKind::Slate | PbrKind::Thatch => 5.8,
