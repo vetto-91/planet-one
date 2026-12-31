@@ -417,7 +417,7 @@ fn talking_stones(
                     ..default()
                 })
             },
-            |p| p.get(crate::pbr::Mat::Stone),
+            |p| p.get(crate::pbr::Mat::Cliff),
         );
         let copper = materials.add(StandardMaterial {
             base_color: Color::srgb(0.62, 0.38, 0.2),

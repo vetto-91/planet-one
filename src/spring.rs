@@ -81,7 +81,7 @@ fn spawn_spring(
     };
     let c = spring.center;
     let up_hill = -spring.flow;
-    let stone = pbr.get(crate::pbr::Mat::Stone);
+    let stone = pbr.get(crate::pbr::Mat::Cliff);
     // Pietra col verde del muschio: la stessa texture, tinta.
     let moss = materials
         .get(&stone)

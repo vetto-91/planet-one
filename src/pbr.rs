@@ -21,6 +21,7 @@ pub enum Mat {
     Plaster,
     Planks,
     Stone,
+    Cliff,
     Tiles,
     Slate,
     Thatch,
@@ -30,11 +31,12 @@ pub enum Mat {
 }
 
 /// Tutti i materiali, nell'ordine in cui si generano le parti.
-pub const MATS: [Mat; 10] = [
+pub const MATS: [Mat; 11] = [
     Mat::Plain,
     Mat::Plaster,
     Mat::Planks,
     Mat::Stone,
+    Mat::Cliff,
     Mat::Tiles,
     Mat::Slate,
     Mat::Thatch,
@@ -221,6 +223,7 @@ impl FromWorld for PbrMaterials {
             (Mat::Plaster, "plaster", 2.0, [1.0, 1.0, 1.0], 0.22, 0.52),
             (Mat::Planks, "planks", 1.8, [1.0, 1.0, 1.0], 0.30, 0.42),
             (Mat::Stone, "stone", 2.5, [1.0, 1.0, 1.0], 0.28, 0.38),
+            (Mat::Cliff, "cliff", 3.6, [1.0, 1.0, 1.0], 0.30, 0.36),
             (Mat::Tiles, "tiles", 2.4, [1.0, 1.0, 1.0], 0.25, 0.34),
             (Mat::Slate, "slate", 3.0, [1.0, 1.0, 1.0], 0.26, 0.30),
             (Mat::Thatch, "thatch", 2.2, [1.0, 1.0, 1.0], 0.28, 0.62),
@@ -741,13 +744,42 @@ pub fn oak_sprig_maps(images: &mut Assets<Image>) -> (Handle<Image>, Handle<Imag
     )
 }
 
-/// Mappe albedo + normal + ARM per cortecce di latifoglia (`birch = true` corteccia chiara con
-/// lenticelle orizzontali scure di betulla, `false` solchi verticali profondi di quercia).
+fn periodic_noise2(u: f32, v: f32, px: i32, py: i32, seed: u32) -> f32 {
+    let cell = |ix: i32, iy: i32| -> f32 {
+        let wx = ix.rem_euclid(px) as u32;
+        let wy = iy.rem_euclid(py) as u32;
+        let mut h = wx
+            .wrapping_mul(374_761_393)
+            .wrapping_add(wy.wrapping_mul(668_265_263))
+            .wrapping_add(seed.wrapping_mul(2_246_822_519));
+        h = (h ^ (h >> 13)).wrapping_mul(1_274_126_177);
+        ((h ^ (h >> 16)) & 0x00FF_FFFF) as f32 / 16_777_215.0
+    };
+    let x = u * px as f32;
+    let y = v * py as f32;
+    let x0 = x.floor() as i32;
+    let y0 = y.floor() as i32;
+    let fx = x - x0 as f32;
+    let fy = y - y0 as f32;
+    let sx = fx * fx * (3.0 - 2.0 * fx);
+    let sy = fy * fy * (3.0 - 2.0 * fy);
+    let a = cell(x0, y0) + (cell(x0 + 1, y0) - cell(x0, y0)) * sx;
+    let b = cell(x0, y0 + 1) + (cell(x0 + 1, y0 + 1) - cell(x0, y0 + 1)) * sx;
+    a + (b - a) * sy
+}
+
+/// Mappe albedo + normal + ARM 512×512 ad alta definizione per cortecce di latifoglia
+/// (`birch = true` corteccia papiracea bianca con lenticelle orizzontali scure senza cuciture,
+/// `false` placche verticali profonde e fessurate di quercia antica con muschio negli interstizi).
 pub fn bark_detail_maps(
     images: &mut Assets<Image>,
     birch: bool,
 ) -> (Handle<Image>, Handle<Image>, Handle<Image>) {
-    let size = 256u32;
+    let size = if REDUCED_TEXTURES.load(std::sync::atomic::Ordering::Relaxed) {
+        256u32
+    } else {
+        512u32
+    };
     let n = size as usize;
     let rows = crate::par::map(n, |y| {
         let v = y as f32 / size as f32;
@@ -756,32 +788,44 @@ pub fn bark_detail_maps(
         for x in 0..n {
             let u = x as f32 / size as f32;
             let (h, col) = if birch {
-                let peel = periodic_fbm(u, v * 0.5, 8, 205);
-                let streak_noise = periodic_noise(u * 0.18, v, 48, 223);
-                let lenticel = (streak_noise - 0.72).max(0.0) * 3.5;
-                let grain = periodic_fbm(u, v, 24, 239);
-                let moss = (periodic_fbm(u, v, 6, 251) - 0.66).max(0.0) * 2.4;
-                let h = (0.62 + peel * 0.22 + grain * 0.16 - lenticel * 0.48).clamp(0.0, 1.0);
-                let paper = Vec3::new(0.84, 0.82, 0.77).lerp(Vec3::new(0.93, 0.91, 0.87), peel)
-                    * (0.92 + 0.14 * grain);
-                let dark_knot = Vec3::new(0.20, 0.17, 0.15);
-                let lichen = Vec3::new(0.42, 0.47, 0.31);
+                let peel = periodic_noise2(u, v, 6, 12, 205) * 0.6
+                    + periodic_noise2(u, v, 12, 24, 211) * 0.4;
+                let slit_a = periodic_noise2(u, v, 5, 72, 223);
+                let slit_b = periodic_noise2(u, v, 10, 144, 229);
+                let lenticel = ((slit_a * 0.65 + slit_b * 0.35 - 0.68).max(0.0) * 3.8).min(1.0);
+                let knot = ((periodic_noise2(u, v, 7, 18, 233) - 0.80).max(0.0) * 5.0).min(1.0);
+                let grain = periodic_fbm(u, v, 32, 239);
+                let moss = (periodic_fbm(u, v, 6, 251) - 0.65).max(0.0) * 2.4;
+                let h = (0.66 + peel * 0.20 + grain * 0.14 - lenticel * 0.46 - knot * 0.55)
+                    .clamp(0.0, 1.0);
+                let paper = Vec3::new(0.83, 0.81, 0.76).lerp(Vec3::new(0.94, 0.92, 0.88), peel)
+                    * (0.91 + 0.15 * grain);
+                let dark_knot = Vec3::new(0.17, 0.15, 0.13);
+                let lichen = Vec3::new(0.41, 0.46, 0.31);
                 let c = paper
-                    .lerp(dark_knot, lenticel.clamp(0.0, 0.92))
-                    .lerp(lichen, (moss * 0.35).clamp(0.0, 0.45));
+                    .lerp(dark_knot, (lenticel * 0.88 + knot).clamp(0.0, 0.95))
+                    .lerp(lichen, (moss * 0.36).clamp(0.0, 0.46));
                 (h, c)
             } else {
-                let warp = (periodic_fbm(u, v * 0.35, 8, 307) - 0.5) * 0.08;
-                let furrow = periodic_fbm(u + warp, v * 0.22, 16, 311);
-                let ridge = (furrow * std::f32::consts::PI * 2.0).sin().abs().powf(0.65);
-                let micro = periodic_fbm(u, v, 32, 337);
-                let moss = (periodic_fbm(u, v, 8, 359) - 0.64).max(0.0) * 2.2;
-                let h = (ridge * 0.68 + micro * 0.32).clamp(0.0, 1.0);
-                let deep = Vec3::new(0.21, 0.16, 0.12);
-                let crest = Vec3::new(0.46, 0.37, 0.28);
-                let c = deep
-                    .lerp(crest, (ridge * 0.82 + micro * 0.24).clamp(0.0, 1.0))
-                    .lerp(Vec3::new(0.32, 0.39, 0.22), (moss * 0.38).clamp(0.0, 0.45));
+                let warp = (periodic_noise2(u, v, 8, 4, 307) - 0.5) * 0.065;
+                let furrow_a = periodic_noise2(u + warp, v, 20, 4, 311);
+                let furrow_b = periodic_noise2(u - warp * 0.5, v, 40, 8, 317);
+                let plate = ((furrow_a * 0.66 + furrow_b * 0.34) * std::f32::consts::PI * 2.0)
+                    .sin()
+                    .abs()
+                    .powf(0.58);
+                let scales = periodic_noise2(u, v, 48, 24, 331);
+                let micro = periodic_fbm(u, v, 64, 337);
+                let moss =
+                    (periodic_fbm(u, v, 8, 359) - 0.62).max(0.0) * 2.4 * (1.0 - plate * 0.65);
+                let h = (plate * 0.64 + scales * 0.20 + micro * 0.16).clamp(0.0, 1.0);
+                let deep = Vec3::new(0.16, 0.12, 0.09);
+                let crest = Vec3::new(0.45, 0.36, 0.27);
+                let weathered_grey = Vec3::new(0.43, 0.41, 0.37);
+                let mut c = deep.lerp(crest, (plate * 0.78 + scales * 0.22).clamp(0.0, 1.0));
+                c = c.lerp(weathered_grey, (plate * scales * 0.42).clamp(0.0, 0.38));
+                c *= 0.88 + 0.22 * micro;
+                c = c.lerp(Vec3::new(0.30, 0.38, 0.20), (moss * 0.45).clamp(0.0, 0.52));
                 (h, c)
             };
             h_row.push(h);
@@ -800,13 +844,13 @@ pub fn bark_detail_maps(
         heights.extend(hr);
         diff.extend(cr);
     }
-    let strength = if birch { 3.4 } else { 5.8 };
+    let strength = if birch { 4.2 } else { 7.4 };
     let (nor, arm) = height_to_normal_arm(size, &heights, strength, |i, lap| {
-        let ao = (0.86 - lap * 2.6 + heights[i] * 0.12).clamp(0.42, 1.0);
+        let ao = (0.88 - lap * 2.8 + heights[i] * 0.12).clamp(0.34, 1.0);
         let rough = if birch {
-            0.84 - heights[i] * 0.10
+            0.78 - heights[i] * 0.12
         } else {
-            0.94 - heights[i] * 0.08
+            0.92 - heights[i] * 0.10
         };
         (ao, rough)
     });

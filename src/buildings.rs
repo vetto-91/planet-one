@@ -356,6 +356,15 @@ impl B {
                     1.0,
                 ],
             ),
+            Some(Mat::Cliff) => (
+                Mat::Cliff,
+                [
+                    (col[0] / STONE[0]).clamp(0.45, 1.15),
+                    (col[1] / STONE[1]).clamp(0.45, 1.15),
+                    (col[2] / STONE[2]).clamp(0.45, 1.15),
+                    1.0,
+                ],
+            ),
             Some(m) => (
                 m,
                 [

@@ -1082,7 +1082,7 @@ fn make_kit(
         leaves_far,
         bushes,
         snow,
-        stone: pbr.get(crate::pbr::Mat::Stone),
+        stone: pbr.get(crate::pbr::Mat::Cliff),
         flowers: meadow_mat(wind_materials, 0.28),
         grass: meadow_mat(wind_materials, 0.38),
         // Una volta per variante: le copie la scalano e la ruotano col loro `Transform`.
@@ -1262,6 +1262,7 @@ fn spawn_chunks(
             for (v, places) in c.rocks.iter().enumerate() {
                 for place in places {
                     root.spawn((
+                        crate::ambience::StoneSurface,
                         kit.rock_hulls[v].clone(),
                         Transform::from_translation(place.pos)
                             .with_rotation(Quat::from_rotation_y(place.yaw))

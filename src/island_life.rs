@@ -272,6 +272,13 @@ fn spawn_talker(
     at: Vec3,
     face: Vec2,
 ) -> Entity {
+    let resolved_model = if name == TOLLER {
+        let (m, _) = crate::figure::resolve_enemy_model(at);
+        m
+    } else {
+        crate::figure::resolve_npc_model(model, name)
+    };
+    let identity_key = format!("{name}:{:.0}:{:.0}", at.x, at.z);
     commands
         .spawn((
             crate::scene::SceneNode,
@@ -287,7 +294,7 @@ fn spawn_talker(
                 aim: Some(0.5),
                 use_from: None,
             },
-            crate::figure::ModelName(model),
+            crate::figure::ModelName(resolved_model),
             crate::hud::NameAnchor(1.1),
             RigidBody::Static,
             Collider::capsule(0.35, 1.0),
@@ -295,7 +302,14 @@ fn spawn_talker(
                 .with_rotation(Quat::from_rotation_y((-face.x).atan2(-face.y))),
             Visibility::default(),
         ))
-        .with_children(|c| crate::figure::spawn_character(c, server, model))
+        .with_children(|c| {
+            crate::figure::spawn_character_with_id(
+                c,
+                server,
+                resolved_model,
+                Some(if name == TOLLER { &identity_key } else { name }),
+            )
+        })
         .id()
 }
 

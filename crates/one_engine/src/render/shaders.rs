@@ -725,20 +725,24 @@ fn evaluate_terrain_splat(
     let c_sand  = sample_macro_detiled(splat_sand_alb,  uv_sand,  world_pos.xz, xz_dx / 3.4, xz_dy / 3.4).rgb;
     let c_cob   = textureSampleGrad(splat_cobble_alb, linear_repeat_samp, uv_cob, xz_dx / 2.3, xz_dy / 2.3).rgb;
 
-    // Proiezione triplanare sulle scogliere ripide così la pietra non si stira mai in verticale!
+    // Proiezione triplanare completa (albedo + normal map UDN) sulle scogliere e sui versanti
+    // rocciosi, così le fessure geologiche non si stirano mai in verticale e hanno vero rilievo 3D!
     let tri_w = pow(abs(geom_n), vec3<f32>(4.0));
     let tri_sum = max(tri_w.x + tri_w.y + tri_w.z, 1e-4);
-    let rock_xy = textureSampleGrad(splat_rock_alb, linear_repeat_samp, world_pos.xy * 0.22, pos_dx.xy * 0.22, pos_dy.xy * 0.22).rgb;
-    let rock_zy = textureSampleGrad(splat_rock_alb, linear_repeat_samp, world_pos.zy * 0.22, pos_dx.zy * 0.22, pos_dy.zy * 0.22).rgb;
+    let rock_xy = textureSampleGrad(splat_rock_alb, linear_repeat_samp, world_pos.xy * 0.20, pos_dx.xy * 0.20, pos_dy.xy * 0.20).rgb;
+    let rock_zy = textureSampleGrad(splat_rock_alb, linear_repeat_samp, world_pos.zy * 0.20, pos_dx.zy * 0.20, pos_dy.zy * 0.20).rgb;
     let rock_xz = sample_macro_detiled(splat_rock_alb, uv_rock, world_pos.xz, xz_dx / 4.6, xz_dy / 4.6).rgb;
-    // Stratificazione geologica sedimentaria lungo Y.
-    let strata = 0.86 + 0.14 * sin(world_pos.y * 2.35 + sin(world_pos.x * 0.18) * 1.4);
+    // Stratificazione geologica naturale obliqua e diaclasatura tettonica lungo l'altezza.
+    let dip = world_pos.y * 1.85 + world_pos.x * 0.22 - world_pos.z * 0.16 + sin(world_pos.x * 0.11 + world_pos.z * 0.09) * 1.6;
+    let strata = 0.84 + 0.16 * (sin(dip) * 0.65 + cos(dip * 2.3) * 0.35);
     let c_rock = ((rock_zy * tri_w.x + rock_xz * tri_w.y + rock_xy * tri_w.z) / tri_sum) * strata;
 
     let n_grass = textureSampleGrad(splat_grass_nor, linear_repeat_samp, uv_grass, xz_dx / 3.2, xz_dy / 3.2).xyz * 2.0 - 1.0;
     let n_dirt  = textureSampleGrad(splat_dirt_nor,  linear_repeat_samp, uv_dirt,  xz_dx / 2.8, xz_dy / 2.8).xyz * 2.0 - 1.0;
     let n_sand  = textureSampleGrad(splat_sand_nor,  linear_repeat_samp, uv_sand,  xz_dx / 3.4, xz_dy / 3.4).xyz * 2.0 - 1.0;
-    let n_rock  = textureSampleGrad(splat_rock_nor,  linear_repeat_samp, uv_rock,  xz_dx / 4.6, xz_dy / 4.6).xyz * 2.0 - 1.0;
+    let n_rock_xz = textureSampleGrad(splat_rock_nor, linear_repeat_samp, uv_rock, xz_dx / 4.6, xz_dy / 4.6).xyz * 2.0 - 1.0;
+    let n_rock_xy = textureSampleGrad(splat_rock_nor, linear_repeat_samp, world_pos.xy * 0.20, pos_dx.xy * 0.20, pos_dy.xy * 0.20).xyz * 2.0 - 1.0;
+    let n_rock_zy = textureSampleGrad(splat_rock_nor, linear_repeat_samp, world_pos.zy * 0.20, pos_dx.zy * 0.20, pos_dy.zy * 0.20).xyz * 2.0 - 1.0;
     let n_cob   = textureSampleGrad(splat_cobble_nor,linear_repeat_samp, uv_cob,   xz_dx / 2.3, xz_dy / 2.3).xyz * 2.0 - 1.0;
 
     // Height-blending nitido basato sulla luminanza/micro-altezza di ciascun materiale (sassi che emergono dall'erba!).
@@ -771,18 +775,32 @@ fn evaluate_terrain_splat(
     let meadow_var = sin(world_pos.x * 0.09 + cos(world_pos.z * 0.11)) * 0.5 + 0.5;
     let rich_grass = c_grass * mat.base_color.rgb * mix(vec3<f32>(0.76, 0.84, 0.66), vec3<f32>(0.96, 0.92, 0.72), meadow_var);
 
-    // Bagnato della riva marina attorno a SEA_LEVEL (-1.0 m) e battigia (-0.15 m).
-    let shore_wet = smoothstep(-0.08, -0.96, world_pos.y) * b_sand;
+    // Bagnato fisico della battigia marina a due fasce attorno a SEA_LEVEL (-1.0 m):
+    // 1) velo speculare saturo nella zona lavata dalle onde (-1.05..-0.68 m),
+    // 2) fascia umida capillare più scura fino a -0.40 m dove le creste più alte si ritirano.
+    let swash_contour = sin(world_pos.x * 0.28 + world_pos.z * 0.24) * 0.045;
+    let shore_film = smoothstep(-0.66 + swash_contour, -0.98 + swash_contour, world_pos.y) * b_sand;
+    let shore_damp = smoothstep(-0.38 + swash_contour, -0.74 + swash_contour, world_pos.y) * b_sand;
     var alb = rich_grass * b_grass + c_sand * b_sand + c_dirt * b_dirt + c_rock * b_rock + c_cob * b_cob;
-    alb *= mix(1.0, 0.56, shore_wet);
+    alb *= mix(1.0, 0.72, shore_damp);
+    alb *= mix(1.0, 0.68, shore_film);
 
-    let ts_n = normalize(n_grass * b_grass + n_sand * b_sand + n_dirt * b_dirt + n_rock * b_rock + n_cob * b_cob);
+    let planar_w = max(1.0 - b_rock, 1e-4);
+    let ts_n = normalize((n_grass * b_grass + n_sand * b_sand + n_dirt * b_dirt + n_cob * b_cob) / planar_w);
     let t_vec = normalize(cross(vec3<f32>(0.0, 0.0, 1.0), geom_n) + vec3<f32>(1e-4, 0.0, 0.0));
     let b_vec = cross(geom_n, t_vec);
-    let wn = normalize(t_vec * ts_n.x + b_vec * ts_n.y + geom_n * max(ts_n.z, 0.25));
+    let wn_planar = normalize(t_vec * ts_n.x + b_vec * ts_n.y + geom_n * max(ts_n.z, 0.25));
 
-    var rough = 0.88 * b_grass + 0.78 * b_sand + 0.84 * b_dirt + 0.74 * b_rock + 0.66 * b_cob;
-    rough = mix(rough, 0.14, shore_wet);
+    // Fusione triplanare UDN in spazio mondo per le pareti rocciose ripide (rilievo 3D netto a 360°!).
+    let wn_x = vec3<f32>(geom_n.x, geom_n.y + n_rock_zy.y * 1.15, geom_n.z + n_rock_zy.x * 1.15);
+    let wn_y = vec3<f32>(geom_n.x + n_rock_xz.x * 1.15, geom_n.y, geom_n.z + n_rock_xz.y * 1.15);
+    let wn_z = vec3<f32>(geom_n.x + n_rock_xy.x * 1.15, geom_n.y + n_rock_xy.y * 1.15, geom_n.z);
+    let wn_rock = normalize((wn_x * tri_w.x + wn_y * tri_w.y + wn_z * tri_w.z) / tri_sum);
+    let wn = normalize(mix(wn_planar, wn_rock, b_rock));
+
+    var rough = 0.88 * b_grass + 0.78 * b_sand + 0.84 * b_dirt + 0.78 * b_rock + 0.66 * b_cob;
+    rough = mix(rough, 0.36, shore_damp);
+    rough = mix(rough, 0.09, shore_film);
 
     // Copertura nevosa invernale sulle superfici rivolte in alto sopra il livello del mare.
     let snow = frame.player_and_snow.w * smoothstep(0.45, 0.82, wn.y) * smoothstep(-0.75, 0.15, world_pos.y);
@@ -792,7 +810,9 @@ fn evaluate_terrain_splat(
     *out_albedo = alb;
     *out_normal = wn;
     *out_roughness = rough;
-    *out_ao = clamp(0.76 + 0.24 * dot(alb, vec3<f32>(0.33)), 0.55, 1.0);
+    let rock_crevice_ao = clamp(0.62 + 0.55 * dot(c_rock, vec3<f32>(0.333)), 0.45, 1.0);
+    let base_ao = clamp(0.76 + 0.24 * dot(alb, vec3<f32>(0.33)), 0.55, 1.0);
+    *out_ao = mix(base_ao, rock_crevice_ao, b_rock);
 }
 
 @fragment
@@ -917,7 +937,12 @@ fn fs_pbr(in: VsOut, @builtin(front_facing) is_front: bool) -> @location(0) vec4
                 n = normalize(n + (basis_t * gx + basis_b * gy) * fade_g);
             }
 
-            let base_ao = mix(0.68, 1.0, smoothstep(0.0, 0.85, in.color.a));
+            let base_ao = mix(0.66, 1.0, smoothstep(0.0, 0.85, in.color.a));
+            // Patina naturale d'appoggio a terra (umidità capillare e lieve traccia muschiosa alla base dei muri esterni).
+            let ground_patina = (1.0 - smoothstep(0.0, 0.62, in.color.a))
+                * (0.55 + 0.45 * (sin(wp.x * 1.3 + wp.z * 1.1) * 0.5 + 0.5));
+            albedo *= mix(vec3<f32>(1.0), vec3<f32>(0.78, 0.82, 0.72), ground_patina * 0.36);
+            roughness = clamp(roughness + ground_patina * 0.10, 0.05, 1.0);
             ao *= base_ao;
         }
     }
@@ -1064,13 +1089,21 @@ fn fs_pbr(in: VsOut, @builtin(front_facing) is_front: bool) -> @location(0) vec4
             spec += sheen_col * ds * 0.20;
         }
 
+        // Micro-ombreggiatura fisica d'apertura dalle cavità AO (Chan/Jimenez): fughe della pietra,
+        // fessure geologiche, solchi delle cortecce e cuciture degli abiti si auto-ombreggiano col sole radente!
+        let aperture = max(2.0 * ao * ao, 0.08);
+        let micro_shadow = clamp((nol_sun + aperture - 1.0) / aperture, 0.0, 1.0);
+        let eff_sun_vis = sun_vis * mix(0.35, 1.0, micro_shadow);
+
         var diff: vec3<f32>;
         if (domain == 1u && sss > 0.05) {
             diff = diffuse_color * skin_sss_diffuse(n, sun_l, v, sss) * (vec3<f32>(1.0) - f);
-            lo += (diff + spec * nol_sun) * sun_rad * sun_vis;
+            // Morbida controluce radente della peluria epidermica umana ("peach-fuzz" vellus hair).
+            let vellus = pow(1.0 - nov, 4.2) * 0.055 * max(nol_sun + 0.25, 0.0);
+            lo += (diff + (spec + vec3<f32>(1.0, 0.94, 0.88) * vellus) * nol_sun) * sun_rad * eff_sun_vis;
         } else {
             diff = diffuse_color * ((vec3<f32>(1.0) - f) / PI) * nol_sun;
-            lo += (diff + spec * nol_sun) * sun_rad * sun_vis;
+            lo += (diff + spec * nol_sun) * sun_rad * eff_sun_vis;
         }
 
         // Traslucenza fogliare controluce (ShadingDomain::Foliage == 5): le foglie brillano di verde-oro col sole dietro!
@@ -1370,11 +1403,20 @@ fn vs_grass(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) ->
 @fragment
 fn fs_grass(in: VsOut) -> @location(0) vec4<f32> {
     var col = mix(grass.base_tint.rgb, grass.tip_tint.rgb, pow(in.blade_t, 0.85)) * in.tint_var;
-    if (in.flower > 0.01 && in.blade_t > 0.78) {
+    if (in.flower > 0.01 && in.blade_t > 0.76) {
+        let is_center = in.blade_t > 0.91;
         let petal = select(
-            select(vec3<f32>(0.96, 0.93, 0.82), vec3<f32>(0.95, 0.76, 0.16), in.flower > 0.35),
-            vec3<f32>(0.52, 0.46, 0.88),
-            in.flower > 0.72
+            select(
+                select(vec3<f32>(0.96, 0.94, 0.86), vec3<f32>(0.95, 0.76, 0.14), is_center),
+                vec3<f32>(0.96, 0.78, 0.15),
+                in.flower > 0.34
+            ),
+            select(
+                vec3<f32>(0.54, 0.46, 0.88),
+                vec3<f32>(0.86, 0.18, 0.15),
+                in.flower > 0.86
+            ),
+            in.flower > 0.68
         );
         col = petal;
     }
@@ -1522,14 +1564,15 @@ fn gerstner_wave_weighted(
     *d_nor += vec3<f32>(-d.x * s_eff * cf, -s_eff * sf, -d.y * s_eff * cf);
 }
 
-// Normale e cresta analitiche Lagrangiane per-pixel dello stesso treno di 4 onde di Gerstner:
-// garantisce moto 100% coerente e continuo su tutto il mare senza divisioni in settori né aliasing!
+// Normale, spostamento orbitale XZ e cresta analitiche Lagrangiane per-pixel dello stesso treno di
+// 4 onde di Gerstner: garantisce moto ondulatorio 100% coerente fin sopra la sabbia della battigia!
 fn eval_ocean_gerstner_pixel(
     base_xz: vec2<f32>,
     t: f32,
     view_dist: f32,
     pix_shoal: f32,
     out_crest: ptr<function, f32>,
+    out_disp_xz: ptr<function, vec2<f32>>,
 ) -> vec3<f32> {
     var dp = vec3<f32>(0.0);
     var dn = vec3<f32>(0.0);
@@ -1541,7 +1584,8 @@ fn eval_ocean_gerstner_pixel(
     gerstner_wave_weighted(base_xz, vec2<f32>( 0.58, -0.81), 0.11, 11.3, t * 1.05, w2, &dp, &dn);
     gerstner_wave_weighted(base_xz, vec2<f32>(-0.32,  0.94), 0.08,  6.7, t * 1.15, w3, &dp, &dn);
     gerstner_wave_weighted(base_xz, vec2<f32>( 0.95, -0.22), 0.05,  3.4, t * 1.25, w4, &dp, &dn);
-    *out_crest = clamp(dp.y * 2.4, 0.0, 1.0);
+    *out_crest = clamp(dp.y * 2.8, 0.0, 1.0);
+    *out_disp_xz = dp.xz;
     return normalize(vec3<f32>(dn.x, 1.0 + dn.y, dn.z));
 }
 
@@ -1558,10 +1602,10 @@ fn vs_water(v: VsIn) -> VsOut {
 
     if (is_ocean) {
         let cam_d = distance(base_xz, frame.cam_pos_time.xz);
-        // `v.color`: (shoal_costiero, passo_cella_m, risacca_battigia, 1.0).
+        // `v.color`: (shoal_costiero, passo_cella_m, surf_zone, 1.0).
         let shoal = clamp(v.color.x, 0.0, 1.0);
         let cell_m = max(v.color.y, 0.5);
-        let swash_w = clamp(v.color.z, 0.0, 1.0);
+        let surf_zone = clamp(v.color.z, 0.0, 1.0);
         let dist_fade = smoothstep(320.0, 48.0, cam_d) * select(0.0, 1.0, abs(v.pos.y) < 0.5);
         let t = frame.cam_pos_time.w;
 
@@ -1580,11 +1624,13 @@ fn vs_water(v: VsIn) -> VsOut {
             gerstner_wave_weighted(base_xz, vec2<f32>(-0.32,  0.94), 0.08,  6.7, t * 1.15, w3, &dp, &dn);
             gerstner_wave_weighted(base_xz, vec2<f32>( 0.95, -0.22), 0.05,  3.4, t * 1.25, w4, &dp, &dn);
 
-            // Dolce respiro di risacca (`±3 cm`) sulla battigia dove l'onda 3D si appiattisce sulla sabbia.
-            let swash = sin(t * 1.65 - dot(base_xz, vec2<f32>(0.09, 0.06))) * 0.028 * swash_w * dist_fade;
-            world_p += dp + vec3<f32>(0.0, swash, 0.0);
+            // Nessuna sinusoide finta separata: lo stesso identico treno di Gerstner prosegue fino
+            // alla battigia, così ogni cresta che arriva dal mare risale la sabbia e si ritira nel
+            // cavo successivo in sincronia ondulatoria perfetta!
+            let horiz_scale = mix(1.0, 0.62, surf_zone);
+            world_p += vec3<f32>(dp.x * horiz_scale, dp.y, dp.z * horiz_scale);
             world_n = normalize(vec3<f32>(dn.x, 1.0 + dn.y, dn.z));
-            crest = clamp(dp.y * 2.4, 0.0, 1.0);
+            crest = clamp(dp.y * 2.8, 0.0, 1.0);
         }
     }
 
@@ -1669,13 +1715,14 @@ fn fs_water(in: VsOut, @builtin(front_facing) is_front: bool) -> @location(0) ve
     let surf_dist = view_depth_m(screen_uv, in.clip_pos.z);
     let water_depth = max(bg_dist - surf_dist, 0.0);
 
-    // Per il mare calcoliamo la normale analitica delle 4 onde di Gerstner direttamente per-pixel
-    // alla coordinata Lagrangiana `in.base_xz`: zero sfaccettature poligonali e zero settori a ogni distanza!
+    // Per il mare calcoliamo normale, cresta e spostamento orbitale XZ delle 4 onde di Gerstner
+    // per-pixel alla coordinata Lagrangiana `in.base_xz`: moto e risacca 100% coerenti a ogni distanza!
     var pix_crest = in.wave_crest;
+    var pix_disp_xz = vec2<f32>(0.0);
     var n = normalize(in.world_normal);
     if (is_ocean) {
-        let pix_shoal = mix(0.20, 1.0, smoothstep(0.05, 1.75, water_depth));
-        n = eval_ocean_gerstner_pixel(in.base_xz, time, view_dist, pix_shoal, &pix_crest);
+        let pix_shoal = mix(0.38, 1.0, smoothstep(0.02, 2.20, water_depth));
+        n = eval_ocean_gerstner_pixel(in.base_xz, time, view_dist, pix_shoal, &pix_crest, &pix_disp_xz);
     }
     if (!is_front) {
         n = -n;
@@ -1755,31 +1802,36 @@ fn fs_water(in: VsOut, @builtin(front_facing) is_front: bool) -> @location(0) ve
     let noh = max(dot(n, h), 0.0);
     let sun_glint = d_ggx_water(noh, 0.032) * 0.25 * sun_rad * max(dot(n, sun_l), 0.0) * film_fade;
 
-    let warp_f = sin(in.base_xz.x * 0.55 + in.base_xz.y * 0.48 + time * 0.65) * 0.55
-        + cos(in.base_xz.x * 1.35 - in.base_xz.y * 1.15 - time * 0.95) * 0.28;
-    let foam_lace = (sin(in.base_xz.x * 3.1 + warp_f * 2.4 + time * 1.4)
-        * cos(in.base_xz.y * 2.9 - warp_f * 2.1 - time * 1.2)) * 0.5 + 0.5;
-    let foam_fine = (sin(in.base_xz.x * 8.3 - in.base_xz.y * 7.1 + time * 2.1) * 0.5 + 0.5);
-    let foam_tex = clamp(foam_lace * 0.65 + foam_fine * 0.35, 0.0, 1.0);
+    // La schiuma oscilla avanti e indietro trascinata dallo spostamento orbitale reale `pix_disp_xz`
+    // delle 4 onde di Gerstner (niente scorrimento lineare scollegato dalle onde!).
+    let foam_xz = in.base_xz + pix_disp_xz * 1.35;
+    let warp_f = sin(foam_xz.x * 0.55 + foam_xz.y * 0.48 + time * 0.30) * 0.55
+        + cos(foam_xz.x * 1.35 - foam_xz.y * 1.15 - time * 0.38) * 0.28;
+    let foam_lace = (sin(foam_xz.x * 3.1 + warp_f * 2.4)
+        * cos(foam_xz.y * 2.9 - warp_f * 2.1)) * 0.5 + 0.5;
+    let foam_fine = (sin(foam_xz.x * 8.3 - foam_xz.y * 7.1 + warp_f * 1.6) * 0.5 + 0.5);
+    let foam_tex = clamp(foam_lace * 0.64 + foam_fine * 0.36, 0.0, 1.0);
     var foam = 0.0;
     if (is_stream) {
-        let edge_foam = smoothstep(0.38, 0.04, water_depth) * (0.45 + 0.55 * foam_tex);
+        let scroll_lace = (sin(in.base_xz.x * 3.1 + warp_f * 2.4 + time * 1.4)
+            * cos(in.base_xz.y * 2.9 - warp_f * 2.1 - time * 1.2)) * 0.5 + 0.5;
+        let edge_foam = smoothstep(0.38, 0.04, water_depth) * (0.45 + 0.55 * scroll_lace);
         let rapid_foam = smoothstep(0.42, 0.78, abs(detail_xz.x) + abs(detail_xz.y)) * mat.custom_a.y * 0.65;
         foam = clamp(edge_foam * 0.55 + rapid_foam, 0.0, 0.88);
     } else {
-        // Niente `sin(water_depth * k)` (che disegnava le isolinee dei triangoli del fondale!):
-        // la schiuma nasce solo dal merletto organico sul filo del bagnasciuga (`< 22 cm`) e dalle
-        // vere creste analitiche delle onde di Gerstner (`pix_crest`) che frangono nell'acqua bassa.
-        let swash_lace = smoothstep(0.18, 0.015, water_depth)
-            * smoothstep(0.42, 0.86, foam_tex)
-            * 0.72;
-        let shoal_boost = smoothstep(2.00, 0.35, water_depth) * smoothstep(0.08, 0.40, water_depth);
-        let crest_breaker = smoothstep(0.54 - shoal_boost * 0.14, 0.92, pix_crest + foam_lace * 0.26)
-            * (0.32 + 0.38 * shoal_boost)
-            * smoothstep(0.35, 0.82, foam_tex)
+        // Sulla battigia il labbro di schiuma si espande e spumeggia quando arriva la cresta di
+        // Gerstner (`pix_crest`) e si assottiglia quando l'onda si ritira nel cavo!
+        let swash_reach = mix(0.11, 0.26, pix_crest);
+        let swash_lace = smoothstep(swash_reach, 0.012, water_depth)
+            * smoothstep(0.46 - pix_crest * 0.14, 0.85, foam_tex)
+            * (0.46 + 0.42 * pix_crest);
+        let shoal_boost = smoothstep(2.10, 0.35, water_depth) * smoothstep(0.06, 0.36, water_depth);
+        let crest_breaker = smoothstep(0.50 - shoal_boost * 0.15, 0.90, pix_crest + foam_lace * 0.24)
+            * (0.34 + 0.42 * shoal_boost)
+            * smoothstep(0.34, 0.80, foam_tex)
             * smoothstep(380.0, 50.0, view_dist);
-        foam = clamp(max(swash_lace, crest_breaker), 0.0, 0.85)
-            * smoothstep(0.0, 0.035, water_depth);
+        foam = clamp(max(swash_lace, crest_breaker), 0.0, 0.88)
+            * smoothstep(0.0, 0.032, water_depth);
     }
     // Schiuma aerata bianca luminosa in HDR (mai più scura del riflesso celeste di Fresnel!).
     let foam_lit = vec3<f32>(0.94, 0.96, 0.98) * (sky_amb * 1.45 + sun_rad * max(sun_l.y, 0.12) * 0.72);
