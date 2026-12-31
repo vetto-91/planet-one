@@ -421,9 +421,10 @@ pub fn update_held_items(
 #[derive(Component)]
 pub struct CarriedLantern;
 
-/// Potenza e portata della lanterna: il doppio di una lanterna da guardia, di notte e in grotta.
-const LANTERN_LUMENS: f32 = 160_000.0;
-const LANTERN_RANGE: f32 = 24.0;
+/// Potenza e portata della lanterna: calibrata in HDR per rischiarare con fiamma ambrata naturale
+/// i sentieri notturni e le grotte senza saturare l'erba ai piedi del personaggio.
+const LANTERN_LUMENS: f32 = 82_000.0;
+const LANTERN_RANGE: f32 = 20.0;
 
 /// Sistema: la lanterna accesa (dalla barra o dall'inventario) segue il giocatore, all'altezza
 /// della cintura; spenta, o se non la si ha più, la luce sparisce.

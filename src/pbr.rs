@@ -233,6 +233,11 @@ impl FromWorld for PbrMaterials {
             let scale = Vec2::splat(1.0 / metres);
             let mut mat = material(&server, name, scale);
             mat.base_color = Color::srgb(rgb[0], rgb[1], rgb[2]);
+            if m == Mat::Cloth {
+                mat.shading_domain = one_engine::render::ShadingDomain::Cloth;
+                mat.sheen_strength = 0.42;
+                mat.reflectance = 0.24;
+            }
             let mut indoor_mat = mat.clone();
             indoor_mat.weather_exposed = false;
             let handle = materials.add(mat);

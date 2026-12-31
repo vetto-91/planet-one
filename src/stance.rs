@@ -59,8 +59,8 @@ impl Stance {
     pub fn visibility(self) -> f32 {
         match self {
             Stance::Standing => 1.0,
-            Stance::Crouch => 0.55,
-            Stance::Prone => 0.3,
+            Stance::Crouch => 0.45,
+            Stance::Prone => 0.18,
         }
     }
 

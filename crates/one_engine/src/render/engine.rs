@@ -3083,7 +3083,9 @@ pub(crate) fn render_frame(app: &mut App) {
             .get_resource::<GlobalAmbientLight>()
             .copied()
             .unwrap_or_default();
-        let amb_strength = ((global_amb.brightness / 160.0) + 0.28).clamp(0.14, 1.85);
+        // Di notte (`brightness ~ 9.5`) l'ambiente scende davvero (~0.14) così le ombre notturne
+        // sono buie e realistiche e l'erba lontana dalle luci non brilla mai da sola!
+        let amb_strength = ((global_amb.brightness / 148.0) + 0.075).clamp(0.085, 1.80);
 
         // Colori atmosferici Zenith / Horizon / Ground basati sull'elevazione astronomica reale del sole.
         let sun_h = astro_sun.y.clamp(-1.0, 1.0);
@@ -4262,7 +4264,9 @@ pub(crate) fn render_frame(app: &mut App) {
                 };
                 let pod = BloomParamsPod {
                     texel_size: [1.0 / src_w as f32, 1.0 / src_h as f32],
-                    threshold: 1.15,
+                    // Soglia alta selettiva: solo vere sorgenti emissive (fiamme, lampioni, sfera
+                    // magica) e riflessi speculari solari vanno in Bloom, mai erba o superfici diffuse!
+                    threshold: 1.85,
                     intensity: 1.0,
                 };
                 let ubuf = eng
@@ -4384,8 +4388,8 @@ pub(crate) fn render_frame(app: &mut App) {
             1.0
         } else {
             let scene_luma =
-                (scaled_sun_rad * sun_h.max(0.0) * 0.24 + amb_strength * 0.42).max(0.08);
-            (0.95 / scene_luma.powf(0.28)).clamp(0.76, 1.85)
+                (scaled_sun_rad * sun_h.max(0.0) * 0.24 + amb_strength * 0.45).max(0.11);
+            (0.95 / scene_luma.powf(0.24)).clamp(0.76, 1.42)
         };
         eng.smoothed_exposure += (target_exposure - eng.smoothed_exposure) * (dt * 2.4).min(1.0);
 

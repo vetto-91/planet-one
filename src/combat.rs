@@ -783,13 +783,18 @@ pub fn enemy_ai(
         let eye = tf.translation() + Vec3::Y * 1.3;
         let dist = (target - eye).length();
         // Chi insegue ti perde oltre `LOSE_RANGE` o dietro un muro; chi non ti ha ancora visto
-        // comincia quando la sua consapevolezza arriva a 1 (ADR 0066), o se gli arrivi addosso.
+        // comincia quando la sua consapevolezza arriva a 1 (ADR 0066), o se gli urti proprio
+        // addosso (accovacciati o sdraiati gli si può arrivare alle spalle a distanza di pugnale!).
+        let bump_dist = match crate::stance::current() {
+            crate::stance::Stance::Standing => 1.35,
+            crate::stance::Stance::Crouch | crate::stance::Stance::Prone => 0.68,
+        };
         let sees = !calm
             && !cheats.invisible
             && if mind.chase {
                 dist < LOSE_RANGE && clear_view(&spatial, &solids, eye, target)
             } else {
-                awareness.seen_by(entity) || dist < 1.6
+                awareness.seen_by(entity) || dist < bump_dist
             };
         // Passare vicino a un nemico senza farsi notare allena la furtività.
         if !sees && !mind.chase && !calm && !cheats.invisible && dist < NOTICE_RANGE * 1.6 {
