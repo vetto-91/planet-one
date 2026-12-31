@@ -496,9 +496,13 @@ fn height_to_normal_arm(
     )
 }
 
-/// Texture PBR `(albedo, normal, arm)` ad alto dettaglio per sentieri di terra battuta, ghiaia e ciottoli.
+/// Texture PBR `(albedo, normal, arm)` fotografiche per sentieri di terra battuta, ghiaia e ciottoli.
 pub fn dirt_textures(images: &mut Assets<Image>) -> (Handle<Image>, Handle<Image>, Handle<Image>) {
-    let size = 512u32;
+    let size = if REDUCED_TEXTURES.load(std::sync::atomic::Ordering::Relaxed) {
+        512u32
+    } else {
+        1024u32
+    };
     let n = size as usize;
     let rows = crate::par::map(n, |y| {
         let v = y as f32 / size as f32;
@@ -508,25 +512,42 @@ pub fn dirt_textures(images: &mut Assets<Image>) -> (Handle<Image>, Handle<Image
         for x in 0..n {
             let u = x as f32 / size as f32;
             let loam = periodic_fbm(u, v, 8, 101);
-            let grit = periodic_fbm(u, v, 32, 307);
-            let fine = periodic_noise(u, v, 128, 613);
-            let (peb_a, tint_a) = pebble_field(u, v, 18, 0.36, 911);
-            let (peb_b, tint_b) = pebble_field(u, v, 36, 0.42, 1451);
-            let (peb, ptint) = if peb_a > peb_b * 0.75 {
+            let clods = periodic_fbm(u + 0.17, v + 0.29, 24, 211);
+            let grit = periodic_fbm(u, v, 48, 307);
+            let fine = periodic_noise(u, v, 192, 613);
+            let micro_quartz = periodic_noise(u, v, 384, 727);
+            let (peb_a, tint_a) = pebble_field(u, v, 18, 0.38, 911);
+            let (peb_b, tint_b) = pebble_field(u, v, 38, 0.46, 1451);
+            let (peb_c, tint_c) = pebble_field(u, v, 76, 0.50, 1777);
+            let (peb, ptint) = if peb_a > peb_b * 0.76 && peb_a > peb_c * 0.52 {
                 (peb_a, tint_a)
+            } else if peb_b * 0.76 > peb_c * 0.52 {
+                (peb_b * 0.76, tint_b)
             } else {
-                (peb_b * 0.75, tint_b)
+                (peb_c * 0.52, tint_c)
             };
-            let h = loam * 0.42 + grit * 0.26 + fine * 0.10 + peb * 0.48;
-            let soil = Vec3::new(0.42, 0.31, 0.21).lerp(
-                Vec3::new(0.57, 0.44, 0.31),
-                (loam * 0.7 + grit * 0.3).clamp(0.0, 1.0),
-            ) * (0.88 + 0.24 * fine);
-            let stone = Vec3::new(0.52, 0.49, 0.45) * (0.88 + 0.20 * ptint);
-            let peb_mask = (peb * 1.45).clamp(0.0, 1.0);
-            // Aloncino scuro d'incasso attorno a ogni sassolino.
-            let rim_ao = 1.0 - 0.22 * (1.0 - (peb - 0.22).abs() * 4.5).clamp(0.0, 1.0);
-            let c = soil.lerp(stone, peb_mask * 0.85) * rim_ao;
+            // Pagliuzze secche sottili sparse lungo il sentiero battuto.
+            let twig_raw = periodic_noise(u + v * 0.35, v * 0.25, 96, 1901);
+            let dry_straw = ((twig_raw - 0.87).max(0.0) * 7.5).min(1.0) * (1.0 - peb);
+
+            let h = loam * 0.34
+                + clods * 0.20
+                + grit * 0.18
+                + fine * 0.10
+                + micro_quartz * 0.06
+                + peb * 0.52
+                + dry_straw * 0.08;
+            let damp_soil = Vec3::new(0.36, 0.27, 0.18);
+            let dry_loam = Vec3::new(0.55, 0.43, 0.30);
+            let mut soil = damp_soil.lerp(
+                dry_loam,
+                (loam * 0.58 + clods * 0.24 + grit * 0.18).clamp(0.0, 1.0),
+            ) * (0.86 + 0.20 * fine + 0.08 * micro_quartz);
+            soil = soil.lerp(Vec3::new(0.58, 0.49, 0.32), dry_straw * 0.45);
+            let stone = Vec3::new(0.53, 0.50, 0.45) * (0.86 + 0.22 * ptint) * (0.92 + 0.14 * fine);
+            let peb_mask = (peb * 1.48).clamp(0.0, 1.0);
+            let rim_ao = 1.0 - 0.25 * (1.0 - (peb - 0.20).abs() * 4.8).clamp(0.0, 1.0);
+            let c = soil.lerp(stone, peb_mask * 0.88) * rim_ao;
             h_row.push(h);
             peb_row.push(peb_mask);
             col_row.push([
@@ -546,9 +567,9 @@ pub fn dirt_textures(images: &mut Assets<Image>) -> (Handle<Image>, Handle<Image
         diff.extend(cr);
         pebbles.extend(pr);
     }
-    let (nor_img, arm_img) = height_to_normal_arm(size, &heights, 5.2, |i, lap| {
-        let ao = (0.90 - lap * 2.2).clamp(0.48, 1.0);
-        let rough = 0.93 - pebbles[i] * 0.22 - heights[i] * 0.06;
+    let (nor_img, arm_img) = height_to_normal_arm(size, &heights, 6.2, |i, lap| {
+        let ao = (0.89 - lap * 2.5).clamp(0.42, 1.0);
+        let rough = 0.92 - pebbles[i] * 0.26 - heights[i] * 0.06;
         (ao, rough)
     });
     let diff_h = images.add(build_mipmapped_image(size, diff, true, false));

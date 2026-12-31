@@ -1493,25 +1493,63 @@ struct VsOut {
     @location(1) world_normal: vec3<f32>,
     @location(2) uv: vec2<f32>,
     @location(3) wave_crest: f32,
+    @location(4) base_xz: vec2<f32>,
 };
 
-// Treno di 4 onde trochoidali di Gerstner 3D reali (spostamento orizzontale + verticale + analitica delle normali).
-fn gerstner_wave(xz: vec2<f32>, dir: vec2<f32>, steepness: f32, wavelength: f32, time: f32, d_pos: ptr<function, vec3<f32>>, d_nor: ptr<function, vec3<f32>>) {
+// Singola componente trochoidale di Gerstner 3D con filtro anti-aliasing di Nyquist per ottava.
+fn gerstner_wave_weighted(
+    xz: vec2<f32>,
+    dir: vec2<f32>,
+    steepness: f32,
+    wavelength: f32,
+    time: f32,
+    weight: f32,
+    d_pos: ptr<function, vec3<f32>>,
+    d_nor: ptr<function, vec3<f32>>,
+) {
+    if (weight <= 0.001) {
+        return;
+    }
     let k = 6.2831853 / wavelength;
     let c = sqrt(9.81 / k);
     let d = normalize(dir);
     let f = k * (dot(d, xz) - c * time);
-    let a = steepness / k;
+    let s_eff = steepness * weight;
+    let a = s_eff / k;
     let cf = cos(f);
     let sf = sin(f);
     *d_pos += vec3<f32>(d.x * a * cf, a * sf, d.y * a * cf);
-    *d_nor += vec3<f32>(-d.x * k * a * cf, -steepness * sf, -d.y * k * a * cf);
+    *d_nor += vec3<f32>(-d.x * s_eff * cf, -s_eff * sf, -d.y * s_eff * cf);
+}
+
+// Normale e cresta analitiche Lagrangiane per-pixel dello stesso treno di 4 onde di Gerstner:
+// garantisce moto 100% coerente e continuo su tutto il mare senza divisioni in settori né aliasing!
+fn eval_ocean_gerstner_pixel(
+    base_xz: vec2<f32>,
+    t: f32,
+    view_dist: f32,
+    pix_shoal: f32,
+    out_crest: ptr<function, f32>,
+) -> vec3<f32> {
+    var dp = vec3<f32>(0.0);
+    var dn = vec3<f32>(0.0);
+    let w1 = pix_shoal * smoothstep(18.0 * 44.0, 18.0 * 10.0, view_dist);
+    let w2 = pix_shoal * smoothstep(11.3 * 42.0, 11.3 * 10.0, view_dist);
+    let w3 = pix_shoal * smoothstep( 6.7 * 38.0,  6.7 *  9.0, view_dist);
+    let w4 = pix_shoal * smoothstep( 3.4 * 34.0,  3.4 *  8.0, view_dist);
+    gerstner_wave_weighted(base_xz, vec2<f32>( 0.86,  0.51), 0.14, 18.0, t * 0.95, w1, &dp, &dn);
+    gerstner_wave_weighted(base_xz, vec2<f32>( 0.58, -0.81), 0.11, 11.3, t * 1.05, w2, &dp, &dn);
+    gerstner_wave_weighted(base_xz, vec2<f32>(-0.32,  0.94), 0.08,  6.7, t * 1.15, w3, &dp, &dn);
+    gerstner_wave_weighted(base_xz, vec2<f32>( 0.95, -0.22), 0.05,  3.4, t * 1.25, w4, &dp, &dn);
+    *out_crest = clamp(dp.y * 2.4, 0.0, 1.0);
+    return normalize(vec3<f32>(dn.x, 1.0 + dn.y, dn.z));
 }
 
 @vertex
 fn vs_water(v: VsIn) -> VsOut {
     let model = mat4x4<f32>(v.m0, v.m1, v.m2, v.m3);
     var world_p = (model * vec4<f32>(v.pos, 1.0)).xyz;
+    let base_xz = world_p.xz;
     var world_n = normalize((mat3x3<f32>(v.m0.xyz, v.m1.xyz, v.m2.xyz)) * v.normal);
 
     let custom_kind = u32(mat.uv_off_domain.w + 0.5);
@@ -1519,20 +1557,34 @@ fn vs_water(v: VsIn) -> VsOut {
     var crest = 0.0;
 
     if (is_ocean) {
-        let cam_d = distance(world_p.xz, frame.cam_pos_time.xz);
-        // Attenuazione della geometria d'onda a grande distanza e sul vertice fittizio d'ordine profondo.
-        let wave_fade = smoothstep(260.0, 25.0, cam_d) * select(0.0, 1.0, v.pos.y > -2.0);
-        if (wave_fade > 0.005) {
-            let t = frame.cam_pos_time.w;
+        let cam_d = distance(base_xz, frame.cam_pos_time.xz);
+        // `v.color`: (shoal_costiero, passo_cella_m, risacca_battigia, 1.0).
+        let shoal = clamp(v.color.x, 0.0, 1.0);
+        let cell_m = max(v.color.y, 0.5);
+        let swash_w = clamp(v.color.z, 0.0, 1.0);
+        let dist_fade = smoothstep(320.0, 48.0, cam_d) * select(0.0, 1.0, abs(v.pos.y) < 0.5);
+        let t = frame.cam_pos_time.w;
+
+        if (dist_fade > 0.002) {
             var dp = vec3<f32>(0.0);
             var dn = vec3<f32>(0.0);
-            gerstner_wave(world_p.xz, vec2<f32>( 0.86,  0.51), 0.14, 18.0, t * 0.95, &dp, &dn);
-            gerstner_wave(world_p.xz, vec2<f32>( 0.58, -0.81), 0.11, 11.3, t * 1.05, &dp, &dn);
-            gerstner_wave(world_p.xz, vec2<f32>(-0.32,  0.94), 0.08,  6.7, t * 1.15, &dp, &dn);
-            gerstner_wave(world_p.xz, vec2<f32>( 0.95, -0.22), 0.05,  3.4, t * 1.25, &dp, &dn);
-            world_p += dp * wave_fade;
-            world_n = normalize(vec3<f32>(dn.x * wave_fade, 1.0 + dn.y * wave_fade, dn.z * wave_fade));
-            crest = clamp(dp.y * 2.4, 0.0, 1.0) * wave_fade;
+            // Filtro di Nyquist per singola lunghezza d'onda: nessuna ottava viene mai campionata su
+            // vertici più radi di ~1/3 di lunghezza d'onda, eliminando onde invertite o settori!
+            let base_w = dist_fade * shoal;
+            let w1 = base_w * smoothstep(18.0 * 0.36, 18.0 * 0.16, cell_m);
+            let w2 = base_w * smoothstep(11.3 * 0.35, 11.3 * 0.16, cell_m);
+            let w3 = base_w * smoothstep( 6.7 * 0.34,  6.7 * 0.16, cell_m);
+            let w4 = base_w * smoothstep( 3.4 * 0.34,  3.4 * 0.16, cell_m);
+            gerstner_wave_weighted(base_xz, vec2<f32>( 0.86,  0.51), 0.14, 18.0, t * 0.95, w1, &dp, &dn);
+            gerstner_wave_weighted(base_xz, vec2<f32>( 0.58, -0.81), 0.11, 11.3, t * 1.05, w2, &dp, &dn);
+            gerstner_wave_weighted(base_xz, vec2<f32>(-0.32,  0.94), 0.08,  6.7, t * 1.15, w3, &dp, &dn);
+            gerstner_wave_weighted(base_xz, vec2<f32>( 0.95, -0.22), 0.05,  3.4, t * 1.25, w4, &dp, &dn);
+
+            // Dolce respiro di risacca (`±3 cm`) sulla battigia dove l'onda 3D si appiattisce sulla sabbia.
+            let swash = sin(t * 1.65 - dot(base_xz, vec2<f32>(0.09, 0.06))) * 0.028 * swash_w * dist_fade;
+            world_p += dp + vec3<f32>(0.0, swash, 0.0);
+            world_n = normalize(vec3<f32>(dn.x, 1.0 + dn.y, dn.z));
+            crest = clamp(dp.y * 2.4, 0.0, 1.0);
         }
     }
 
@@ -1542,6 +1594,7 @@ fn vs_water(v: VsIn) -> VsOut {
     out.world_normal = world_n;
     out.uv = v.uv;
     out.wave_crest = crest;
+    out.base_xz = base_xz;
     return out;
 }
 
@@ -1551,13 +1604,13 @@ fn view_depth_m(uv: vec2<f32>, raw_d: f32) -> f32 {
     return -(vp.z / max(abs(vp.w), 1e-6));
 }
 
-// Reticolo di caustiche solari animate sul fondale sabbioso!
+// Reticolo fine di caustiche solari (~35 cm) animate sul fondale sabbioso poco profondo!
 fn water_caustics(xz: vec2<f32>, time: f32) -> f32 {
-    let p1 = xz * 1.35 + vec2<f32>(time * 0.42, -time * 0.31);
-    let p2 = xz * 1.72 + vec2<f32>(-time * 0.36, time * 0.47);
+    let p1 = xz * 5.6 + vec2<f32>(time * 0.85, -time * 0.62);
+    let p2 = xz * 7.3 + vec2<f32>(-time * 0.72, time * 0.94);
     let c1 = abs(sin(p1.x + sin(p1.y * 1.3)) + cos(p1.y + cos(p1.x * 1.2)));
     let c2 = abs(sin(p2.x - cos(p2.y * 1.4)) + cos(p2.y - sin(p2.x * 1.1)));
-    let net = pow(clamp(1.0 - min(c1, c2) * 0.55, 0.0, 1.0), 4.5);
+    let net = pow(clamp(1.0 - min(c1, c2) * 0.55, 0.0, 1.0), 4.0);
     return net;
 }
 
@@ -1604,21 +1657,42 @@ fn sample_water_reflection(world_pos: vec3<f32>, r_dir: vec3<f32>, sky_fallback:
 fn fs_water(in: VsOut, @builtin(front_facing) is_front: bool) -> @location(0) vec4<f32> {
     let custom_kind = u32(mat.uv_off_domain.w + 0.5);
     let is_stream = custom_kind == 2u;
+    let is_ocean = custom_kind == 1u && mat.custom_a.z > 0.5;
     let time = frame.cam_pos_time.w;
+    let view_dist = distance(frame.cam_pos_time.xyz, in.world_pos);
 
-    // Micro-increspature incrociate ad alta frequenza + cerchi interattivi attorno al giocatore in acqua!
+    let screen_uv = in.clip_pos.xy / vec2<f32>(max(frame.splat_cfg.z, 1.0), max(frame.splat_cfg.w, 1.0));
+    let dims = vec2<f32>(textureDimensions(scene_depth_tex));
+    let coord = vec2<i32>(clamp(screen_uv * dims, vec2<f32>(0.0), dims - vec2<f32>(1.0)));
+    let bg_raw_d = textureLoad(scene_depth_tex, coord, 0);
+    let bg_dist = view_depth_m(screen_uv, bg_raw_d);
+    let surf_dist = view_depth_m(screen_uv, in.clip_pos.z);
+    let water_depth = max(bg_dist - surf_dist, 0.0);
+
+    // Per il mare calcoliamo la normale analitica delle 4 onde di Gerstner direttamente per-pixel
+    // alla coordinata Lagrangiana `in.base_xz`: zero sfaccettature poligonali e zero settori a ogni distanza!
+    var pix_crest = in.wave_crest;
     var n = normalize(in.world_normal);
+    if (is_ocean) {
+        let pix_shoal = mix(0.20, 1.0, smoothstep(0.05, 1.75, water_depth));
+        n = eval_ocean_gerstner_pixel(in.base_xz, time, view_dist, pix_shoal, &pix_crest);
+    }
     if (!is_front) {
         n = -n;
     }
 
     let flow_speed = select(0.42, max(mat.custom_a.x, 0.8) * 1.45, is_stream);
-    let uv1 = select(in.world_pos.xz * 0.18 + vec2<f32>(time * 0.045, time * 0.031), vec2<f32>(in.uv.x * 2.2, in.uv.y * 1.4 - time * flow_speed), is_stream);
-    let uv2 = select(in.world_pos.xz * 0.43 - vec2<f32>(time * 0.062, -time * 0.048), vec2<f32>(in.uv.x * 4.1 + 0.3, in.uv.y * 2.7 - time * flow_speed * 1.35), is_stream);
+    let uv1 = select(in.base_xz * 0.18 + vec2<f32>(time * 0.045, time * 0.031), vec2<f32>(in.uv.x * 2.2, in.uv.y * 1.4 - time * flow_speed), is_stream);
+    let uv2 = select(in.base_xz * 0.43 - vec2<f32>(time * 0.062, -time * 0.048), vec2<f32>(in.uv.x * 4.1 + 0.3, in.uv.y * 2.7 - time * flow_speed * 1.35), is_stream);
 
     let nm1 = textureSample(normal_map_tex, linear_repeat_samp, uv1).xyz * 2.0 - 1.0;
     let nm2 = textureSample(normal_map_tex, linear_repeat_samp, uv2).xyz * 2.0 - 1.0;
-    let detail_xz = (nm1.xy + nm2.xy) * select(0.24, 0.34, is_stream);
+    let detail_fade = select(
+        smoothstep(260.0, 28.0, view_dist) * mix(0.32, 1.0, smoothstep(0.02, 0.65, water_depth)),
+        1.0,
+        is_stream,
+    );
+    let detail_xz = (nm1.xy + nm2.xy) * select(0.22, 0.34, is_stream) * detail_fade;
     n = normalize(vec3<f32>(n.x + detail_xz.x, n.y, n.z + detail_xz.y));
 
     let to_player = in.world_pos.xz - frame.player_and_snow.xz;
@@ -1629,16 +1703,8 @@ fn fs_water(in: VsOut, @builtin(front_facing) is_front: bool) -> @location(0) ve
         n = normalize(n + vec3<f32>(pdir.x * rip, 0.0, pdir.y * rip));
     }
 
-    let screen_uv = in.clip_pos.xy / vec2<f32>(max(frame.splat_cfg.z, 1.0), max(frame.splat_cfg.w, 1.0));
-    let dims = vec2<f32>(textureDimensions(scene_depth_tex));
-    let coord = vec2<i32>(clamp(screen_uv * dims, vec2<f32>(0.0), dims - vec2<f32>(1.0)));
-    let bg_raw_d = textureLoad(scene_depth_tex, coord, 0);
-    let bg_dist = view_depth_m(screen_uv, bg_raw_d);
-    let surf_dist = view_depth_m(screen_uv, in.clip_pos.z);
-    let water_depth = max(bg_dist - surf_dist, 0.0);
-
     // Rifrazione distorta dalle onde (verificando che il campione distorto sia davvero SOTTO l'acqua!).
-    let refract_off = n.xz * clamp(water_depth * 0.032, 0.002, 0.038);
+    let refract_off = n.xz * clamp(water_depth * 0.032, 0.0, 0.038);
     let refr_uv = clamp(screen_uv + refract_off, vec2<f32>(0.002), vec2<f32>(0.998));
     let refr_coord = vec2<i32>(clamp(refr_uv * dims, vec2<f32>(0.0), dims - vec2<f32>(1.0)));
     let refr_raw_d = textureLoad(scene_depth_tex, refr_coord, 0);
@@ -1652,13 +1718,15 @@ fn fs_water(in: VsOut, @builtin(front_facing) is_front: bool) -> @location(0) ve
     let dir_mag_w = abs(frame.sun_dir_illum.w);
     let sun_rad = frame.sun_color_ambient.rgb * dir_mag_w;
     let v = normalize(frame.cam_pos_time.xyz - in.world_pos);
-    let view_dist = distance(frame.cam_pos_time.xyz, in.world_pos);
 
-    // Caustiche solari danzanti sul fondale poco profondo (< 6 m)!
-    if (!is_moon_w && water_depth > 0.03 && water_depth < 7.5 && sun_l.y > 0.05) {
-        let bed_xz = in.world_pos.xz - (sun_l.xz / max(sun_l.y, 0.25)) * min(water_depth, 4.0);
-        let caust = water_caustics(bed_xz, time) * smoothstep(7.5, 0.4, water_depth) * smoothstep(0.03, 0.25, water_depth);
-        seabed_col += sun_rad * caust * 0.42;
+    // Caustiche solari fini e naturali sul fondale poco profondo (< 5 m)!
+    if (!is_moon_w && water_depth > 0.08 && water_depth < 5.5 && sun_l.y > 0.05 && view_dist < 42.0) {
+        let bed_xz = in.world_pos.xz - (sun_l.xz / max(sun_l.y, 0.25)) * min(water_depth, 3.0);
+        let caust = water_caustics(bed_xz, time)
+            * smoothstep(5.5, 0.5, water_depth)
+            * smoothstep(0.08, 0.38, water_depth)
+            * smoothstep(42.0, 10.0, view_dist);
+        seabed_col += sun_rad * caust * 0.24;
     }
 
     // Assorbimento volumetrico fisico di Beer-Lambert (rosso assorbito rapido, turchese/blu profondo).
@@ -1666,13 +1734,14 @@ fn fs_water(in: VsOut, @builtin(front_facing) is_front: bool) -> @location(0) ve
     let transmittance = exp(-sigma * water_depth * select(1.0, 1.8, is_stream));
     let deep_scatter_tint = select(vec3<f32>(0.015, 0.085, 0.135), vec3<f32>(0.025, 0.095, 0.11), is_stream);
     let sky_amb = mix(frame.sky_horizon.rgb, frame.sky_zenith.rgb, 0.5) * frame.sun_color_ambient.w;
-    let sss_wave = vec3<f32>(0.04, 0.28, 0.26) * pow(max(dot(v, -sun_l), 0.0), 3.0) * (in.wave_crest + 0.25) * dir_mag_w * 0.45;
+    let sss_wave = vec3<f32>(0.04, 0.28, 0.26) * pow(max(dot(v, -sun_l), 0.0), 3.0) * (pix_crest + 0.25) * dir_mag_w * 0.45 * smoothstep(0.0, 0.45, water_depth);
     let body_water = deep_scatter_tint * (sky_amb * 1.4 + sun_rad * max(sun_l.y, 0.0) * 0.22) + sss_wave;
     let refracted = seabed_col * transmittance + body_water * (vec3<f32>(1.0) - transmittance);
 
-    // Riflessione Fresnel fisica (IOR acqua = 1.333 -> F0 = 0.02) + SSR!
+    // Riflessione Fresnel fisica (IOR acqua = 1.333 -> F0 = 0.02) smorzata nel velo sottilissimo del bagnasciuga.
     let nov = max(dot(n, v), 1e-4);
-    let fresnel = clamp(0.02 + 0.98 * pow(1.0 - nov, 5.0), 0.02, 0.96);
+    let film_fade = smoothstep(0.0, 0.09, water_depth);
+    let fresnel = clamp(0.02 + 0.98 * pow(1.0 - nov, 5.0), 0.02, 0.96) * film_fade;
     let r_dir = reflect(-v, n);
     let sky_refl = mix(
         frame.sky_horizon.rgb,
@@ -1681,30 +1750,46 @@ fn fs_water(in: VsOut, @builtin(front_facing) is_front: bool) -> @location(0) ve
     ) * max(frame.sun_color_ambient.w * 1.35, 0.18);
     let refl_col = sample_water_reflection(in.world_pos, r_dir, sky_refl);
 
-    // Riflesso speculare solare scintillante (glitter GGX stretto) + schiuma viva sulla riva e nelle rapide!
+    // Riflesso speculare solare scintillante (glitter GGX stretto) + schiuma organica curva sulla battigia!
     let h = normalize(v + sun_l);
     let noh = max(dot(n, h), 0.0);
-    let sun_glint = d_ggx_water(noh, 0.032) * 0.25 * sun_rad * max(dot(n, sun_l), 0.0);
+    let sun_glint = d_ggx_water(noh, 0.032) * 0.25 * sun_rad * max(dot(n, sun_l), 0.0) * film_fade;
 
-    let foam_noise = (sin(in.world_pos.x * 3.7 + time * 1.9) * cos(in.world_pos.z * 3.3 - time * 1.5)) * 0.5 + 0.5;
+    let warp_f = sin(in.base_xz.x * 0.55 + in.base_xz.y * 0.48 + time * 0.65) * 0.55
+        + cos(in.base_xz.x * 1.35 - in.base_xz.y * 1.15 - time * 0.95) * 0.28;
+    let foam_lace = (sin(in.base_xz.x * 3.1 + warp_f * 2.4 + time * 1.4)
+        * cos(in.base_xz.y * 2.9 - warp_f * 2.1 - time * 1.2)) * 0.5 + 0.5;
+    let foam_fine = (sin(in.base_xz.x * 8.3 - in.base_xz.y * 7.1 + time * 2.1) * 0.5 + 0.5);
+    let foam_tex = clamp(foam_lace * 0.65 + foam_fine * 0.35, 0.0, 1.0);
     var foam = 0.0;
     if (is_stream) {
-        let edge_foam = smoothstep(0.38, 0.04, water_depth) * (0.45 + 0.55 * foam_noise);
+        let edge_foam = smoothstep(0.38, 0.04, water_depth) * (0.45 + 0.55 * foam_tex);
         let rapid_foam = smoothstep(0.42, 0.78, abs(detail_xz.x) + abs(detail_xz.y)) * mat.custom_a.y * 0.65;
         foam = clamp(edge_foam * 0.55 + rapid_foam, 0.0, 0.88);
     } else {
-        let surf_wave = sin(water_depth * 6.5 - time * 2.8 + foam_noise * 2.2) * 0.5 + 0.5;
-        let shore_foam = smoothstep(0.95, 0.05, water_depth) * (0.35 + 0.65 * surf_wave * foam_noise);
-        let whitecap = smoothstep(0.58, 0.92, in.wave_crest + foam_noise * 0.35) * 0.45;
-        foam = clamp(shore_foam * 0.78 + whitecap, 0.0, 0.92);
+        // Niente `sin(water_depth * k)` (che disegnava le isolinee dei triangoli del fondale!):
+        // la schiuma nasce solo dal merletto organico sul filo del bagnasciuga (`< 22 cm`) e dalle
+        // vere creste analitiche delle onde di Gerstner (`pix_crest`) che frangono nell'acqua bassa.
+        let swash_lace = smoothstep(0.18, 0.015, water_depth)
+            * smoothstep(0.42, 0.86, foam_tex)
+            * 0.72;
+        let shoal_boost = smoothstep(2.00, 0.35, water_depth) * smoothstep(0.08, 0.40, water_depth);
+        let crest_breaker = smoothstep(0.54 - shoal_boost * 0.14, 0.92, pix_crest + foam_lace * 0.26)
+            * (0.32 + 0.38 * shoal_boost)
+            * smoothstep(0.35, 0.82, foam_tex)
+            * smoothstep(380.0, 50.0, view_dist);
+        foam = clamp(max(swash_lace, crest_breaker), 0.0, 0.85)
+            * smoothstep(0.0, 0.035, water_depth);
     }
-    let foam_lit = vec3<f32>(0.90, 0.94, 0.97) * (sky_amb + sun_rad * max(sun_l.y, 0.08) / 3.14159);
+    // Schiuma aerata bianca luminosa in HDR (mai più scura del riflesso celeste di Fresnel!).
+    let foam_lit = vec3<f32>(0.94, 0.96, 0.98) * (sky_amb * 1.45 + sun_rad * max(sun_l.y, 0.12) * 0.72);
 
     var color = mix(refracted, refl_col, fresnel) + sun_glint;
     color = mix(color, foam_lit, foam);
 
-    // Sfumatura ultra-morbida negli ultimi 4 cm sul bagnasciuga così non esiste mai una riga netta!
-    let edge_alpha = smoothstep(0.0, 0.045, water_depth);
+    // Sfumatura continua sulla battigia: a `water_depth -> 0` l'alfa scende davvero a zero senza essere
+    // bloccata da `fresnel`, eliminando ogni contorno poligonale o spigolo sulla sabbia a qualsiasi angolo!
+    let edge_alpha = smoothstep(0.0, 0.085, water_depth);
 
     let fog_d = frame.fog_color_density.w;
     if (fog_d > 1e-6) {
@@ -1714,7 +1799,7 @@ fn fs_water(in: VsOut, @builtin(front_facing) is_front: bool) -> @location(0) ve
         color = mix(color, fog_col, clamp(fog_a, 0.0, 0.985));
     }
 
-    return vec4<f32>(max(color, vec3<f32>(0.0)), clamp(max(edge_alpha, fresnel), 0.0, 1.0));
+    return vec4<f32>(max(color, vec3<f32>(0.0)), clamp(edge_alpha, 0.0, 1.0));
 }
 
 fn d_ggx_water(noh: f32, a: f32) -> f32 {
