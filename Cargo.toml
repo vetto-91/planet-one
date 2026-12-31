@@ -3,7 +3,7 @@ members = [".", "crates/one_engine", "crates/one_engine/macros"]
 
 [package]
 name = "planet-one"
-version = "0.0.106"
+version = "0.0.107"
 edition = "2024"
 description = "Planet One — RPG 3D open source PBR HDR (Rust + OneEngine)"
 license = "GPL-3.0-or-later"

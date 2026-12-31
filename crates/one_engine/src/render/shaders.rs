@@ -400,7 +400,9 @@ fn fs_sky(in: VsOut) -> @location(0) vec4<f32> {
     }
 
     if (up < 0.0) {
-        sky = mix(horizon * 0.82, ground_c, smoothstep(0.0, -0.32, up));
+        // Continuità C¹ attraverso `up = 0.0`: conserva alone solare di Mie e tramonto sulla linea
+        // dell'orizzonte senza alcuno scalino di luminanza sotto il pelo dell'acqua.
+        sky = mix(sky, ground_c, smoothstep(0.0, -0.28, up));
     }
 
     return vec4<f32>(max(sky, vec3<f32>(0.0)), 1.0);
@@ -732,9 +734,10 @@ fn evaluate_terrain_splat(
     let rock_xy = textureSampleGrad(splat_rock_alb, linear_repeat_samp, world_pos.xy * 0.20, pos_dx.xy * 0.20, pos_dy.xy * 0.20).rgb;
     let rock_zy = textureSampleGrad(splat_rock_alb, linear_repeat_samp, world_pos.zy * 0.20, pos_dx.zy * 0.20, pos_dy.zy * 0.20).rgb;
     let rock_xz = sample_macro_detiled(splat_rock_alb, uv_rock, world_pos.xz, xz_dx / 4.6, xz_dy / 4.6).rgb;
-    // Stratificazione geologica naturale obliqua e diaclasatura tettonica lungo l'altezza.
+    // Stratificazione geologica naturale obliqua centrata su `1.0` così la roccia conserva il suo
+    // vero colore grigio calcareo/granitico luminoso alla luce del sole senza mai annerirsi!
     let dip = world_pos.y * 1.85 + world_pos.x * 0.22 - world_pos.z * 0.16 + sin(world_pos.x * 0.11 + world_pos.z * 0.09) * 1.6;
-    let strata = 0.84 + 0.16 * (sin(dip) * 0.65 + cos(dip * 2.3) * 0.35);
+    let strata = 0.94 + 0.12 * (sin(dip) * 0.65 + cos(dip * 2.3) * 0.35);
     let c_rock = ((rock_zy * tri_w.x + rock_xz * tri_w.y + rock_xy * tri_w.z) / tri_sum) * strata;
 
     let n_grass = textureSampleGrad(splat_grass_nor, linear_repeat_samp, uv_grass, xz_dx / 3.2, xz_dy / 3.2).xyz * 2.0 - 1.0;
@@ -745,10 +748,13 @@ fn evaluate_terrain_splat(
     let n_rock_zy = textureSampleGrad(splat_rock_nor, linear_repeat_samp, world_pos.zy * 0.20, pos_dx.zy * 0.20, pos_dy.zy * 0.20).xyz * 2.0 - 1.0;
     let n_cob   = textureSampleGrad(splat_cobble_nor,linear_repeat_samp, uv_cob,   xz_dx / 2.3, xz_dy / 2.3).xyz * 2.0 - 1.0;
 
-    // Height-blending nitido basato sulla luminanza/micro-altezza di ciascun materiale (sassi che emergono dall'erba!).
+    // Height-blending nitido basato sulla luminanza/micro-altezza di ciascun materiale + detrito di
+    // falda (`talus_scree`) dove i versanti rocciosi grigi incontrano il prato!
+    let talus_noise = sin(world_pos.x * 1.45 + cos(world_pos.z * 1.37)) * 0.5 + 0.5;
+    let talus_scree = smoothstep(0.17, 0.32, slope) * (1.0 - cliff_mask) * smoothstep(0.42, 0.86, talus_noise) * 0.72;
     let w_sand = ctrl.r;
     let w_dirt = ctrl.g;
-    let w_rock = max(ctrl.b, cliff_mask);
+    let w_rock = max(ctrl.b, max(cliff_mask, talus_scree));
     let w_cob  = ctrl.a;
     let w_grass = max(0.0, 1.0 - max(max(w_sand, w_dirt), max(w_rock, w_cob)));
 
@@ -785,20 +791,23 @@ fn evaluate_terrain_splat(
     alb *= mix(1.0, 0.72, shore_damp);
     alb *= mix(1.0, 0.68, shore_film);
 
-    let planar_w = max(1.0 - b_rock, 1e-4);
-    let ts_n = normalize((n_grass * b_grass + n_sand * b_sand + n_dirt * b_dirt + n_cob * b_cob) / planar_w);
-    let t_vec = normalize(cross(vec3<f32>(0.0, 0.0, 1.0), geom_n) + vec3<f32>(1e-4, 0.0, 0.0));
+    let ts_raw = n_grass * b_grass + n_sand * b_sand + n_dirt * b_dirt + n_cob * b_cob;
+    // Evita `normalize(vec3(0.0)) -> NaN` quando `b_rock == 1.0` (che tramite `mix(NaN, wn_rock, 1.0)`
+    // rendeva nere `#000000` tutte le pareti e scogliere di pura roccia!).
+    let ts_n = normalize(ts_raw + vec3<f32>(0.0, 0.0, max(1e-3, b_rock)));
+    let ref_axis = select(vec3<f32>(0.0, 0.0, 1.0), vec3<f32>(1.0, 0.0, 0.0), abs(geom_n.z) > 0.9);
+    let t_vec = normalize(cross(ref_axis, geom_n));
     let b_vec = cross(geom_n, t_vec);
     let wn_planar = normalize(t_vec * ts_n.x + b_vec * ts_n.y + geom_n * max(ts_n.z, 0.25));
 
     // Fusione triplanare UDN in spazio mondo per le pareti rocciose ripide (rilievo 3D netto a 360°!).
-    let wn_x = vec3<f32>(geom_n.x, geom_n.y + n_rock_zy.y * 1.15, geom_n.z + n_rock_zy.x * 1.15);
-    let wn_y = vec3<f32>(geom_n.x + n_rock_xz.x * 1.15, geom_n.y, geom_n.z + n_rock_xz.y * 1.15);
-    let wn_z = vec3<f32>(geom_n.x + n_rock_xy.x * 1.15, geom_n.y + n_rock_xy.y * 1.15, geom_n.z);
+    let wn_x = vec3<f32>(geom_n.x, geom_n.y + n_rock_zy.y * 1.28, geom_n.z + n_rock_zy.x * 1.28);
+    let wn_y = vec3<f32>(geom_n.x + n_rock_xz.x * 1.28, geom_n.y, geom_n.z + n_rock_xz.y * 1.28);
+    let wn_z = vec3<f32>(geom_n.x + n_rock_xy.x * 1.28, geom_n.y + n_rock_xy.y * 1.28, geom_n.z);
     let wn_rock = normalize((wn_x * tri_w.x + wn_y * tri_w.y + wn_z * tri_w.z) / tri_sum);
-    let wn = normalize(mix(wn_planar, wn_rock, b_rock));
+    let wn = select(normalize(mix(wn_planar, wn_rock, b_rock)), wn_rock, b_rock > 0.999);
 
-    var rough = 0.88 * b_grass + 0.78 * b_sand + 0.84 * b_dirt + 0.78 * b_rock + 0.66 * b_cob;
+    var rough = 0.88 * b_grass + 0.78 * b_sand + 0.84 * b_dirt + 0.74 * b_rock + 0.66 * b_cob;
     rough = mix(rough, 0.36, shore_damp);
     rough = mix(rough, 0.09, shore_film);
 
@@ -810,8 +819,8 @@ fn evaluate_terrain_splat(
     *out_albedo = alb;
     *out_normal = wn;
     *out_roughness = rough;
-    let rock_crevice_ao = clamp(0.62 + 0.55 * dot(c_rock, vec3<f32>(0.333)), 0.45, 1.0);
-    let base_ao = clamp(0.76 + 0.24 * dot(alb, vec3<f32>(0.33)), 0.55, 1.0);
+    let rock_crevice_ao = clamp(0.72 + 0.36 * dot(c_rock, vec3<f32>(0.333)), 0.74, 1.0);
+    let base_ao = clamp(0.76 + 0.24 * dot(alb, vec3<f32>(0.33)), 0.58, 1.0);
     *out_ao = mix(base_ao, rock_crevice_ao, b_rock);
 }
 
@@ -929,12 +938,18 @@ fn fs_pbr(in: VsOut, @builtin(front_facing) is_front: bool) -> @location(0) vec4
             albedo *= 1.0 + macro_n * 0.075;
             roughness = clamp(roughness + macro_n * 0.045, 0.05, 1.0);
 
-            if (has_tangent && view_dist < 10.5 && roughness > 0.32) {
+            if (has_tangent && view_dist < 18.0 && roughness > 0.30) {
                 let g_uv = in.uv * 28.0 + wp.xz * 3.7;
-                let gx = sin(g_uv.x * 6.28318 + cos(g_uv.y * 4.3)) * 0.065;
-                let gy = cos(g_uv.y * 6.28318 - sin(g_uv.x * 3.9)) * 0.065;
-                let fade_g = (1.0 - smoothstep(3.0, 10.5, view_dist)) * clamp((roughness - 0.32) * 1.4, 0.0, 1.0);
+                let g_fine = in.uv * 82.0 + wp.xy * 6.3;
+                let gx = sin(g_uv.x * 6.28318 + cos(g_uv.y * 4.3)) * 0.068
+                       + cos(g_fine.x * 6.28318 + sin(g_fine.y * 5.1)) * 0.036;
+                let gy = cos(g_uv.y * 6.28318 - sin(g_uv.x * 3.9)) * 0.068
+                       + sin(g_fine.y * 6.28318 - cos(g_fine.x * 4.7)) * 0.036;
+                let fade_g = (1.0 - smoothstep(4.5, 18.0, view_dist)) * clamp((roughness - 0.30) * 1.4, 0.0, 1.0);
                 n = normalize(n + (basis_t * gx + basis_b * gy) * fade_g);
+                // Micro-scintillio cristallino di quarzo/calcite sulle facce di roccia e pietra da vicino.
+                let crystal_glint = smoothstep(0.86, 0.99, sin(g_fine.x * 7.1) * cos(g_fine.y * 6.7));
+                roughness = clamp(roughness - crystal_glint * 0.16 * fade_g, 0.05, 1.0);
             }
 
             let base_ao = mix(0.66, 1.0, smoothstep(0.0, 0.85, in.color.a));
@@ -1258,7 +1273,7 @@ fn fs_pbr(in: VsOut, @builtin(front_facing) is_front: bool) -> @location(0) vec4
         }
         let sun_align = max(dot(-v, sun_l), 0.0);
         let inscatter = pow(sun_align, max(frame.fog_inscatter.w, 2.0));
-        let fog_col = mix(frame.fog_color_density.rgb, frame.fog_inscatter.rgb, inscatter * 0.65);
+        let fog_col = frame.fog_color_density.rgb + frame.fog_inscatter.rgb * (inscatter * 0.55);
         color = mix(color, fog_col, clamp(fog_amount, 0.0, 0.985));
     }
 
@@ -1394,7 +1409,11 @@ fn vs_grass(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) ->
     out.normal = blade_n;
     out.blade_t = t;
     let patch_v = sin(world_xz.x * 0.11 + cos(world_xz.y * 0.13)) * 0.5 + 0.5;
-    out.tint_var = mix(vec3<f32>(0.88, 0.98, 0.80), vec3<f32>(1.14, 1.05, 0.82), patch_v + (rnd2 - 0.5) * 0.25);
+    // Varietà botanica naturale del prato: fili verde oliva/smeraldo + ~16% di festuca/avena dorata
+    // maturata al sole per un prato mediterraneo autentico e mai monotono!
+    let straw = smoothstep(0.83, 0.97, rnd2) * (1.0 - frame.player_and_snow.w);
+    let green_tint = mix(vec3<f32>(0.86, 0.96, 0.78), vec3<f32>(1.12, 1.05, 0.80), patch_v + (rnd2 - 0.5) * 0.24);
+    out.tint_var = mix(green_tint, vec3<f32>(1.32, 1.14, 0.68), straw * 0.78);
     // Piccoli fiori spontanei sulla cima dell'1.8% degli steli nei prati fioriti!
     out.flower = select(0.0, rnd.x, rnd2 > 0.982 && tdata.a > 0.3 && frame.player_and_snow.w < 0.25);
     return out;
@@ -1403,6 +1422,8 @@ fn vs_grass(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) ->
 @fragment
 fn fs_grass(in: VsOut) -> @location(0) vec4<f32> {
     var col = mix(grass.base_tint.rgb, grass.tip_tint.rgb, pow(in.blade_t, 0.85)) * in.tint_var;
+    // Radice ancorata cromaticamente all'humus/muschio del terreno così ogni ciuffo nasce dal suolo.
+    col *= mix(vec3<f32>(0.72, 0.68, 0.58), vec3<f32>(1.0), smoothstep(0.0, 0.34, in.blade_t));
     if (in.flower > 0.01 && in.blade_t > 0.76) {
         let is_center = in.blade_t > 0.91;
         let petal = select(
@@ -1490,7 +1511,10 @@ fn fs_grass(in: VsOut) -> @location(0) vec4<f32> {
     let fog_d = frame.fog_color_density.w;
     if (fog_d > 1e-6) {
         let fog_a = 1.0 - exp(-fog_d * view_dist);
-        lit = mix(lit, frame.fog_color_density.rgb, clamp(fog_a, 0.0, 0.98));
+        let sun_align_g = max(dot(-v, sun_l), 0.0);
+        let fog_col_g = frame.fog_color_density.rgb
+            + frame.fog_inscatter.rgb * (pow(sun_align_g, max(frame.fog_inscatter.w, 2.0)) * 0.55);
+        lit = mix(lit, fog_col_g, clamp(fog_a, 0.0, 0.985));
     }
 
     return vec4<f32>(max(lit, vec3<f32>(0.0)), 1.0);
@@ -1565,21 +1589,31 @@ fn gerstner_wave_weighted(
 }
 
 // Normale, spostamento orbitale XZ e cresta analitiche Lagrangiane per-pixel dello stesso treno di
-// 4 onde di Gerstner: garantisce moto ondulatorio 100% coerente fin sopra la sabbia della battigia!
+// 4 onde di Gerstner con filtro anti-aliasing di Nyquist basato sull'impronta reale in metri del
+// pixel (`px_foot = max(|dpdx(base_xz)|, |dpdy(base_xz)|)`): zero bande di Moiré all'orizzonte!
 fn eval_ocean_gerstner_pixel(
     base_xz: vec2<f32>,
     t: f32,
     view_dist: f32,
+    px_foot: f32,
     pix_shoal: f32,
     out_crest: ptr<function, f32>,
     out_disp_xz: ptr<function, vec2<f32>>,
 ) -> vec3<f32> {
     var dp = vec3<f32>(0.0);
     var dn = vec3<f32>(0.0);
-    let w1 = pix_shoal * smoothstep(18.0 * 44.0, 18.0 * 10.0, view_dist);
-    let w2 = pix_shoal * smoothstep(11.3 * 42.0, 11.3 * 10.0, view_dist);
-    let w3 = pix_shoal * smoothstep( 6.7 * 38.0,  6.7 *  9.0, view_dist);
-    let w4 = pix_shoal * smoothstep( 3.4 * 34.0,  3.4 *  8.0, view_dist);
+    let w1 = pix_shoal
+        * smoothstep(18.0 * 0.36, 18.0 * 0.11, px_foot)
+        * smoothstep(18.0 * 26.0, 18.0 * 7.0, view_dist);
+    let w2 = pix_shoal
+        * smoothstep(11.3 * 0.36, 11.3 * 0.11, px_foot)
+        * smoothstep(11.3 * 25.0, 11.3 * 7.0, view_dist);
+    let w3 = pix_shoal
+        * smoothstep( 6.7 * 0.36,  6.7 * 0.11, px_foot)
+        * smoothstep( 6.7 * 24.0,  6.7 * 6.5, view_dist);
+    let w4 = pix_shoal
+        * smoothstep( 3.4 * 0.36,  3.4 * 0.11, px_foot)
+        * smoothstep( 3.4 * 22.0,  3.4 * 6.0, view_dist);
     gerstner_wave_weighted(base_xz, vec2<f32>( 0.86,  0.51), 0.14, 18.0, t * 0.95, w1, &dp, &dn);
     gerstner_wave_weighted(base_xz, vec2<f32>( 0.58, -0.81), 0.11, 11.3, t * 1.05, w2, &dp, &dn);
     gerstner_wave_weighted(base_xz, vec2<f32>(-0.32,  0.94), 0.08,  6.7, t * 1.15, w3, &dp, &dn);
@@ -1660,8 +1694,35 @@ fn water_caustics(xz: vec2<f32>, time: f32) -> f32 {
     return net;
 }
 
+fn henyey_greenstein_water(cos_theta: f32, g: f32) -> f32 {
+    let g2 = g * g;
+    return (1.0 - g2) / (4.0 * 3.14159265 * pow(max(1.0 + g2 - 2.0 * g * cos_theta, 1e-4), 1.5));
+}
+
+// Colore esatto della volta celeste sulla linea dell'orizzonte (`up = 0`) identico a `fs_sky`,
+// così il mare lontano si fonde senza alcuno scalino cromatico con il cielo!
+fn eval_sky_horizon_water(ray_dir: vec3<f32>) -> vec3<f32> {
+    let sun_dir = normalize(frame.sun_dir_illum.xyz);
+    let cos_sun = dot(normalize(vec3<f32>(ray_dir.x, 0.0, ray_dir.z) + vec3<f32>(1e-5, 0.0, 0.0)), sun_dir);
+    let sun_elev = sun_dir.y;
+    let day_factor = smoothstep(-0.12, 0.18, sun_elev);
+    let sunset_factor = smoothstep(0.35, 0.02, abs(sun_elev)) * smoothstep(-0.14, 0.04, sun_elev);
+    let mie_halo = henyey_greenstein_water(cos_sun, 0.76) * 0.45 * day_factor;
+    let warm_horizon = vec3<f32>(1.0, 0.46, 0.16) * sunset_factor * (0.35 + 0.65 * max(0.0, cos_sun));
+    return frame.sky_horizon.rgb + frame.sun_color_ambient.rgb * mie_halo + warm_horizon * 0.85;
+}
+
 // Screen-Space Reflections (SSR) contro il buffer HDR della scena + fallback atmosferico continuo!
-fn sample_water_reflection(world_pos: vec3<f32>, r_dir: vec3<f32>, sky_fallback: vec3<f32>) -> vec3<f32> {
+fn sample_water_reflection(
+    world_pos: vec3<f32>,
+    r_dir: vec3<f32>,
+    view_dist: f32,
+    sky_fallback: vec3<f32>,
+) -> vec3<f32> {
+    let dist_fade = smoothstep(235.0, 75.0, view_dist);
+    if (dist_fade <= 0.001) {
+        return sky_fallback;
+    }
     let view_start = (frame.view * vec4<f32>(world_pos, 1.0)).xyz;
     let view_r = normalize((frame.view * vec4<f32>(r_dir, 0.0)).xyz);
     if (view_r.z > 0.35) {
@@ -1673,7 +1734,7 @@ fn sample_water_reflection(world_pos: vec3<f32>, r_dir: vec3<f32>, sky_fallback:
     var cur_v = view_start;
     for (var i: u32 = 0u; i < 14u; i = i + 1u) {
         cur_v += view_r * step_len;
-        step_len *= 1.28;
+        step_len *= 1.26;
         let clip = frame.proj * vec4<f32>(cur_v, 1.0);
         if (clip.w <= 0.05) {
             break;
@@ -1689,10 +1750,17 @@ fn sample_water_reflection(world_pos: vec3<f32>, r_dir: vec3<f32>, sky_fallback:
             let scene_z = view_depth_m(suv, scene_raw_d);
             let ray_z = -cur_v.z;
             let diff = ray_z - scene_z;
-            if (diff > 0.02 && diff < step_len * 2.2) {
-                let edge = smoothstep(0.01, 0.14, min(min(suv.x, 1.0 - suv.x), min(suv.y, 1.0 - suv.y)));
-                let hit_col = textureSampleLevel(scene_color_tex, linear_clamp_samp, suv, 0.0).rgb;
-                return mix(sky_fallback, hit_col, edge * 0.86);
+            if (diff > 0.02 && diff < step_len * 1.65) {
+                // Verifica geometrica 3D: accetta solo superfici realmente SOPRA il pelo dell'acqua
+                // (barche, moli, faro, scogliere, alberi). Esclude il fondale sottomarino a -31 m
+                // che terminando a `RING_HALF = 400 m` causava uno scalino netto nel riflesso!
+                let hit_w = frame.inv_view_proj * vec4<f32>(suv.x * 2.0 - 1.0, 1.0 - suv.y * 2.0, scene_raw_d, 1.0);
+                let hit_y = hit_w.y / max(abs(hit_w.w), 1e-6);
+                if (hit_y > world_pos.y + 0.06) {
+                    let edge = smoothstep(0.01, 0.14, min(min(suv.x, 1.0 - suv.x), min(suv.y, 1.0 - suv.y)));
+                    let hit_col = textureSampleLevel(scene_color_tex, linear_clamp_samp, suv, 0.0).rgb;
+                    return mix(sky_fallback, hit_col, edge * 0.86 * dist_fade);
+                }
             }
         }
     }
@@ -1711,18 +1779,23 @@ fn fs_water(in: VsOut, @builtin(front_facing) is_front: bool) -> @location(0) ve
     let dims = vec2<f32>(textureDimensions(scene_depth_tex));
     let coord = vec2<i32>(clamp(screen_uv * dims, vec2<f32>(0.0), dims - vec2<f32>(1.0)));
     let bg_raw_d = textureLoad(scene_depth_tex, coord, 0);
+    let bg_is_sky = bg_raw_d >= 0.9995;
     let bg_dist = view_depth_m(screen_uv, bg_raw_d);
     let surf_dist = view_depth_m(screen_uv, in.clip_pos.z);
-    let water_depth = max(bg_dist - surf_dist, 0.0);
+    // Oltre `RING_HALF = 400 m` l'anello del fondale termina e il depth buffer contiene il cielo
+    // (`bg_raw_d == 1.0`): fissiamo la profondità abissale a 32 m così Beer-Lambert è 100% continuo!
+    let water_depth = select(max(bg_dist - surf_dist, 0.0), 32.0, is_ocean && bg_is_sky);
+
+    let px_foot = max(length(dpdx(in.base_xz)), length(dpdy(in.base_xz)));
 
     // Per il mare calcoliamo normale, cresta e spostamento orbitale XZ delle 4 onde di Gerstner
-    // per-pixel alla coordinata Lagrangiana `in.base_xz`: moto e risacca 100% coerenti a ogni distanza!
+    // per-pixel alla coordinata Lagrangiana `in.base_xz`, filtrando ogni ottava alla soglia di Nyquist!
     var pix_crest = in.wave_crest;
     var pix_disp_xz = vec2<f32>(0.0);
     var n = normalize(in.world_normal);
     if (is_ocean) {
         let pix_shoal = mix(0.38, 1.0, smoothstep(0.02, 2.20, water_depth));
-        n = eval_ocean_gerstner_pixel(in.base_xz, time, view_dist, pix_shoal, &pix_crest, &pix_disp_xz);
+        n = eval_ocean_gerstner_pixel(in.base_xz, time, view_dist, px_foot, pix_shoal, &pix_crest, &pix_disp_xz);
     }
     if (!is_front) {
         n = -n;
@@ -1735,7 +1808,7 @@ fn fs_water(in: VsOut, @builtin(front_facing) is_front: bool) -> @location(0) ve
     let nm1 = textureSample(normal_map_tex, linear_repeat_samp, uv1).xyz * 2.0 - 1.0;
     let nm2 = textureSample(normal_map_tex, linear_repeat_samp, uv2).xyz * 2.0 - 1.0;
     let detail_fade = select(
-        smoothstep(260.0, 28.0, view_dist) * mix(0.32, 1.0, smoothstep(0.02, 0.65, water_depth)),
+        smoothstep(2.2, 0.45, px_foot) * smoothstep(220.0, 28.0, view_dist) * mix(0.32, 1.0, smoothstep(0.02, 0.65, water_depth)),
         1.0,
         is_stream,
     );
@@ -1755,9 +1828,14 @@ fn fs_water(in: VsOut, @builtin(front_facing) is_front: bool) -> @location(0) ve
     let refr_uv = clamp(screen_uv + refract_off, vec2<f32>(0.002), vec2<f32>(0.998));
     let refr_coord = vec2<i32>(clamp(refr_uv * dims, vec2<f32>(0.0), dims - vec2<f32>(1.0)));
     let refr_raw_d = textureLoad(scene_depth_tex, refr_coord, 0);
-    let valid_refr = view_depth_m(refr_uv, refr_raw_d) > surf_dist - 0.02;
+    let refr_is_sky = refr_raw_d >= 0.9995;
+    let valid_refr = !refr_is_sky && view_depth_m(refr_uv, refr_raw_d) > surf_dist - 0.02;
     let final_refr_uv = select(screen_uv, refr_uv, valid_refr);
-    var seabed_col = textureSampleLevel(scene_color_tex, linear_clamp_samp, final_refr_uv, 0.0).rgb;
+    var seabed_col = select(
+        textureSampleLevel(scene_color_tex, linear_clamp_samp, final_refr_uv, 0.0).rgb,
+        vec3<f32>(0.003, 0.014, 0.022),
+        is_ocean && (bg_is_sky || (!valid_refr && refr_is_sky)),
+    );
 
     let astro_sun_w = normalize(frame.sun_dir_illum.xyz);
     let is_moon_w = frame.sun_dir_illum.w < 0.0;
@@ -1785,32 +1863,37 @@ fn fs_water(in: VsOut, @builtin(front_facing) is_front: bool) -> @location(0) ve
     let body_water = deep_scatter_tint * (sky_amb * 1.4 + sun_rad * max(sun_l.y, 0.0) * 0.22) + sss_wave;
     let refracted = seabed_col * transmittance + body_water * (vec3<f32>(1.0) - transmittance);
 
-    // Riflessione Fresnel fisica (IOR acqua = 1.333 -> F0 = 0.02) smorzata nel velo sottilissimo del bagnasciuga.
+    // Riflessione Fresnel fisica (IOR acqua = 1.333 -> F0 = 0.02 -> 1.0 all'angolo radente dell'orizzonte!).
     let nov = max(dot(n, v), 1e-4);
     let film_fade = smoothstep(0.0, 0.09, water_depth);
-    let fresnel = clamp(0.02 + 0.98 * pow(1.0 - nov, 5.0), 0.02, 0.96) * film_fade;
+    let fresnel = clamp(0.02 + 0.98 * pow(1.0 - nov, 5.0), 0.02, 1.0) * film_fade;
     let r_dir = reflect(-v, n);
+    let horizon_sky = eval_sky_horizon_water(r_dir);
+    let zenith_sky = frame.sky_zenith.rgb;
     let sky_refl = mix(
-        frame.sky_horizon.rgb,
-        frame.sky_zenith.rgb,
-        pow(clamp(r_dir.y, 0.0, 1.0), 0.48)
-    ) * max(frame.sun_color_ambient.w * 1.35, 0.18);
-    let refl_col = sample_water_reflection(in.world_pos, r_dir, sky_refl);
+        horizon_sky,
+        zenith_sky,
+        pow(clamp(r_dir.y, 0.0, 1.0), 0.44)
+    );
+    let refl_col = sample_water_reflection(in.world_pos, r_dir, view_dist, sky_refl);
 
-    // Riflesso speculare solare scintillante (glitter GGX stretto) + schiuma organica curva sulla battigia!
+    // Riflesso speculare solare scintillante con filtraggio LEADR della varianza delle onde lontane!
     let h = normalize(v + sun_l);
     let noh = max(dot(n, h), 0.0);
-    let sun_glint = d_ggx_water(noh, 0.032) * 0.25 * sun_rad * max(dot(n, sun_l), 0.0) * film_fade;
+    let dist_rough = mix(0.032, 0.115, smoothstep(0.8, 7.5, px_foot));
+    let sun_glint = d_ggx_water(noh, dist_rough) * 0.25 * sun_rad * max(dot(n, sun_l), 0.0) * film_fade;
 
     // La schiuma oscilla avanti e indietro trascinata dallo spostamento orbitale reale `pix_disp_xz`
-    // delle 4 onde di Gerstner (niente scorrimento lineare scollegato dalle onde!).
+    // delle 4 onde di Gerstner, con trama organica a 3 direzioni non ortogonali (zero griglia a pois!).
     let foam_xz = in.base_xz + pix_disp_xz * 1.35;
-    let warp_f = sin(foam_xz.x * 0.55 + foam_xz.y * 0.48 + time * 0.30) * 0.55
-        + cos(foam_xz.x * 1.35 - foam_xz.y * 1.15 - time * 0.38) * 0.28;
-    let foam_lace = (sin(foam_xz.x * 3.1 + warp_f * 2.4)
-        * cos(foam_xz.y * 2.9 - warp_f * 2.1)) * 0.5 + 0.5;
-    let foam_fine = (sin(foam_xz.x * 8.3 - foam_xz.y * 7.1 + warp_f * 1.6) * 0.5 + 0.5);
-    let foam_tex = clamp(foam_lace * 0.64 + foam_fine * 0.36, 0.0, 1.0);
+    let warp_f = sin(foam_xz.x * 0.47 + foam_xz.y * 0.61 + time * 0.28) * 0.62
+        + cos(foam_xz.x * 1.19 - foam_xz.y * 0.93 - time * 0.34) * 0.34;
+    let d_a = dot(foam_xz, vec2<f32>(0.86, 0.51)) * 2.4 + warp_f * 1.8;
+    let d_b = dot(foam_xz, vec2<f32>(-0.42, 0.91)) * 2.9 - warp_f * 1.5;
+    let d_c = dot(foam_xz, vec2<f32>(0.61, -0.79)) * 4.3 + warp_f * 1.2;
+    let foam_lace = clamp((sin(d_a) * 0.42 + cos(d_b) * 0.35 + sin(d_c) * 0.23) * 0.5 + 0.5, 0.0, 1.0);
+    let foam_fine = clamp((sin(d_b * 2.6 + cos(d_a * 2.1)) * 0.5 + 0.5), 0.0, 1.0);
+    let foam_tex = clamp(foam_lace * 0.66 + foam_fine * 0.34, 0.0, 1.0);
     var foam = 0.0;
     if (is_stream) {
         let scroll_lace = (sin(in.base_xz.x * 3.1 + warp_f * 2.4 + time * 1.4)
@@ -1844,11 +1927,18 @@ fn fs_water(in: VsOut, @builtin(front_facing) is_front: bool) -> @location(0) ve
     let edge_alpha = smoothstep(0.0, 0.085, water_depth);
 
     let fog_d = frame.fog_color_density.w;
+    var atmo_horizon = eval_sky_horizon_water(-v);
     if (fog_d > 1e-6) {
         let fog_a = 1.0 - exp(-fog_d * view_dist);
         let sun_align = max(dot(-v, sun_l), 0.0);
-        let fog_col = mix(frame.fog_color_density.rgb, frame.fog_inscatter.rgb, pow(sun_align, max(frame.fog_inscatter.w, 2.0)) * 0.65);
-        color = mix(color, fog_col, clamp(fog_a, 0.0, 0.985));
+        let fog_col = frame.fog_color_density.rgb
+            + frame.fog_inscatter.rgb * (pow(sun_align, max(frame.fog_inscatter.w, 2.0)) * 0.55);
+        // Col sereno la foschia lontana converge monotonicamente al colore esatto dell'orizzonte
+        // celeste `eval_sky_horizon_water` (sia di giorno sia al chiaro di luna, zero bande!);
+        // con nebbia fitta o pioggia prevale la cappa meteorologica `fog_col`.
+        let heavy_weather = clamp((fog_d - 0.0008) * 140.0, 0.0, 1.0);
+        atmo_horizon = mix(atmo_horizon, fog_col, heavy_weather);
+        color = mix(color, atmo_horizon, clamp(fog_a, 0.0, 1.0));
     }
 
     return vec4<f32>(max(color, vec3<f32>(0.0)), clamp(edge_alpha, 0.0, 1.0));

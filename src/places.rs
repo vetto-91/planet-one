@@ -1040,14 +1040,42 @@ pub fn fill_cave_hill(
         return;
     };
     for (cave, tf) in &caves {
-        let columns = cave_fill_columns(|x, z| {
+        let local_ground = |x: f32, z: f32| -> f32 {
             let w = tf.transform_point(Vec3::new(x, 0.0, z));
             field.height_at(w.x, w.z) - tf.translation.y
-        });
+        };
+        let columns = cave_fill_columns(local_ground);
         let mut b = B::default();
         b.force = Some(Mat::Cliff);
-        for (min, max) in &columns {
-            b.cuboid(*min, *max, STONE_DARK);
+        for (ci, (min, max)) in columns.iter().enumerate() {
+            let near_hole = max.x > CAVE_HOLE.0.x - 0.8
+                && min.x < CAVE_HOLE.1.x + 0.8
+                && max.z > CAVE_HOLE.0.y - 0.8
+                && min.z < CAVE_HOLE.1.y + 0.8;
+            if near_hole {
+                // Attorno all'imbocco aperto delle gallerie scolpiamo vera roccia sfaccettata
+                // anziché colonne cubiche a 90°.
+                let center = (*min + *max) * 0.5;
+                let half = (*max - *min) * 0.5;
+                b.crag_boulder(center, half, ci as f32 * 1.73 + 3.1, STONE);
+            } else {
+                // Sotto il pendio erboso della collina abbassiamo la faccia superiore visiva alla
+                // quota minima locale del terreno (-4 cm), così nessun gradino cubico spunta fuori
+                // dall'erba mentre i collider `columns` restano identici al 100%!
+                let min_corner_g = [
+                    (min.x, min.z),
+                    (max.x, min.z),
+                    (max.x, max.z),
+                    (min.x, max.z),
+                ]
+                .into_iter()
+                .map(|(x, z)| local_ground(x, z))
+                .fold(f32::MAX, f32::min);
+                let vis_top = (min_corner_g - 0.04).min(max.y);
+                if vis_top > min.y + 0.04 {
+                    b.cuboid(*min, Vec3::new(max.x, vis_top, max.z), STONE);
+                }
+            }
         }
         info!(
             "[MONDO] collina della grotta riempita: {} colonne di roccia",
@@ -1268,8 +1296,8 @@ fn cave(b: &mut B, int: &mut Interior) {
         int.ground.push(((min + max) / 2.0, max - min));
     }
     b.sheltered = false;
-    // Rampa di pietra fuori dall'arco: il terreno davanti scende ripido verso il mare. La rampa
-    // (≈19°) è ciò su cui si cammina; sotto, un terrapieno a gradoni la sostiene.
+    // Rampa di roccia naturale fuori dall'arco: piano inclinato continuo coincidente col collider
+    // `solid_ramp` (≈19°) sostenuto da uno sperone roccioso fino a quota -3 m (niente gradoni a 90°!).
     let (ramp_top, ramp_end, ramp_drop) = (Z_IN + 0.4, Z_IN + 6.8, 2.16);
     rooms::solid_ramp(
         int,
@@ -1277,37 +1305,96 @@ fn cave(b: &mut B, int: &mut Interior) {
         Vec3::new(0.0, 0.06 - ramp_drop, ramp_end),
         2.8,
     );
-    let slope = ramp_drop / (ramp_end - ramp_top);
-    for i in 0..6 {
-        let z0 = ramp_top + i as f32 * (ramp_end - ramp_top) / 6.0;
-        let z1 = z0 + (ramp_end - ramp_top) / 6.0;
-        let top = 0.06 - slope * (z0 - ramp_top + 0.2) - 0.25;
-        b.cuboid(
-            Vec3::new(-1.5, -3.0, z0),
-            Vec3::new(1.5, top, z1),
-            if i % 2 == 0 { STONE } else { STONE_DARK },
-        );
-    }
-    // Ingresso ad arco a gradoni: stipiti e due ordini di conci sopra il vano.
-    for s in [-1.0f32, 1.0] {
-        let (a, c) = (1.2 * s, 2.35 * s);
-        b.cuboid(
-            Vec3::new(a.min(c), 0.0, Z_IN - 0.2),
-            Vec3::new(a.max(c), CH + 0.2, Z_IN + 0.5),
-            STONE_DARK,
-        );
-        b.cuboid(
-            Vec3::new(s * 1.0 - 0.45, CH, Z_IN - 0.2),
-            Vec3::new(s * 1.0 + 0.45, CH + 0.5, Z_IN + 0.6),
-            STONE,
-        );
-    }
-    b.cuboid(
-        Vec3::new(-0.8, CH + 0.4, Z_IN - 0.2),
-        Vec3::new(0.8, CH + 0.95, Z_IN + 0.7),
+    let (rw, ry0, ry1, rbot) = (1.42f32, 0.06f32, 0.06 - ramp_drop, -3.2f32);
+    let (r_toe_z, r_toe_y) = (ramp_end + 1.6, ry1 - 0.76);
+    b.quad(
+        Vec3::new(-rw, ry0, ramp_top),
+        Vec3::new(rw, ry0, ramp_top),
+        Vec3::new(rw, r_toe_y, r_toe_z),
+        Vec3::new(-rw, r_toe_y, r_toe_z),
+        Vec3::new(0.0, 1.0, 0.35),
         STONE,
     );
-    // Il cumulo di massi sopra e attorno: blocchi di misura e quota variabili.
+    b.quad(
+        Vec3::new(-rw, rbot, ramp_top),
+        Vec3::new(-rw, ry0, ramp_top),
+        Vec3::new(-rw, r_toe_y, r_toe_z),
+        Vec3::new(-rw, rbot, r_toe_z),
+        Vec3::NEG_X,
+        STONE_DARK,
+    );
+    b.quad(
+        Vec3::new(rw, rbot, ramp_top),
+        Vec3::new(rw, rbot, r_toe_z),
+        Vec3::new(rw, r_toe_y, r_toe_z),
+        Vec3::new(rw, ry0, ramp_top),
+        Vec3::X,
+        STONE_DARK,
+    );
+
+    // Contrafforti esterni di roccia viva lungo i fianchi della camera e ai lati del corridoio,
+    // così dall'esterno non spunta nessuna parete piatta a 90° (senza toccare il corridoio `|x| < 1.2`).
+    for (bi, s) in [-1.0f32, 1.0].into_iter().enumerate() {
+        for (zi, zc) in [-7.2f32, -4.2, -1.2, 1.6].into_iter().enumerate() {
+            b.crag_boulder(
+                Vec3::new(s * 4.65, 1.65, zc),
+                Vec3::new(1.15, 2.05, 1.85),
+                61.0 + (bi * 7 + zi) as f32 * 3.7,
+                if (bi + zi).is_multiple_of(2) {
+                    STONE
+                } else {
+                    STONE_DARK
+                },
+            );
+        }
+        for (wi, (xc, zc, hx, hz, yc, hy)) in [
+            (3.45f32, 2.8f32, 1.65f32, 1.65f32, 1.60f32, 2.00f32),
+            (2.85, 5.4, 1.25, 1.75, 1.45, 1.80),
+            (2.35, 7.6, 0.98, 1.45, 1.35, 1.65),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            b.crag_boulder(
+                Vec3::new(s * xc, yc, zc),
+                Vec3::new(hx, hy, hz),
+                89.0 + (bi * 5 + wi) as f32 * 4.3,
+                if wi.is_multiple_of(2) {
+                    STONE
+                } else {
+                    STONE_DARK
+                },
+            );
+        }
+    }
+
+    // Ingresso roccioso naturale scolpito: speroni laterali e architrave di roccia viva.
+    for (si, s) in [-1.0f32, 1.0].into_iter().enumerate() {
+        let (a, c) = (1.2 * s, 2.35 * s);
+        let j_min = Vec3::new(a.min(c), 0.0, Z_IN - 0.25);
+        let j_max = Vec3::new(a.max(c), CH + 0.25, Z_IN + 0.55);
+        b.crag_boulder(
+            (j_min + j_max) * 0.5,
+            (j_max - j_min) * 0.5,
+            19.0 + si as f32 * 5.3,
+            STONE,
+        );
+        let sh_min = Vec3::new(s * 1.05 - 0.50, CH - 0.05, Z_IN - 0.25);
+        let sh_max = Vec3::new(s * 1.05 + 0.50, CH + 0.55, Z_IN + 0.65);
+        b.crag_boulder(
+            (sh_min + sh_max) * 0.5,
+            (sh_max - sh_min) * 0.5,
+            31.0 + si as f32 * 7.1,
+            STONE_DARK,
+        );
+    }
+    b.crag_boulder(
+        Vec3::new(0.0, CH + 0.68, Z_IN + 0.24),
+        Vec3::new(0.92, 0.34, 0.48),
+        43.7,
+        STONE,
+    );
+    // Il cumulo di massi naturali sopra e attorno: speroni sfaccettati di misura e quota variabili.
     let mut k = 0u32;
     for ix in -2..=2i32 {
         for iz in -4..=4i32 {
@@ -1328,10 +1415,11 @@ fn cave(b: &mut B, int: &mut Interior) {
                 1.0 + cave_rnd(k + 5) * 0.7,
             );
             let center = Vec3::new(x, base - 0.1 + half.y, z);
-            b.cuboid_c(
+            b.crag_boulder(
                 center,
-                half * 2.0,
-                if k.is_multiple_of(3) {
+                half,
+                k as f32 * 2.17 + 1.3,
+                if k.is_multiple_of(2) {
                     STONE
                 } else {
                     STONE_DARK
@@ -1343,7 +1431,7 @@ fn cave(b: &mut B, int: &mut Interior) {
         }
     }
     let (peak_base, peak_half, peak_h) = (Vec3::new(0.0, H + 2.2, -3.0), 5.4, 2.6);
-    b.pyramid(peak_base, peak_half, peak_h, STONE_DARK);
+    b.crag_dome(peak_base, peak_half, peak_h, 11.4, STONE);
     // La cima a piramide, solida a gradoni (quattro strati sempre più stretti).
     const LAYERS: usize = 4;
     for i in 0..LAYERS {

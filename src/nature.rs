@@ -16,9 +16,7 @@ use crate::water::{Forest, ForestKind, IslandSpec};
 use crate::world_props::hash01;
 use one_engine::asset::RenderAssetUsages;
 use one_engine::light::NotShadowCaster;
-use one_engine::mesh::{
-    Indices, MeshVertexAttribute, Meshable, PrimitiveTopology, VertexAttributeValues,
-};
+use one_engine::mesh::{Indices, MeshVertexAttribute, PrimitiveTopology, VertexAttributeValues};
 use one_engine::pbr::{ExtendedMaterial, MaterialExtension};
 use one_engine::physics::prelude::*;
 use one_engine::prelude::*;
@@ -294,39 +292,133 @@ fn merge(proto: &Proto, places: &[Place]) -> Mesh {
     m
 }
 
-/// Roccia scolpita: stratificazioni naturali, piani di frattura e occlusione nelle fessure e alla base.
+/// Roccia scolpita: cubo-sfera a 6 facce con UV planari in metri (zero stiramenti polari),
+/// piani di frattura geologici sfaccettati, stratificazioni e tonalità grigia naturale.
 pub fn rock(seed: f32) -> Mesh {
-    rock_lod(seed, 3)
+    rock_lod(seed, 10)
 }
 
-fn rock_lod(seed: f32, subdiv: u32) -> Mesh {
-    let mut m: Mesh = Sphere::new(1.0).mesh().ico(subdiv).expect("sfera");
-    let mut colors = Vec::new();
-    if let Some(VertexAttributeValues::Float32x3(pos)) = m.attribute_mut(Mesh::ATTRIBUTE_POSITION) {
-        colors.reserve(pos.len());
-        for p in pos.iter_mut() {
-            let v = Vec3::from_array(*p);
-            let coarse = noise2(v.x * 1.65 + seed, v.z * 1.65 + v.y * 1.2 - seed);
-            let strata = ((v.y * 5.2 + coarse * 1.6 + seed).sin() * 0.5 + 0.5).powf(1.6) * 0.11;
-            let facet = noise2(v.x * 3.8 - seed * 0.7, v.z * 3.8 + v.y * 2.7) * 0.12;
-            let bump = 0.70 + 0.42 * coarse + strata + facet - 0.08;
-            p[0] *= bump;
-            // Base leggermente appiattita così il masso poggia saldamente nel terreno.
-            let y_raw = p[1] * bump * 0.62;
-            p[1] = if y_raw < -0.34 {
-                -0.34 + (y_raw + 0.34) * 0.35
-            } else {
-                y_raw
-            };
-            p[2] *= bump;
-            let ground_ao = 0.68 + 0.32 * ((p[1] + 0.38) / 0.55).clamp(0.0, 1.0);
-            let crevice_ao = 0.80 + 0.24 * (coarse * 0.7 + facet * 2.0).clamp(0.0, 1.0);
-            let k = (ground_ao * crevice_ao).clamp(0.55, 1.05);
-            colors.push([k * 0.99, k, k * 0.97, 1.0]);
+fn rock_lod(seed: f32, grid: u32) -> Mesh {
+    use std::collections::HashMap;
+
+    let g = grid.max(3) as usize;
+    let stride = g + 1;
+    let mut pos: Vec<[f32; 3]> = Vec::with_capacity(6 * stride * stride);
+    let mut uv: Vec<[f32; 2]> = Vec::with_capacity(6 * stride * stride);
+    let mut colors: Vec<[f32; 4]> = Vec::with_capacity(6 * stride * stride);
+    let mut idx: Vec<u32> = Vec::with_capacity(6 * g * g * 6);
+
+    // 5 piani di clivaggio geologico deterministici per dare facce angolari di roccia spaccata
+    // mantenendo un profilo dolce e calpestabile di corsa (`rocks_can_be_run_over_without_hopping`).
+    let planes: [(Vec3, f32); 5] = std::array::from_fn(|pi| {
+        let a = seed * 1.9 + pi as f32 * 2.399_963;
+        let el = 0.25 + 0.55 * ((seed * 1.3 + pi as f32 * 1.7).sin() * 0.5 + 0.5);
+        let n = Vec3::new(a.cos() * el.cos(), el.sin(), a.sin() * el.cos()).normalize();
+        let d = 0.78 + 0.14 * ((seed * 2.7 + pi as f32 * 3.1).cos() * 0.5 + 0.5);
+        (n, d)
+    });
+
+    let faces: [(Vec3, Vec3, Vec3); 6] = [
+        (Vec3::Y, Vec3::X, Vec3::Z),
+        (Vec3::NEG_Y, Vec3::X, Vec3::NEG_Z),
+        (Vec3::Z, Vec3::X, Vec3::NEG_Y),
+        (Vec3::NEG_Z, Vec3::NEG_X, Vec3::NEG_Y),
+        (Vec3::X, Vec3::NEG_Z, Vec3::NEG_Y),
+        (Vec3::NEG_X, Vec3::Z, Vec3::NEG_Y),
+    ];
+
+    for (fnor, fu, fv) in faces {
+        let base = pos.len() as u32;
+        for iy in 0..=g {
+            let tv = iy as f32 / g as f32;
+            let cv = tv * 2.0 - 1.0;
+            for ix in 0..=g {
+                let tu = ix as f32 / g as f32;
+                let cu = tu * 2.0 - 1.0;
+                let v = (fnor + fu * cu + fv * cv).normalize();
+
+                let coarse = noise2(v.x * 1.65 + seed, v.z * 1.65 + v.y * 1.2 - seed);
+                let strata = ((v.y * 5.6 + coarse * 1.5 + seed).sin() * 0.5 + 0.5).powf(1.5) * 0.10;
+                let facet = noise2(v.x * 3.9 - seed * 0.7, v.z * 3.9 + v.y * 2.8) * 0.11;
+                let mut bump = 0.73 + 0.39 * coarse + strata + facet - 0.07;
+
+                // Smussatura angolare lungo i piani di frattura della roccia.
+                for &(pn, pd) in &planes {
+                    let proj = v.dot(pn).max(0.05);
+                    let plane_r = pd / proj;
+                    if plane_r < bump {
+                        bump = plane_r + (bump - plane_r) * 0.38;
+                    }
+                }
+
+                let px = v.x * bump;
+                let y_raw = v.y * bump * 0.62;
+                let py = if y_raw < -0.34 {
+                    -0.34 + (y_raw + 0.34) * 0.35
+                } else {
+                    y_raw
+                };
+                let pz = v.z * bump;
+
+                pos.push([px, py, pz]);
+                // UV planari in scala metrica (`2.7 m` per faccia -> risoluzione piena su `Mat::Cliff`!).
+                uv.push([tu * 2.7 + seed.fract(), tv * 2.7 + (seed * 0.61).fract()]);
+
+                let ground_ao = 0.86 + 0.14 * ((py + 0.38) / 0.55).clamp(0.0, 1.0);
+                let ridge_tint = 0.94 + 0.11 * (coarse * 0.6 + facet * 2.2).clamp(0.0, 1.0);
+                let k = (ground_ao * ridge_tint).clamp(0.84, 1.05);
+                colors.push([k, k, (k * 1.015).min(1.06), 1.0]);
+            }
+        }
+        for iy in 0..g {
+            for ix in 0..g {
+                let i00 = base + (iy * stride + ix) as u32;
+                let i10 = i00 + 1;
+                let i01 = i00 + stride as u32;
+                let i11 = i01 + 1;
+                idx.extend_from_slice(&[i00, i01, i10, i10, i01, i11]);
+            }
         }
     }
+
+    // Normali continue senza cuciture lungo i 12 spigoli del cubo-sfera (somma pesata per posizione 3D).
+    let qkey = |p: [f32; 3]| -> (i32, i32, i32) {
+        (
+            (p[0] * 4096.0).round() as i32,
+            (p[1] * 4096.0).round() as i32,
+            (p[2] * 4096.0).round() as i32,
+        )
+    };
+    let mut acc: HashMap<(i32, i32, i32), Vec3> = HashMap::with_capacity(pos.len());
+    for tri in idx.as_chunks::<3>().0 {
+        let a = Vec3::from_array(pos[tri[0] as usize]);
+        let b = Vec3::from_array(pos[tri[1] as usize]);
+        let c = Vec3::from_array(pos[tri[2] as usize]);
+        let fn_w = (b - a).cross(c - a);
+        for &vi in tri {
+            *acc.entry(qkey(pos[vi as usize])).or_insert(Vec3::ZERO) += fn_w;
+        }
+    }
+    let normals: Vec<[f32; 3]> = pos
+        .iter()
+        .map(|&p| {
+            acc.get(&qkey(p))
+                .copied()
+                .unwrap_or(Vec3::Y)
+                .normalize_or_zero()
+                .to_array()
+        })
+        .collect();
+
+    let mut m = Mesh::new(
+        PrimitiveTopology::TriangleList,
+        one_engine::asset::RenderAssetUsages::default(),
+    );
+    m.insert_attribute(Mesh::ATTRIBUTE_POSITION, pos);
+    m.insert_attribute(Mesh::ATTRIBUTE_NORMAL, normals);
+    m.insert_attribute(Mesh::ATTRIBUTE_UV_0, uv);
     m.insert_attribute(Mesh::ATTRIBUTE_COLOR, colors);
-    m.compute_smooth_normals();
+    m.insert_indices(Indices::U32(idx));
     m.with_generated_tangents().expect("roccia con UV")
 }
 
@@ -1062,7 +1154,7 @@ fn make_kit(
                 .with_canopy_wind(0.05, 0.95, 0.75),
         ],
         rock: [0.7, 2.9, 5.1].map(|s| Proto::of(&rock(s))),
-        rock_far: [0.7, 2.9, 5.1].map(|s| Proto::of(&rock_lod(s, 1))),
+        rock_far: [0.7, 2.9, 5.1].map(|s| Proto::of(&rock_lod(s, 4))),
         grass: Proto::of(&grass_tuft(0.4)).with_stem_wind(0.42),
         flowers: [
             [0.95, 0.45, 0.7, 1.0],

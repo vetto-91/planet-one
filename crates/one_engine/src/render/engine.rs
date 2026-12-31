@@ -3713,7 +3713,7 @@ pub(crate) fn render_frame(app: &mut App) {
             (
                 [fc[0], fc[1], fc[2]],
                 dens,
-                [ic[0], ic[1], ic[2]],
+                [ic[0] * ic[3], ic[1] * ic[3], ic[2] * ic[3]],
                 df.directional_light_exponent.max(2.0),
             )
         } else {

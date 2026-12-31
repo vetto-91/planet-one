@@ -253,7 +253,7 @@ impl Default for PerspectiveProjection {
             fov: std::f32::consts::FRAC_PI_4,
             aspect_ratio: 16.0 / 9.0,
             near: 0.1,
-            far: 2500.0,
+            far: 30000.0,
         }
     }
 }

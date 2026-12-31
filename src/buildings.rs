@@ -356,15 +356,12 @@ impl B {
                     1.0,
                 ],
             ),
-            Some(Mat::Cliff) => (
-                Mat::Cliff,
-                [
-                    (col[0] / STONE[0]).clamp(0.45, 1.15),
-                    (col[1] / STONE[1]).clamp(0.45, 1.15),
-                    (col[2] / STONE[2]).clamp(0.45, 1.15),
-                    1.0,
-                ],
-            ),
+            Some(Mat::Cliff) => {
+                // Mantiene la tinta grigia chiara/media naturale della roccia viva, evitando che
+                // `STONE_DARK` scurisca grotte e affioramenti fino al nero.
+                let g = (0.78 + 0.22 * (col[0] / STONE[0])).clamp(0.86, 1.04);
+                (Mat::Cliff, [g, g, (g * 1.015).min(1.05), 1.0])
+            }
             Some(m) => (
                 m,
                 [
@@ -386,7 +383,11 @@ impl B {
         for p in pts {
             // Sfumatura di contatto a terra e patina naturale alla base delle pareti esterne.
             let ground_ao = if !self.inner && !self.sheltered && mat != Mat::Glass {
-                0.78 + 0.22 * ((p.y - 0.36) / 0.92).clamp(0.0, 1.0)
+                if mat == Mat::Cliff {
+                    0.90 + 0.10 * ((p.y - 0.15) / 0.75).clamp(0.0, 1.0)
+                } else {
+                    0.78 + 0.22 * ((p.y - 0.36) / 0.92).clamp(0.0, 1.0)
+                }
             } else {
                 1.0
             };
@@ -494,6 +495,246 @@ impl B {
 
     pub(crate) fn cuboid_c(&mut self, c: Vec3, s: Vec3, col: Col) {
         self.cuboid(c - s / 2.0, c + s / 2.0, col);
+    }
+
+    /// Masso di roccia viva scolpito ad alta risoluzione (cubo-sfera a 6 facce con normali morbide
+    /// continue, UV planari in metri senza cuciture e cenge stratificate) centrato in `center` con
+    /// semi-assi `half`, così gli affioramenti della grotta sembrano vera roccia naturale e non
+    /// né cubi a 90° né triangoli low-poly!
+    pub(crate) fn crag_boulder(&mut self, center: Vec3, half: Vec3, seed: f32, col: Col) {
+        use std::collections::HashMap;
+
+        const G: usize = 7;
+        const STRIDE: usize = G + 1;
+        let mat = self.force.unwrap_or(Mat::Cliff);
+        let g_tint = (0.80 + 0.20 * (col[0] / STONE[0])).clamp(0.86, 1.04);
+        let sh = self.sheltered || self.inner;
+
+        let planes: [(Vec3, f32); 5] = std::array::from_fn(|pi| {
+            let a = seed * 1.9 + pi as f32 * 2.399_963;
+            let el = 0.16 + 0.56 * ((seed * 1.3 + pi as f32 * 1.7).sin() * 0.5 + 0.5);
+            let n = Vec3::new(a.cos() * el.cos(), el.sin(), a.sin() * el.cos()).normalize();
+            let d = 0.82 + 0.14 * ((seed * 2.7 + pi as f32 * 3.1).cos() * 0.5 + 0.5);
+            (n, d)
+        });
+
+        let faces: [(Vec3, Vec3, Vec3, f32, f32); 6] = [
+            (Vec3::Y, Vec3::X, Vec3::Z, half.x * 2.1, half.z * 2.1),
+            (
+                Vec3::NEG_Y,
+                Vec3::X,
+                Vec3::NEG_Z,
+                half.x * 2.1,
+                half.z * 2.1,
+            ),
+            (Vec3::Z, Vec3::X, Vec3::NEG_Y, half.x * 2.1, half.y * 2.1),
+            (
+                Vec3::NEG_Z,
+                Vec3::NEG_X,
+                Vec3::NEG_Y,
+                half.x * 2.1,
+                half.y * 2.1,
+            ),
+            (
+                Vec3::X,
+                Vec3::NEG_Z,
+                Vec3::NEG_Y,
+                half.z * 2.1,
+                half.y * 2.1,
+            ),
+            (
+                Vec3::NEG_X,
+                Vec3::Z,
+                Vec3::NEG_Y,
+                half.z * 2.1,
+                half.y * 2.1,
+            ),
+        ];
+
+        let first_v = self.pos.len();
+        let mut local_idx: Vec<u32> = Vec::with_capacity(6 * G * G * 6);
+
+        for (fnor, fu, fv, span_u, span_v) in faces {
+            let base = self.pos.len() as u32;
+            for iy in 0..=G {
+                let tv = iy as f32 / G as f32;
+                let cv = tv * 2.0 - 1.0;
+                for ix in 0..=G {
+                    let tu = ix as f32 / G as f32;
+                    let cu = tu * 2.0 - 1.0;
+                    let dir = (fnor + fu * cu + fv * cv).normalize();
+
+                    let c1 = crate::terrain::noise2(
+                        dir.x * 1.8 + seed,
+                        dir.z * 1.8 + dir.y * 1.3 - seed * 0.7,
+                    );
+                    let c2 = crate::terrain::noise2(
+                        dir.x * 4.1 - seed * 0.5,
+                        dir.z * 4.1 + dir.y * 3.1 + seed,
+                    );
+                    let strata =
+                        ((dir.y * 5.8 + c1 * 1.8 + seed).sin() * 0.5 + 0.5).powf(1.8) * 0.11;
+                    let mut rad = 0.94 + 0.28 * c1 + 0.12 * c2 + strata;
+                    for &(pn, pd) in &planes {
+                        let proj = dir.dot(pn).max(0.08);
+                        let pr = pd / proj;
+                        if pr < rad {
+                            rad = pr + (rad - pr) * 0.22;
+                        }
+                    }
+
+                    let wp = center
+                        + Vec3::new(
+                            dir.x * half.x * rad * 1.15,
+                            dir.y * half.y * (0.96 + 0.14 * c1),
+                            dir.z * half.z * rad * 1.15,
+                        );
+                    let ground_ao = 0.90 + 0.10 * ((wp.y - 0.15) / 0.85).clamp(0.0, 1.0);
+                    let shade = (g_tint * ground_ao * (0.95 + 0.09 * c1)).clamp(0.84, 1.05);
+
+                    self.pos.push(wp.to_array());
+                    self.nor.push([0.0, 1.0, 0.0]);
+                    self.uv.push([
+                        tu * span_u.max(0.8) + (seed * 0.37).fract(),
+                        tv * span_v.max(0.8) + (seed * 0.61).fract(),
+                    ]);
+                    self.col
+                        .push([shade, shade, (shade * 1.015).min(1.05), 1.0]);
+                }
+            }
+            for iy in 0..G {
+                for ix in 0..G {
+                    let i00 = base + (iy * STRIDE + ix) as u32;
+                    let i10 = i00 + 1;
+                    let i01 = i00 + STRIDE as u32;
+                    let i11 = i01 + 1;
+                    local_idx.extend_from_slice(&[i00, i01, i10, i10, i01, i11]);
+                }
+            }
+        }
+
+        let qkey = |p: [f32; 3]| -> (i32, i32, i32) {
+            (
+                (p[0] * 2048.0).round() as i32,
+                (p[1] * 2048.0).round() as i32,
+                (p[2] * 2048.0).round() as i32,
+            )
+        };
+        let mut acc: HashMap<(i32, i32, i32), Vec3> =
+            HashMap::with_capacity(self.pos.len() - first_v);
+        for tri in local_idx.as_chunks::<3>().0 {
+            let a = Vec3::from_array(self.pos[tri[0] as usize]);
+            let b = Vec3::from_array(self.pos[tri[1] as usize]);
+            let c = Vec3::from_array(self.pos[tri[2] as usize]);
+            let fn_w = (b - a).cross(c - a);
+            for &vi in tri {
+                *acc.entry(qkey(self.pos[vi as usize])).or_insert(Vec3::ZERO) += fn_w;
+            }
+            self.tri_mat.push(mat);
+            self.tri_inner.push(self.inner);
+            self.tri_sheltered.push(sh);
+        }
+        for vi in first_v..self.pos.len() {
+            let n = acc
+                .get(&qkey(self.pos[vi]))
+                .copied()
+                .unwrap_or(Vec3::Y)
+                .normalize_or_zero();
+            self.nor[vi] = n.to_array();
+        }
+        self.idx.extend_from_slice(&local_idx);
+    }
+
+    /// Cupola rocciosa naturale ad alta risoluzione con normali continue e cenge stratificate per
+    /// la sommità della grotta (nessuna piramide o sfaccettatura low-poly).
+    pub(crate) fn crag_dome(
+        &mut self,
+        base_center: Vec3,
+        base_half: f32,
+        height: f32,
+        seed: f32,
+        col: Col,
+    ) {
+        use std::collections::HashMap;
+
+        const NA: usize = 28;
+        const NR: usize = 10;
+        let mat = self.force.unwrap_or(Mat::Cliff);
+        let g_tint = (0.82 + 0.18 * (col[0] / STONE[0])).clamp(0.88, 1.04);
+        let sh = self.sheltered || self.inner;
+        let first_v = self.pos.len();
+        let base_v = first_v as u32;
+        let stride = NA + 1;
+        let mut local_idx: Vec<u32> = Vec::with_capacity(NA * NR * 6);
+
+        for ir in 0..=NR {
+            let t = ir as f32 / NR as f32;
+            let y = height * (1.0 - (1.0 - t).powf(1.25));
+            let profile = (1.0 - t * t * 0.94).max(0.0);
+            for ia in 0..=NA {
+                let u_frac = ia as f32 / NA as f32;
+                let az = (ia % NA) as f32 / NA as f32 * std::f32::consts::TAU;
+                let dx = az.cos() * profile;
+                let dz = az.sin() * profile;
+                let n1 = crate::terrain::noise2(dx * 2.2 + seed, dz * 2.2 - seed * 0.6);
+                let n2 = crate::terrain::noise2(dx * 5.0 - seed, dz * 5.0 + t * 3.5);
+                let ledge = ((t * 14.0 + n1 * 2.0).sin() * 0.5 + 0.5).powf(1.6) * 0.06;
+                let r =
+                    base_half * profile * (0.94 + 0.22 * n1 + 0.09 * n2) + ledge * base_half * 0.25;
+                let wp = base_center
+                    + Vec3::new(
+                        az.cos() * r,
+                        y - 0.14 * (1.0 - t) + (n1 - 0.5) * 0.22 * (1.0 - t * 0.5),
+                        az.sin() * r,
+                    );
+                let shade = (g_tint * (0.95 + 0.09 * n1)).clamp(0.86, 1.05);
+                self.pos.push(wp.to_array());
+                self.nor.push([0.0, 1.0, 0.0]);
+                self.uv.push([u_frac * base_half * 3.6, t * height * 1.8]);
+                self.col
+                    .push([shade, shade, (shade * 1.015).min(1.05), 1.0]);
+            }
+        }
+        for ir in 0..NR {
+            for ia in 0..NA {
+                let i00 = base_v + (ir * stride + ia) as u32;
+                let i10 = i00 + 1;
+                let i01 = i00 + stride as u32;
+                let i11 = i01 + 1;
+                local_idx.extend_from_slice(&[i00, i01, i10, i10, i01, i11]);
+            }
+        }
+
+        let qkey = |p: [f32; 3]| -> (i32, i32, i32) {
+            (
+                (p[0] * 2048.0).round() as i32,
+                (p[1] * 2048.0).round() as i32,
+                (p[2] * 2048.0).round() as i32,
+            )
+        };
+        let mut acc: HashMap<(i32, i32, i32), Vec3> =
+            HashMap::with_capacity(self.pos.len() - first_v);
+        for tri in local_idx.as_chunks::<3>().0 {
+            let a = Vec3::from_array(self.pos[tri[0] as usize]);
+            let b = Vec3::from_array(self.pos[tri[1] as usize]);
+            let c = Vec3::from_array(self.pos[tri[2] as usize]);
+            let fn_w = (b - a).cross(c - a);
+            for &vi in tri {
+                *acc.entry(qkey(self.pos[vi as usize])).or_insert(Vec3::ZERO) += fn_w;
+            }
+            self.tri_mat.push(mat);
+            self.tri_inner.push(self.inner);
+            self.tri_sheltered.push(sh);
+        }
+        for vi in first_v..self.pos.len() {
+            let n = acc
+                .get(&qkey(self.pos[vi]))
+                .copied()
+                .unwrap_or(Vec3::Y)
+                .normalize_or_zero();
+            self.nor[vi] = n.to_array();
+        }
+        self.idx.extend_from_slice(&local_idx);
     }
 
     /// Un parallelepipedo di centro `c` e lati `s`, ruotato di `rot` (ringhiere inclinate).
