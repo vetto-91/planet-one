@@ -60,13 +60,20 @@ struct AmbientLoop {
     level: f32,
 }
 
+/// Oggetto o struttura fatta di pietra o roccia naturale (massi erratici, grotte, rovine, faro,
+/// chiesa, pozzi): camminandoci o atterrandoci sopra suona sempre [`Surface::Stone`] invece del legno.
+#[derive(Component, Clone, Copy, Default)]
+pub struct StoneSurface;
+
 /// Campioni pronti e dati del luogo.
 #[derive(Resource)]
 pub struct AmbienceSounds {
     birds: Vec<Handle<AudioSource>>,
     gulls: Vec<Handle<AudioSource>>,
-    /// Tre varianti per ogni superficie, nell'ordine di [`Surface::ALL`].
+    /// Tre varianti di passo per ogni superficie, nell'ordine di [`Surface::ALL`].
     steps: Vec<Vec<Handle<AudioSource>>>,
+    /// Tre varianti di atterraggio dal salto per ogni superficie, nell'ordine di [`Surface::ALL`].
+    lands: Vec<Vec<Handle<AudioSource>>>,
     splash: Handle<AudioSource>,
     fish: Handle<AudioSource>,
 }
@@ -426,6 +433,189 @@ fn step_peak(surface: Surface) -> f32 {
     }
 }
 
+/// Picco di un atterraggio dal salto per superficie.
+fn land_peak(surface: Surface) -> f32 {
+    match surface {
+        Surface::Grass => 0.58,
+        Surface::Crops => 0.68,
+        Surface::Sand | Surface::Snow => 0.76,
+        Surface::Dirt => 0.82,
+        Surface::Wood => 0.86,
+        Surface::Stone | Surface::Water => 0.88,
+    }
+}
+
+/// Impatto a due piedi all'atterraggio da un salto sulla superficie data: timbro fisico, durata e
+/// coda granulare/risonante nettamente diversi per ciascuno degli otto materiali.
+pub fn synth_land(surface: Surface, seed: u32) -> Vec<u8> {
+    let mut rng = Noise(seed.wrapping_mul(1_597_334_677).wrapping_add(0xA77E) | 1);
+    let dur = match surface {
+        Surface::Water => 0.64,
+        Surface::Crops => 0.52,
+        Surface::Sand | Surface::Snow | Surface::Dirt => 0.36,
+        Surface::Wood => 0.34,
+        Surface::Grass | Surface::Stone => 0.28,
+    };
+    let n = (RATE as f32 * dur) as usize;
+    // Il secondo piede poggia ~34–48 ms dopo il primo, come in un vero atterraggio umano.
+    let mut timing_rng = Noise(seed.wrapping_mul(31_337) | 1);
+    let t2 = 0.034 + (timing_rng.next() + 1.0) * 0.007;
+
+    let mut scatter_rng = Noise(seed.wrapping_mul(9_973).wrapping_add(29) | 1);
+    let pebbles: Vec<(f32, f32, f32)> = (0..7)
+        .map(|k| {
+            let at = 0.045 + k as f32 * 0.032 + (scatter_rng.next() + 1.0) * 0.014;
+            let freq = 1350.0 + (scatter_rng.next() + 1.0) * 1450.0;
+            let amp = 0.14 + (scatter_rng.next() + 1.0) * 0.10;
+            (at, freq, amp)
+        })
+        .collect();
+
+    let (mut lo, mut mid, mut band) = (0.0f32, 0.0f32, 0.0f32);
+    let mut grain = 1.0f32;
+    let mut out = Vec::with_capacity(n);
+
+    for i in 0..n {
+        let t = i as f32 / RATE as f32;
+        let w = rng.next();
+        lo += (w - lo) * 0.065;
+        mid += (w - mid) * 0.18;
+        band += (w - band) * 0.48;
+        let hi = band - mid;
+        if i % 72 == 0 {
+            grain = 0.30 + (rng.next() + 1.0) * 0.55;
+        }
+        let hit = |dt: f32, f: f32, dec: f32| -> f32 {
+            if dt < 0.0 {
+                0.0
+            } else {
+                (TAU * f * dt).sin() * (-dt * dec).exp()
+            }
+        };
+        let env2 = |dt: f32, atk: f32, dec: f32| -> f32 {
+            if dt < 0.0 {
+                0.0
+            } else {
+                (dt * atk).min(1.0) * (-dt * dec).exp()
+            }
+        };
+        let d2 = t - t2;
+        let attack = (t * 600.0).min(1.0);
+
+        let s = match surface {
+            // Erba: doppio fruscio erboso pieno di steli schiacciati e lieve cedimento elastico della zolla.
+            Surface::Grass => {
+                let burst = env2(t, 95.0, 18.0) + 0.82 * env2(d2, 85.0, 15.0);
+                let turf = hit(t, 128.0, 34.0) * 0.10 + hit(d2, 118.0, 32.0) * 0.08;
+                (hi * 1.15 + (mid - lo) * 0.45) * burst * (0.55 + 0.45 * grain) + turf
+            }
+            // Campi coltivati / grano: ampia cascata secca di steli e spighe smossi da entrambe le gambe.
+            Surface::Crops => {
+                let stalks = env2(t, 28.0, 4.8) + 0.75 * env2(d2, 22.0, 4.2);
+                let snap = if i % 420 < 10 {
+                    hi * (-t * 7.0).exp() * 0.75
+                } else {
+                    0.0
+                };
+                (hi * 1.25 + mid * 0.75) * stalks * (0.50 + 0.50 * grain)
+                    + snap
+                    + hit(t, 105.0, 32.0) * 0.14
+            }
+            // Terra battuta: doppio tonfo asciutto e compatto seguito da ghiaietto che rotola via.
+            Surface::Dirt => {
+                let earth = (lo * 2.1 + mid * 0.7)
+                    * (env2(t, 160.0, 24.0) + 0.8 * env2(d2, 150.0, 22.0))
+                    + hit(t, 88.0, 30.0) * 0.58
+                    + hit(d2, 96.0, 32.0) * 0.48;
+                let grit: f32 = pebbles
+                    .iter()
+                    .take(5)
+                    .filter(|(at, _, _)| t >= *at)
+                    .map(|(at, f, a)| {
+                        let x = t - *at;
+                        (hi * 0.8 + (TAU * *f * x).sin() * 0.5) * (-x * 110.0).exp() * *a
+                    })
+                    .sum();
+                earth + grit
+            }
+            // Sabbia: compressione soffice e lungo spostamento granulare dei grani di quarzo (nessun clic duro).
+            Surface::Sand => {
+                let shift = env2(t, 65.0, 10.5) + 0.88 * env2(d2, 55.0, 9.2);
+                let slide = env2(t - 0.06, 20.0, 8.5) * 0.55;
+                let grains = (hi * 0.92 + (mid - lo) * 0.65) * (0.48 + 0.52 * grain);
+                grains * (shift + slide) + lo * env2(t, 90.0, 24.0) * 0.55
+            }
+            // Neve: tipico scricchiolio cristallino compresso («crunch» modulato sui medio-alti) e tonfo ovattato.
+            Surface::Snow => {
+                let pack = env2(t, 80.0, 9.5) + 0.85 * env2(d2, 75.0, 9.0);
+                let creak_mod = 0.55 + 0.45 * (TAU * (42.0 + 18.0 * grain) * t).sin();
+                let crystal = (hi * 1.05 + (TAU * 980.0 * t + mid * 3.2).sin() * 0.24)
+                    * grain
+                    * creak_mod
+                    * pack;
+                crystal + lo * env2(t, 70.0, 28.0) * 0.35
+            }
+            // Pietra / roccia viva / selciato: schiaffo secco e minerale della suola sulla roccia + schegge che tintinnano.
+            Surface::Stone => {
+                let slap1 = hi * env2(t, 450.0, 75.0) * 1.25
+                    + hit(t, 1680.0, 125.0) * 0.42
+                    + hit(t, 620.0, 95.0) * 0.36
+                    + hit(t, 175.0, 58.0) * 0.38;
+                let slap2 = hi * env2(d2, 420.0, 70.0) * 1.05
+                    + hit(d2, 1840.0, 130.0) * 0.35
+                    + hit(d2, 690.0, 95.0) * 0.30
+                    + hit(d2, 185.0, 60.0) * 0.30;
+                let chips: f32 = pebbles
+                    .iter()
+                    .filter(|(at, _, _)| t >= *at)
+                    .map(|(at, f, a)| {
+                        let x = t - *at;
+                        ((TAU * (*f * 1.35) * x).sin() * 0.7 + hi * 0.5) * (-x * 155.0).exp() * *a
+                    })
+                    .sum();
+                slap1 + slap2 + chips
+            }
+            // Legno (moli, ponti, pavimenti): risonanza cava delle assi che flettono e scricchiolano!
+            Surface::Wood => {
+                let boom1 = hit(t, 82.0, 13.0) * 0.65
+                    + hit(t, 192.0, 17.0) * 0.80
+                    + hit(t, 388.0, 26.0) * 0.48
+                    + mid * env2(t, 280.0, 48.0) * 0.55;
+                let boom2 = hit(d2, 86.0, 14.0) * 0.55
+                    + hit(d2, 204.0, 18.0) * 0.68
+                    + hit(d2, 415.0, 28.0) * 0.40
+                    + mid * env2(d2, 250.0, 45.0) * 0.45;
+                let creak = if t > 0.05 {
+                    let x = t - 0.05;
+                    (TAU * (310.0 - 70.0 * x) * x).sin() * env2(x, 25.0, 14.0) * 0.20
+                } else {
+                    0.0
+                };
+                boom1 + boom2 + creak
+            }
+            // Acqua: grande tuffo e spruzzo a due piedi con bolle e gocce che ricadono.
+            Surface::Water => {
+                let plunge =
+                    (lo * 1.8 + mid * 1.5) * (env2(t, 75.0, 7.5) + 0.75 * env2(d2, 65.0, 6.8));
+                let spray = hi * (env2(t, 110.0, 9.5) + 0.6 * env2(d2, 90.0, 8.5)) * 0.68;
+                let drips: f32 = pebbles
+                    .iter()
+                    .filter(|(at, _, _)| t >= *at + 0.05)
+                    .map(|(at, f, a)| {
+                        let x = t - (*at + 0.05);
+                        (TAU * (*f * 0.85) * x * (1.0 + 1.8 * x)).sin()
+                            * (-x * 65.0).exp()
+                            * (*a * 1.3)
+                    })
+                    .sum();
+                plunge + spray + drips
+            }
+        };
+        out.push(s * attack);
+    }
+    to_wav(&out, land_peak(surface))
+}
+
 // --- Regole sui livelli ------------------------------------------------------------------------
 
 /// Quanta luce c'è, 0 di notte e 1 di giorno, con tre quarti d'ora di passaggio.
@@ -542,6 +732,10 @@ fn setup(
         .iter()
         .map(|s| (0..3).map(|i| add(synth_step(*s, i + 1))).collect())
         .collect();
+    let lands = Surface::ALL
+        .iter()
+        .map(|s| (0..3).map(|i| add(synth_land(*s, i + 1))).collect())
+        .collect();
     for ((bed, gain), handle) in BEDS.into_iter().zip(beds) {
         commands.spawn((
             AmbientLoop {
@@ -559,6 +753,7 @@ fn setup(
         birds,
         gulls,
         steps,
+        lands,
         splash,
         fish,
     });
@@ -776,6 +971,7 @@ fn footsteps(
     sounds: Option<Res<AmbienceSounds>>,
     dbg: Res<crate::debug_place::DebugPlace>,
     buildings: Query<(&GlobalTransform, &crate::world_props::BuildingFootprint)>,
+    stone_surfaces: Query<(), With<StoneSurface>>,
     player: Query<(Entity, &Transform, &GroundedState), With<Player>>,
     spatial: one_engine::physics::prelude::SpatialQuery,
     mut st: Local<Steps>,
@@ -791,16 +987,20 @@ fn footsteps(
     if moved > 4.0 || cheats.noclip {
         // Teletrasporto, ricarica o volo: nessun passo.
         st.walked = 0.0;
+        st.air = 0.0;
         return;
     }
     st.speed += (moved / dt - st.speed) * (1.0 - (-dt * 8.0).exp());
-    let landed = grounded.grounded_now && st.air > 0.3;
-    st.air = if grounded.grounded_now {
-        0.0
-    } else {
-        st.air + dt
-    };
-    if !grounded.grounded_now {
+    // `grounded.grounded_now` scatta già a 1,50 m (`GROUND_DETECT_DISTANCE`, ~65 cm sopra il suolo!),
+    // che prima faceva partire l'atterraggio a mezz'aria classificando ogni terreno come `Wood`!
+    // Qui aspettiamo il contatto fisico reale dei piedi col suolo (`ground_dist <= SNAP + 0,08`).
+    let touching_ground = grounded.grounded_now
+        && !grounded.jumping
+        && grounded.ground_dist <= crate::player::GROUND_SNAP_DISTANCE + 0.08;
+    let air_before = st.air;
+    let landed = touching_ground && air_before > 0.22;
+    st.air = if touching_ground { 0.0 } else { st.air + dt };
+    if !touching_ground {
         return;
     }
     st.walked += moved;
@@ -810,20 +1010,25 @@ fn footsteps(
         return;
     }
     st.walked = 0.0;
-    let on_wall = village.is_some_and(|v| v.in_wall_band(p.xz()));
     let terrain_y = field.height_at(p.x, p.z);
-    // All'atterraggio la capsula è ancora un soffio sopra il suolo.
-    let feet = p.y - FEET_BELOW_CENTER - if landed { 0.3 } else { 0.0 };
-    // Cosa regge i piedi: un collider sopra il fondale (assi del molo, barca, ponte di legno).
-    let on_deck = spatial
-        .cast_ray(
-            p,
-            Dir3::NEG_Y,
-            FEET_BELOW_CENTER + 0.35,
-            true,
-            &one_engine::physics::prelude::SpatialQueryFilter::from_excluded_entities([me]),
-        )
-        .is_some_and(|hit| p.y - hit.distance > terrain_y + 0.15);
+    // Quota reale della superficie toccata dai piedi (dal raycast di `GroundedState`).
+    let feet = if grounded.ground_dist.is_finite() {
+        (p.y - grounded.ground_dist).min(p.y - FEET_BELOW_CENTER + 0.04)
+    } else {
+        p.y - FEET_BELOW_CENTER
+    };
+    // Cosa regge i piedi: un collider sopra il terreno (assi di molo/barca/ponte oppure masso/rovina di pietra).
+    let down_hit = spatial.cast_ray(
+        p,
+        Dir3::NEG_Y,
+        FEET_BELOW_CENTER + 0.35,
+        true,
+        &one_engine::physics::prelude::SpatialQueryFilter::from_excluded_entities([me]),
+    );
+    let hit_stone_collider = down_hit.is_some_and(|hit| stone_surfaces.contains(hit.entity));
+    let on_deck =
+        down_hit.is_some_and(|hit| p.y - hit.distance > terrain_y + 0.15 && !hit_stone_collider);
+    let on_wall = hit_stone_collider || village.is_some_and(|v| v.in_wall_band(p.xz()));
     let surface = step_surface(
         field.surface_at(p.x, p.z),
         feet,
@@ -838,11 +1043,13 @@ fn footsteps(
     } else {
         surface
     };
-    // Dentro un edificio si cammina su assi di legno, anche se il pavimento sta al livello del suolo.
-    let inside = buildings.iter().any(|(g, f)| {
-        let l = g.affine().inverse().transform_point3(p);
-        l.x.abs() <= f.half.x && l.z.abs() <= f.half.y && (l.y - FEET_BELOW_CENTER) > -0.5
-    });
+    // Dentro un edificio si cammina su assi di legno (o su lastricato in pietra in chiesa/faro),
+    // anche se il pavimento sta al livello del suolo.
+    let inside = !hit_stone_collider
+        && buildings.iter().any(|(g, f)| {
+            let l = g.affine().inverse().transform_point3(p);
+            l.x.abs() <= f.half.x && l.z.abs() <= f.half.y && (l.y - FEET_BELOW_CENTER) > -0.5
+        });
     let surface = match surface {
         Surface::Grass | Surface::Dirt | Surface::Sand | Surface::Snow if inside => Surface::Wood,
         Surface::Grass | Surface::Dirt
@@ -857,7 +1064,7 @@ fn footsteps(
         s => s,
     };
     if st.surface != Some(surface) {
-        if surface == Surface::Water {
+        if surface == Surface::Water && !landed {
             commands.spawn((
                 AudioPlayer::new(sounds.splash.clone()),
                 PlaybackSettings::DESPAWN
@@ -868,10 +1075,11 @@ fn footsteps(
         LAST_STEP.store(surface as u8 + 1, std::sync::atomic::Ordering::Relaxed);
         info!("[PASSI] superficie: {surface:?}");
     }
+    let bank = if landed { &sounds.lands } else { &sounds.steps };
     let Some(set) = Surface::ALL
         .iter()
         .position(|s| *s == surface)
-        .and_then(|i| sounds.steps.get(i))
+        .and_then(|i| bank.get(i))
     else {
         return;
     };
@@ -879,18 +1087,23 @@ fn footsteps(
     if st.rng == 0 {
         st.rng = 0x1F2E_3D4C;
     }
-    let pace = 0.92 + (Noise::step(&mut st.rng) + 1.0) * 0.08;
-    let loud = if landed {
-        1.0
+    let jitter = (Noise::step(&mut st.rng) + 1.0) * 0.06;
+    let (loud, pace) = if landed {
+        let drop_w = ((air_before - 0.22) / 0.65).clamp(0.0, 1.0);
+        info!(
+            "[ATTERRAGGIO] superficie: {surface:?} (aria {:.2}s)",
+            air_before
+        );
+        (0.82 + 0.26 * drop_w, 0.95 + jitter - 0.04 * drop_w)
     } else if running {
-        0.75
+        (0.75, 0.94 + jitter)
     } else {
-        0.5
+        (0.5, 0.94 + jitter)
     };
     commands.spawn((
         AudioPlayer::new(set[st.variant].clone()),
         PlaybackSettings::DESPAWN
-            .with_volume(Volume::Linear(settings.ambient_volume * loud * 0.7))
+            .with_volume(Volume::Linear(settings.ambient_volume * loud * 0.72))
             .with_speed(pace),
     ));
 }
@@ -938,7 +1151,40 @@ mod tests {
         }
         for s in Surface::ALL {
             audible(&synth_step(s, 1));
+            audible(&synth_land(s, 1));
         }
+    }
+
+    #[test]
+    fn landing_sounds_are_distinct_for_every_material() {
+        let samples: Vec<(Surface, Vec<i16>)> = Surface::ALL
+            .into_iter()
+            .map(|s| (s, pcm(&synth_land(s, 1))))
+            .collect();
+        // Ogni materiale deve avere una forma d'onda e una firma spettrale/temporale propria.
+        for i in 0..samples.len() {
+            assert_ne!(
+                synth_land(samples[i].0, 1),
+                synth_step(samples[i].0, 1),
+                "l'atterraggio su {:?} non deve essere identico al passo semplice",
+                samples[i].0
+            );
+            for j in (i + 1)..samples.len() {
+                assert_ne!(
+                    samples[i].1, samples[j].1,
+                    "atterraggi identici tra {:?} e {:?}",
+                    samples[i].0, samples[j].0
+                );
+            }
+        }
+        // Il legno ha forte risonanza bassa delle assi, l'erba è un fruscio erboso chiaro, la pietra ha attacco acuto.
+        let wood_bass = bass_share(&pcm(&synth_land(Surface::Wood, 1)));
+        let grass_bass = bass_share(&pcm(&synth_land(Surface::Grass, 1)));
+        let stone_bass = bass_share(&pcm(&synth_land(Surface::Stone, 1)));
+        assert!(
+            wood_bass > grass_bass + 0.12 && wood_bass > stone_bass + 0.08,
+            "spettro bassi inatteso: wood={wood_bass:.2} grass={grass_bass:.2} stone={stone_bass:.2}"
+        );
     }
 
     /// Quota dell'energia sotto i 250 Hz (FFT a mano, solo per i test).

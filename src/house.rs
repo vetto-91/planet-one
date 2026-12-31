@@ -326,7 +326,7 @@ pub fn sync_site(
             s + Vec3::new(dx, -0.1, dz),
             size,
             yaw,
-            Mat::Stone,
+            Mat::Cliff,
             true,
         );
     }

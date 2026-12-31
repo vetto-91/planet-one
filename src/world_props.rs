@@ -651,12 +651,29 @@ pub fn sync_world_props(
                             MeshMaterial3d(pbr.get_indoor(m)),
                         ));
                     }
+                    let stone_prop = matches!(
+                        kind.as_str(),
+                        "grotta"
+                            | "rovine"
+                            | "torre-rovinata"
+                            | "santuario"
+                            | "pozzo"
+                            | "faro"
+                            | "chiesa"
+                            | "ponte-pietra"
+                            | "arco-pietra"
+                            | "acquedotto"
+                            | "fontana"
+                    );
                     for (i, (center, size)) in model.colliders.into_iter().enumerate() {
                         let mut col = c.spawn((
                             Collider::cuboid(size.x, size.y, size.z),
                             Transform::from_translation(center),
                             crate::camera::BlocksCamera,
                         ));
+                        if stone_prop {
+                            col.insert(crate::ambience::StoneSurface);
+                        }
                         // Il piano del molo è "terreno" per il controllo di appoggio del giocatore.
                         if kind == "molo" && i == 0 {
                             col.insert(crate::scene::Ground);
@@ -677,40 +694,56 @@ pub fn sync_world_props(
                         ));
                     }
                     for (center, size) in interior.walls {
-                        c.spawn((
+                        let mut col = c.spawn((
                             Collider::cuboid(size.x, size.y, size.z),
                             Transform::from_translation(center),
                             crate::camera::BlocksCamera,
                             crate::scene::Wall,
                         ));
+                        if stone_prop {
+                            col.insert(crate::ambience::StoneSurface);
+                        }
                     }
                     for (center, size) in interior.ground {
-                        c.spawn((
+                        let mut col = c.spawn((
                             Collider::cuboid(size.x, size.y, size.z),
                             Transform::from_translation(center),
                             crate::scene::Ground,
                             crate::camera::BlocksCamera,
                         ));
+                        if stone_prop {
+                            col.insert(crate::ambience::StoneSurface);
+                        }
                     }
                     for points in interior.hulls {
                         if let Some(hull) = Collider::convex_hull(&points) {
-                            c.spawn((hull, Transform::default(), crate::camera::BlocksCamera));
+                            let mut col =
+                                c.spawn((hull, Transform::default(), crate::camera::BlocksCamera));
+                            if stone_prop {
+                                col.insert(crate::ambience::StoneSurface);
+                            }
                         }
                     }
                     // Gradini delle scale: calpestabili come i pavimenti, ma la camera ci passa.
                     for (center, size) in interior.steps {
-                        c.spawn((
+                        let mut col = c.spawn((
                             Collider::cuboid(size.x, size.y, size.z),
                             Transform::from_translation(center),
                             crate::scene::Ground,
                         ));
+                        if stone_prop {
+                            col.insert(crate::ambience::StoneSurface);
+                        }
                     }
                     for (center, rot, size) in interior.ramps {
-                        c.spawn((
+                        let mut col = c.spawn((
                             Collider::cuboid(size.x, size.y, size.z),
                             Transform::from_translation(center).with_rotation(rot),
                             crate::scene::Ground,
                         ));
+                        if stone_prop {
+                            col.insert(crate::ambience::StoneSurface);
+                        }
                     }
                     for (center, size) in interior.furniture {
                         c.spawn((

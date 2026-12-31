@@ -229,17 +229,21 @@ fn cave_rnd(i: u32) -> f32 {
     ((i.wrapping_mul(2_654_435_761) >> 8) & 0xffff) as f32 / 65535.0
 }
 
-/// Roccia piena (visibile e solida).
+/// Roccia piena naturale (visibile e solida).
 fn rock(b: &mut B, int: &mut Interior, a: Vec3, c: Vec3) {
     let (min, max) = (a.min(c), a.max(c));
+    let prev = b.force.replace(Mat::Cliff);
     b.cuboid(min, max, STONE_DARK);
+    b.force = prev;
     int.walls.push(((min + max) / 2.0, max - min));
 }
 
-/// Pavimento di pietra su cui si cammina.
+/// Pavimento di roccia naturale in grotta su cui si cammina.
 fn cave_floor(b: &mut B, int: &mut Interior, a: Vec3, c: Vec3) {
     let (min, max) = (a.min(c), a.max(c));
+    let prev = b.force.replace(Mat::Cliff);
     b.cuboid(min, max, STONE);
+    b.force = prev;
     int.ground.push(((min + max) / 2.0, max - min));
 }
 
@@ -258,6 +262,7 @@ fn cave_depths(b: &mut B, int: &mut Interior) {
     cave_floor(b, int, v(-3.6, -0.2, -8.8), v(-1.4, 0.06, -8.0));
     rooms::solid_ramp(int, v(-2.5, 0.06, -8.0), v(-2.5, FL, -12.0), 2.2);
     let slope = (0.06 - FL) / 4.0;
+    let prev_ramp_force = b.force.replace(Mat::Cliff);
     for i in 0..4 {
         let z0 = -8.0 - i as f32;
         let top = 0.06 - slope * (i as f32 + 0.5) - 0.04;
@@ -267,6 +272,7 @@ fn cave_depths(b: &mut B, int: &mut Interior) {
             if i % 2 == 0 { STONE } else { STONE_DARK },
         );
     }
+    b.force = prev_ramp_force;
     cave_floor(b, int, v(-3.6, LO, -18.4), v(-1.4, FL, -12.0));
     // Pareti e soffitto della discesa (la parete ovest ha l'apertura verso il laghetto).
     for (min, max) in [
@@ -292,6 +298,7 @@ fn cave_depths(b: &mut B, int: &mut Interior) {
     // segnalazione 2026-11-19_21-48-27). Sotto, il fondo scuro della sala.
     int.water
         .push((v(-6.2, FL + 0.1, -15.2), Vec2::new(1.6, 1.5)));
+    let prev_stal_force = b.force.replace(Mat::Cliff);
     for (x, z, h) in [
         (-7.2, -13.4, 1.1),
         (-5.6, -16.6, 0.8),
@@ -300,6 +307,7 @@ fn cave_depths(b: &mut B, int: &mut Interior) {
     ] {
         b.cuboid_c(v(x, FL + h / 2.0, z), v(0.3, h, 0.3), STONE_DARK);
     }
+    b.force = prev_stal_force;
     // Sala del tesoro in fondo alla discesa.
     cave_floor(b, int, v(-6.0, LO, -24.0), v(0.4, FL, -18.4));
     for (min, max) in [
@@ -1037,6 +1045,7 @@ pub fn fill_cave_hill(
             field.height_at(w.x, w.z) - tf.translation.y
         });
         let mut b = B::default();
+        b.force = Some(Mat::Cliff);
         for (min, max) in &columns {
             b.cuboid(*min, *max, STONE_DARK);
         }
@@ -1053,6 +1062,7 @@ pub fn fill_cave_hill(
             }
             for (min, max) in columns {
                 c.spawn((
+                    crate::ambience::StoneSurface,
                     one_engine::physics::prelude::Collider::cuboid(
                         max.x - min.x,
                         max.y - min.y,
@@ -1200,6 +1210,7 @@ fn cave(b: &mut B, int: &mut Interior) {
     const Z_BACK: f32 = -8.8; // fondo
     const Z_MID: f32 = 2.0; // dove il corridoio entra nella camera
     b.sheltered = true;
+    let prev_force = b.force.replace(Mat::Cliff);
     let mut wall = |b: &mut B, min: Vec3, max: Vec3| {
         b.cuboid(min, max, STONE_DARK);
         int.walls.push(((min + max) / 2.0, max - min));
@@ -1343,6 +1354,7 @@ fn cave(b: &mut B, int: &mut Interior) {
             Vec3::new(half * 2.0, layer_h, half * 2.0),
         ));
     }
+    b.force = prev_force;
     cave_depths(b, int);
     b.sheltered = true;
     campfire(b, int, Vec3::new(-1.6, 0.06, -3.0));

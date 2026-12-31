@@ -310,6 +310,7 @@ pub fn spawn_enemy(
     start: Vec3,
     end: Vec3,
 ) -> Entity {
+    let (enemy_model, enemy_id) = crate::figure::resolve_enemy_model(start);
     commands
         .spawn((
             SceneNode,
@@ -326,12 +327,14 @@ pub fn spawn_enemy(
             LockedAxes::ROTATION_LOCKED,
             LinearVelocity::ZERO,
             CustomPositionIntegration,
-            crate::figure::ModelName("ladro"),
+            crate::figure::ModelName(enemy_model),
             crate::hud::NameAnchor(1.1),
             Transform::from_translation(start),
             Visibility::default(),
         ))
-        .with_children(|c| crate::figure::spawn_character(c, asset_server, "ladro"))
+        .with_children(|c| {
+            crate::figure::spawn_character_with_id(c, asset_server, enemy_model, Some(&enemy_id))
+        })
         .id()
 }
 

@@ -85,7 +85,7 @@ impl VillagerDef {
     }
 }
 
-fn parse(text: &str) -> Vec<VillagerDef> {
+pub(crate) fn parse(text: &str) -> Vec<VillagerDef> {
     let mut v: Vec<VillagerDef> = Vec::new();
     for raw in text.lines() {
         let line = raw.trim();
@@ -873,7 +873,7 @@ pub fn spawn_villager(
             Visibility::default(),
         ))
         .with_children(|c| {
-            crate::figure::spawn_character(c, asset_server, &model);
+            crate::figure::spawn_character_with_id(c, asset_server, &model, Some(name));
             if guard {
                 // Lancia nella destra: l'asse dell'osso `hand_r` punta verso le dita (in basso a riposo).
                 // Nella destra: la posa la sistema `upright_spears` a ogni fotogramma.

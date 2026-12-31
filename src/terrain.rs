@@ -568,7 +568,7 @@ pub fn update_terrain(
         Vec3::new(-size() / 2.0, h_min, -size() / 2.0),
         Vec3::new(size() / 2.0, h_max, size() / 2.0),
     );
-    let sea_mesh = build_sea_mesh(&field, &ocean);
+    let sea_mesh = build_sea_mesh(&field, &ocean, &holes);
 
     // Mappa RGBA8 512×512 per lo splatting multi-bioma continuo su GPU (zero mesh overlay trasparenti!)
     // e mappa RGBA8 512×512 (quota 16-bit + maschera prato + fiori) per i 131.072 fili d'erba 3D istanziati.
@@ -604,12 +604,12 @@ pub fn update_terrain(
     ));
     splat_res.rock_albedo = Some(crate::pbr::load_tex(
         &asset_server,
-        "textures/pbr/stone_diff.jpg".into(),
+        "textures/pbr/cliff_diff.jpg".into(),
         true,
     ));
     splat_res.rock_normal = Some(crate::pbr::load_tex(
         &asset_server,
-        "textures/pbr/stone_nor.jpg".into(),
+        "textures/pbr/cliff_nor.jpg".into(),
         false,
     ));
     splat_res.cobble_albedo = Some(crate::pbr::load_tex(
@@ -1239,6 +1239,51 @@ fn ocean_shore_cells(n: usize, ocean: &[bool], max_cells: u16) -> Vec<u16> {
     dist
 }
 
+/// Distanza in celle verso terra partendo ESCLUSIVAMENTE dal vero mare (`ocean[i] == true`) e
+/// risalendo soltanto il pendio emerso della battigia (`h >= SEA_LEVEL - 0.04`), senza mai
+/// scendere in conche, fossati o depressioni interne dell'isola (`!ocean && h < SEA_LEVEL`).
+fn ocean_inland_swash_cells(field: &Field, ocean: &[bool], max_cells: u16) -> Vec<u16> {
+    let n = field.n;
+    let mut dist = vec![u16::MAX; n * n];
+    let mut queue = std::collections::VecDeque::new();
+    for (i, &is_sea) in ocean.iter().enumerate() {
+        if is_sea {
+            dist[i] = 0;
+            queue.push_back(i);
+        }
+    }
+    while let Some(i) = queue.pop_front() {
+        let d = dist[i];
+        if d >= max_cells {
+            continue;
+        }
+        let h_prev = field.h[i].max(SEA_LEVEL);
+        let (x, z) = (i % n, i / n);
+        let mut visit = |j: usize| {
+            if dist[j] == u16::MAX && !ocean[j] {
+                let h_next = field.h[j];
+                if h_next >= SEA_LEVEL - 0.04 && h_next >= h_prev - 0.12 {
+                    dist[j] = d + 1;
+                    queue.push_back(j);
+                }
+            }
+        };
+        if x > 0 {
+            visit(i - 1);
+        }
+        if x + 1 < n {
+            visit(i + 1);
+        }
+        if z > 0 {
+            visit(i - n);
+        }
+        if z + 1 < n {
+            visit(i + n);
+        }
+    }
+    dist
+}
+
 /// Genera in parallelo le due mappe 512×512 RGBA8 per la GPU:
 /// 1. `splat_control_map`: `R`=sabbia, `G`=sentiero/terra, `B`=roccia/letto ruscello, `A`=selciato paese;
 /// 2. `terrain_data_map`: `R,G`=quota 16-bit normalizzata, `B`=densità erba 3D, `A`=fiori spontanei.
@@ -1824,7 +1869,7 @@ fn build_sand_mesh(terrain: &Mesh, weights: &[f32]) -> Mesh {
 /// (`1 m` sulla costa con margine sommerso sotto la sabbia della battigia, `2 m` nella fascia
 /// intermedia, `4 m` in mare aperto fino a `half + 256 m` e raccordo fermo all'orizzonte `±4000 m`),
 /// con attributi di shoaling e passo locale in `ATTRIBUTE_COLOR` per `WATER_3D_WGSL`.
-fn build_sea_mesh(field: &Field, ocean: &[bool]) -> Mesh {
+fn build_sea_mesh(field: &Field, ocean: &[bool], holes: &[TerrainHole]) -> Mesh {
     use std::collections::HashMap;
 
     let n = field.n;
@@ -1834,7 +1879,8 @@ fn build_sea_mesh(field: &Field, ocean: &[bool]) -> Mesh {
     let big = 4000.0;
     let max_shore = (96.0 / st).ceil() as u16;
     let shore_cells = ocean_shore_cells(n, ocean, max_shore);
-    let inland_cells = (7.0 / st).ceil() as u16;
+    let swash_cells = (4.5 / st).ceil() as u16;
+    let inland_swash = ocean_inland_swash_cells(field, ocean, swash_cells);
 
     // Griglia macro isotropa da 4×4 m su `[-mid_ring, +mid_ring]²` (multiplo esatto di 4 m sia
     // sull'Isola `384 m` sia sul Continente `768 m`). Livelli: 255 = terra emersa interna,
@@ -1857,10 +1903,10 @@ fn build_sea_mesh(field: &Field, ocean: &[bool]) -> Mesh {
                 continue;
             }
 
-            let gx0 = (((x0 + half) / st).floor() as i32 - 1).clamp(0, n as i32 - 1) as usize;
-            let gx1 = (((x1 + half) / st).ceil() as i32 + 1).clamp(0, n as i32 - 1) as usize;
-            let gz0 = (((z0 + half) / st).floor() as i32 - 1).clamp(0, n as i32 - 1) as usize;
-            let gz1 = (((z1 + half) / st).ceil() as i32 + 1).clamp(0, n as i32 - 1) as usize;
+            let gx0 = ((x0 + half) / st).floor().clamp(0.0, (n - 1) as f32) as usize;
+            let gx1 = ((x1 + half) / st).ceil().clamp(0.0, (n - 1) as f32) as usize;
+            let gz0 = ((z0 + half) / st).floor().clamp(0.0, (n - 1) as f32) as usize;
+            let gz1 = ((z1 + half) / st).ceil().clamp(0.0, (n - 1) as f32) as usize;
 
             let mut active = false;
             let mut min_shore_m = 999.0f32;
@@ -1869,11 +1915,15 @@ fn build_sea_mesh(field: &Field, ocean: &[bool]) -> Mesh {
                 for gx in gx0..=gx1 {
                     let idx_c = gz * n + gx;
                     let sc = shore_cells[idx_c];
+                    let sw = inland_swash[idx_c];
                     let h_c = field.h[idx_c];
-                    // Estende la mesh del mare fino a ~7 m / +1.35 m SOTTO il pendio sabbioso
-                    // della battigia così la cresta delle onde non espone mai il bordo a gradini
-                    // della griglia, restando tagliata al pixel dal depth buffer del terreno!
-                    if ocean[idx_c] || (sc <= inland_cells && h_c <= SEA_LEVEL + 1.35) {
+                    // Estende la mesh del mare solo sul vero mare (`ocean`) e per ~4.5 m sotto il
+                    // pendio sabbioso crescente della battigia (`inland_swash`), così le creste di
+                    // Gerstner risalgono la riva senza mai allagare conche o depressioni interne!
+                    if ocean[idx_c]
+                        || (sw <= swash_cells
+                            && (SEA_LEVEL - 0.04..=SEA_LEVEL + 0.95).contains(&h_c))
+                    {
                         active = true;
                     }
                     if sc != u16::MAX {
@@ -1981,6 +2031,50 @@ fn build_sea_mesh(field: &Field, ocean: &[bool]) -> Mesh {
                 for sx in 0..sub {
                     let x0 = bx0 + sx as f32 * qm;
                     let x1 = x0 + qm;
+
+                    // Nei quad costieri da 1×1 m (`lvl == 2`) escludiamo chirurgicamente qualunque
+                    // sotto-cella che cada dentro un pozzo/grotta (`TerrainHole`) o che tocchi una
+                    // depressione interna non collegata al mare (`!ocean && h < SEA_LEVEL - 0.04`).
+                    if lvl == 2 && x0 >= -half && x1 <= half && z0 >= -half && z1 <= half {
+                        let cx = (x0 + x1) * 0.5;
+                        let cz = (z0 + z1) * 0.5;
+                        let in_hole = [
+                            Vec2::new(cx, cz),
+                            Vec2::new(x0, z0),
+                            Vec2::new(x1, z0),
+                            Vec2::new(x1, z1),
+                            Vec2::new(x0, z1),
+                        ]
+                        .into_iter()
+                        .any(|pt| holes.iter().any(|h| h.contains(pt)));
+                        if in_hole {
+                            continue;
+                        }
+                        let sx0 = ((x0 + half) / st).floor().clamp(0.0, (n - 1) as f32) as usize;
+                        let sx1 = ((x1 + half) / st).ceil().clamp(0.0, (n - 1) as f32) as usize;
+                        let sz0 = ((z0 + half) / st).floor().clamp(0.0, (n - 1) as f32) as usize;
+                        let sz1 = ((z1 + half) / st).ceil().clamp(0.0, (n - 1) as f32) as usize;
+                        let mut sub_valid = false;
+                        let mut sub_depression = false;
+                        for gz in sz0..=sz1 {
+                            for gx in sx0..=sx1 {
+                                let ic = gz * n + gx;
+                                let hc = field.h[ic];
+                                if !ocean[ic] && hc < SEA_LEVEL - 0.04 {
+                                    sub_depression = true;
+                                }
+                                if ocean[ic]
+                                    || (inland_swash[ic] <= swash_cells
+                                        && (SEA_LEVEL - 0.04..=SEA_LEVEL + 0.95).contains(&hc))
+                                {
+                                    sub_valid = true;
+                                }
+                            }
+                        }
+                        if !sub_valid || sub_depression {
+                            continue;
+                        }
+                    }
 
                     let sw = sx == 0 && split_w;
                     let se = sx + 1 == sub && split_e;
@@ -2090,12 +2184,13 @@ fn build_sea_mesh(field: &Field, ocean: &[bool]) -> Mesh {
         let sn = (shore_d / 15.0).clamp(0.0, 1.0);
         uv_b.push([dn + (1.0 - dn) * border, sn + (1.0 - sn) * border]);
 
-        // `shoal` smorza gradualmente l'ampiezza 3D dei vertici d'onda nell'acqua bassa (< 2.4 m)
-        // trasformandola in un dolce risacca (`swash`) senza spigoli triangolari sulla sabbia!
-        let shoal_local = smooth(0.08, 2.40, raw_depth) * smooth(0.4, 8.5, shore_d);
+        // `shoal` mantiene vive le 4 onde di Gerstner fin sopra la battigia (~40% di ampiezza sulla
+        // linea d'acqua), così ogni cresta che arriva dal mare sale davvero sul pendio sabbioso e
+        // si ritira nel cavo successivo con lo stesso identico ritmo ondulatorio!
+        let shoal_local = 0.38 + 0.62 * smooth(-0.25, 2.40, raw_depth);
         let shoal = shoal_local + (1.0 - shoal_local) * border;
-        let swash = smooth(-0.55, 0.20, raw_depth) * (1.0 - shoal);
-        v_col.push([shoal, eff_cell_m, swash, 1.0]);
+        let surf_zone = (1.0 - smooth(0.15, 2.60, raw_depth)) * (1.0 - border);
+        v_col.push([shoal, eff_cell_m, surf_zone, 1.0]);
     }
 
     mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, pos);
@@ -2431,5 +2526,77 @@ mod tests {
         };
         assert!(t[0][0].abs() > 0.9, "tangente lungo X: {:?}", t[0]);
         assert_eq!(t[0][3].signum(), TANGENT_W, "{:?}", t[0]);
+    }
+
+    #[test]
+    fn sea_mesh_never_floods_inland_depressions_or_holes() {
+        let st = step();
+        let n = (size() / st).round() as usize + 1;
+        let half = size() / 2.0;
+        // Isola sintetica: mare oltre r > 120 m, terra emersa (+3.0 m) dentro,
+        // con una profonda conca interna al centro (r < 24 m, quota -2.8 m < SEA_LEVEL!)
+        // e una seconda depressione costiera appena dietro la duna (x in 85..102 m, quota -2.0 m).
+        let mut h = vec![3.0f32; n * n];
+        for iz in 0..n {
+            let z = -half + iz as f32 * st;
+            for ix in 0..n {
+                let x = -half + ix as f32 * st;
+                let r = (x * x + z * z).sqrt();
+                let y = if r > 116.0 {
+                    // Spiaggia e mare esterno
+                    SEA_LEVEL - (r - 120.0) * 0.14
+                } else if r < 24.0 {
+                    // Conca interna profonda sotto il livello del mare
+                    SEA_LEVEL - 1.8
+                } else if (85.0..102.0).contains(&x) && z.abs() < 18.0 {
+                    // Fossato/depressione dietro la riva
+                    SEA_LEVEL - 1.1
+                } else {
+                    3.0
+                };
+                h[iz * n + ix] = y;
+            }
+        }
+        let field = Field { n, h };
+        let ocean = flood_ocean(&field, SEA_LEVEL);
+        // La conca centrale e il fossato non devono far parte del mare aperto (`ocean`).
+        let center_idx = (n / 2) * n + (n / 2);
+        assert!(!ocean[center_idx]);
+
+        let beach_hole = TerrainHole {
+            center: Vec2::new(0.0, 118.0),
+            yaw: 0.0,
+            min: Vec2::new(-2.5, -2.5),
+            max: Vec2::new(2.5, 2.5),
+        };
+        let sea = build_sea_mesh(&field, &ocean, std::slice::from_ref(&beach_hole));
+        let Some(VertexAttributeValues::Float32x3(pos)) = sea.attribute(Mesh::ATTRIBUTE_POSITION)
+        else {
+            panic!("posizioni mare mancanti");
+        };
+        let Some(Indices::U32(indices)) = sea.indices() else {
+            panic!("indici mare mancanti");
+        };
+        assert!(!indices.is_empty());
+        for &[i0, i1, i2] in indices.as_chunks::<3>().0 {
+            let p0 = pos[i0 as usize];
+            let p1 = pos[i1 as usize];
+            let p2 = pos[i2 as usize];
+            let cx = (p0[0] + p1[0] + p2[0]) / 3.0;
+            let cz = (p0[2] + p1[2] + p2[2]) / 3.0;
+            let r = (cx * cx + cz * cz).sqrt();
+            assert!(
+                r >= 30.0,
+                "triangolo di mare dentro la conca centrale: ({cx:.1}, {cz:.1})"
+            );
+            assert!(
+                !((86.5..100.5).contains(&cx) && cz.abs() < 16.5),
+                "triangolo di mare dentro il fossato interno: ({cx:.1}, {cz:.1})"
+            );
+            assert!(
+                !beach_hole.contains(Vec2::new(cx, cz)),
+                "triangolo di mare dentro il pozzo sulla spiaggia: ({cx:.1}, {cz:.1})"
+            );
+        }
     }
 }

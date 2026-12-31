@@ -1,7 +1,7 @@
-//! Generatore procedurale deterministico dei 12 modelli umanoidi 3D originali ad alto dettaglio
+//! Generatore procedurale deterministico dei 28 modelli umanoidi 3D originali ad alto dettaglio
 //! (`assets/models/characters/<nome>.gltf` + `.bin` + `textures/*.png`, inclusa la protagonista
-//! principale `giocatrice`, `giocatore` e 10 archetipi NPC sartoriali distinti) e delle 16 clip
-//! d'animazione scheletrica (`assets/models/characters/animations.gltf` + `animations.bin`).
+//! principale `giocatrice`, `giocatore` e 26 archetipi NPC sartoriali e fisionomici distinti) e
+//! delle 16 clip d'animazione scheletrica (`assets/models/characters/animations.gltf` + `animations.bin`).
 //!
 //! 100% codice e geometria originali del progetto (GPLv3): nessun modello o keyframe di terze parti.
 
@@ -231,13 +231,38 @@ enum HairStyle {
     AdventurerParted,
     WayfarerBeard,
     RogueHood,
+    RogueHoodBeard,
     GuardHelm,
+    GuardHelmBeard,
+    GuardHelmClean,
     PriestShortBeard,
     VillagerWavy,
     VillagerCroppedBeard,
     RangerBraid,
     LongWaves,
     GatheredBun,
+    TousledYouth,
+    ThickMustache,
+    ElderLongBeard,
+    SailorFullBeard,
+    CrownBraids,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Headgear {
+    None,
+    /// Cappello rustico a tesa larga intrecciato per contadini, apicoltori e viandanti di campagna.
+    PeasantBrimHat,
+    /// Berretta morbida pieghettata (`chaperon`) per mercanti e borghesi.
+    MerchantBeret,
+    /// Cuffia soffice in lino chiaro per fornaia e mugnaio.
+    MillerCoif,
+    /// Fazzoletto da capo tradizionale annodato sulla nuca per le anziane del paese.
+    ElderKerchief,
+    /// Berretto di lana marina a coste con risvolto per pescatori e guardiano del faro.
+    SailorWatchCap,
+    /// Fascia da lavoro in cuoio annodata sulla fronte per carpentieri, carbonai e predoni.
+    ArtisanHeadband,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -302,11 +327,12 @@ struct CharSpec {
     leather_rgb: [f32; 3],
     metal_rgb: [f32; 3],
     hair_style: HairStyle,
+    headgear: Headgear,
     outfit: OutfitStyle,
     face: FaceProfile,
 }
 
-const CHARACTERS: [CharSpec; 12] = [
+const CHARACTERS: [CharSpec; 28] = [
     // 1. Protagonista principale (Donna): avventuriera atletica, sguardo verde-nocciola, mezza treccia castano scuro.
     CharSpec {
         name: "giocatrice",
@@ -320,6 +346,7 @@ const CHARACTERS: [CharSpec; 12] = [
         leather_rgb: [0.27, 0.17, 0.11],
         metal_rgb: [0.76, 0.64, 0.42],
         hair_style: HairStyle::ProtagonistHalfBraid,
+        headgear: Headgear::None,
         outfit: OutfitStyle::AdventurerBrigandine,
         face: FaceProfile {
             jaw_width: 0.95,
@@ -346,6 +373,7 @@ const CHARACTERS: [CharSpec; 12] = [
         leather_rgb: [0.26, 0.16, 0.10],
         metal_rgb: [0.74, 0.63, 0.42],
         hair_style: HairStyle::AdventurerParted,
+        headgear: Headgear::None,
         outfit: OutfitStyle::AdventurerBrigandine,
         face: FaceProfile {
             jaw_width: 1.03,
@@ -372,6 +400,7 @@ const CHARACTERS: [CharSpec; 12] = [
         leather_rgb: [0.29, 0.18, 0.11],
         metal_rgb: [0.70, 0.58, 0.38],
         hair_style: HairStyle::WayfarerBeard,
+        headgear: Headgear::None,
         outfit: OutfitStyle::WayfarerCloak,
         face: FaceProfile {
             jaw_width: 1.02,
@@ -385,7 +414,7 @@ const CHARACTERS: [CharSpec; 12] = [
             build_width: 1.01,
         },
     },
-    // 4. Il Ladro / Bandito: cappuccio scuro drappeggiato, sciarpa color vinaccia spento e cuoio nero-bruno.
+    // 4. Il Ladro / Bandito A: cappuccio scuro drappeggiato, sciarpa vinaccia spento e pizzetto.
     CharSpec {
         name: "ladro",
         female: false,
@@ -398,6 +427,7 @@ const CHARACTERS: [CharSpec; 12] = [
         leather_rgb: [0.19, 0.13, 0.10],
         metal_rgb: [0.58, 0.59, 0.62],
         hair_style: HairStyle::RogueHood,
+        headgear: Headgear::None,
         outfit: OutfitStyle::RogueCowl,
         face: FaceProfile {
             jaw_width: 0.96,
@@ -411,7 +441,61 @@ const CHARACTERS: [CharSpec; 12] = [
             build_width: 0.98,
         },
     },
-    // 5. Guardia cittadina: gambeson ecrù, sopravveste blu guardia, corazza ed elmo in vero acciaio forgiato, stivali in vero cuoio!
+    // 5. Bandito / Predone B: fascia in cuoio sulla fronte, barba corta ispida, giubba oliva-fumo e bandoliera.
+    CharSpec {
+        name: "ladro-fascia",
+        female: false,
+        skin_rgb: [0.75, 0.59, 0.47],
+        hair_rgb: [0.20, 0.14, 0.09],
+        tunic_rgb: [0.21, 0.24, 0.19],
+        linen_rgb: [0.64, 0.60, 0.53],
+        accent_rgb: [0.33, 0.25, 0.18],
+        trousers_rgb: [0.16, 0.15, 0.14],
+        leather_rgb: [0.24, 0.15, 0.10],
+        metal_rgb: [0.55, 0.55, 0.56],
+        hair_style: HairStyle::VillagerCroppedBeard,
+        headgear: Headgear::ArtisanHeadband,
+        outfit: OutfitStyle::CoastalTunic,
+        face: FaceProfile {
+            jaw_width: 1.07,
+            chin_fwd: 0.0105,
+            cheek_full: 0.95,
+            brow_ridge: 1.18,
+            nose_proj: 1.08,
+            nose_width: 1.08,
+            maturity: 0.52,
+            iris_quadrant: 1,
+            build_width: 1.04,
+        },
+    },
+    // 6. Bandito / Brigante C: corporatura massiccia, cappuccio bruno-ruggine e barba folta.
+    CharSpec {
+        name: "ladro-barba",
+        female: false,
+        skin_rgb: [0.80, 0.63, 0.51],
+        hair_rgb: [0.27, 0.16, 0.09],
+        tunic_rgb: [0.23, 0.18, 0.15],
+        linen_rgb: [0.60, 0.56, 0.50],
+        accent_rgb: [0.34, 0.21, 0.15],
+        trousers_rgb: [0.17, 0.15, 0.14],
+        leather_rgb: [0.22, 0.14, 0.09],
+        metal_rgb: [0.62, 0.56, 0.44],
+        hair_style: HairStyle::RogueHoodBeard,
+        headgear: Headgear::None,
+        outfit: OutfitStyle::RogueCowl,
+        face: FaceProfile {
+            jaw_width: 1.09,
+            chin_fwd: 0.010,
+            cheek_full: 1.08,
+            brow_ridge: 1.14,
+            nose_proj: 1.03,
+            nose_width: 1.10,
+            maturity: 0.55,
+            iris_quadrant: 3,
+            build_width: 1.07,
+        },
+    },
+    // 7. Guardia cittadina A (baffi): gambeson ecrù, sopravveste blu guardia, corazza ed elmo in acciaio.
     CharSpec {
         name: "guardia",
         female: false,
@@ -424,6 +508,7 @@ const CHARACTERS: [CharSpec; 12] = [
         leather_rgb: [0.25, 0.16, 0.10],
         metal_rgb: [0.74, 0.76, 0.80],
         hair_style: HairStyle::GuardHelm,
+        headgear: Headgear::None,
         outfit: OutfitStyle::TownGuardArmor,
         face: FaceProfile {
             jaw_width: 1.06,
@@ -437,7 +522,115 @@ const CHARACTERS: [CharSpec; 12] = [
             build_width: 1.05,
         },
     },
-    // 6. Don Anselmo / Anziano Vieri: tonaca scura, colletto candido e stola/scapolare ecrù-oro antico.
+    // 8. Guardia cittadina B (veterano con barba): mascella larga, barba curata sotto l'elmo, blu notte.
+    CharSpec {
+        name: "guardia-barba",
+        female: false,
+        skin_rgb: [0.78, 0.61, 0.49],
+        hair_rgb: [0.15, 0.12, 0.10],
+        tunic_rgb: [0.14, 0.22, 0.37],
+        linen_rgb: [0.73, 0.69, 0.61],
+        accent_rgb: [0.62, 0.56, 0.44],
+        trousers_rgb: [0.18, 0.19, 0.22],
+        leather_rgb: [0.22, 0.14, 0.09],
+        metal_rgb: [0.70, 0.72, 0.76],
+        hair_style: HairStyle::GuardHelmBeard,
+        headgear: Headgear::None,
+        outfit: OutfitStyle::TownGuardArmor,
+        face: FaceProfile {
+            jaw_width: 1.10,
+            chin_fwd: 0.011,
+            cheek_full: 1.06,
+            brow_ridge: 1.16,
+            nose_proj: 1.06,
+            nose_width: 1.08,
+            maturity: 0.58,
+            iris_quadrant: 3,
+            build_width: 1.08,
+        },
+    },
+    // 9. Guardia cittadina C (giovane sbarbato): volto snello e giovane sotto l'elmo, occhi verdi.
+    CharSpec {
+        name: "guardia-giovane",
+        female: false,
+        skin_rgb: [0.85, 0.69, 0.57],
+        hair_rgb: [0.32, 0.21, 0.12],
+        tunic_rgb: [0.20, 0.31, 0.47],
+        linen_rgb: [0.80, 0.76, 0.68],
+        accent_rgb: [0.72, 0.66, 0.52],
+        trousers_rgb: [0.22, 0.23, 0.26],
+        leather_rgb: [0.28, 0.18, 0.11],
+        metal_rgb: [0.76, 0.78, 0.82],
+        hair_style: HairStyle::GuardHelmClean,
+        headgear: Headgear::None,
+        outfit: OutfitStyle::TownGuardArmor,
+        face: FaceProfile {
+            jaw_width: 0.98,
+            chin_fwd: 0.0085,
+            cheek_full: 0.94,
+            brow_ridge: 0.96,
+            nose_proj: 0.98,
+            nose_width: 0.95,
+            maturity: 0.16,
+            iris_quadrant: 0,
+            build_width: 1.01,
+        },
+    },
+    // 10. Capitano Dario / Sergente Valerio: ufficiale a capo scoperto con barba brizzolata, corazza brunita e sopravveste cremisi.
+    CharSpec {
+        name: "capitano",
+        female: false,
+        skin_rgb: [0.80, 0.63, 0.51],
+        hair_rgb: [0.29, 0.26, 0.24],
+        tunic_rgb: [0.42, 0.16, 0.17],
+        linen_rgb: [0.80, 0.76, 0.68],
+        accent_rgb: [0.72, 0.60, 0.38],
+        trousers_rgb: [0.19, 0.18, 0.20],
+        leather_rgb: [0.24, 0.14, 0.09],
+        metal_rgb: [0.74, 0.72, 0.68],
+        hair_style: HairStyle::SailorFullBeard,
+        headgear: Headgear::None,
+        outfit: OutfitStyle::TownGuardArmor,
+        face: FaceProfile {
+            jaw_width: 1.08,
+            chin_fwd: 0.011,
+            cheek_full: 0.98,
+            brow_ridge: 1.18,
+            nose_proj: 1.07,
+            nose_width: 1.04,
+            maturity: 0.66,
+            iris_quadrant: 2,
+            build_width: 1.07,
+        },
+    },
+    // 11. Guardiano del Faro (Ettore): berretto di lana marina blu notte, folta barba sale e pepe, giaccone pesante da mare.
+    CharSpec {
+        name: "guardiano-faro",
+        female: false,
+        skin_rgb: [0.77, 0.60, 0.48],
+        hair_rgb: [0.42, 0.40, 0.38],
+        tunic_rgb: [0.13, 0.20, 0.29],
+        linen_rgb: [0.78, 0.75, 0.68],
+        accent_rgb: [0.24, 0.29, 0.35],
+        trousers_rgb: [0.15, 0.18, 0.23],
+        leather_rgb: [0.23, 0.15, 0.10],
+        metal_rgb: [0.74, 0.62, 0.38],
+        hair_style: HairStyle::SailorFullBeard,
+        headgear: Headgear::SailorWatchCap,
+        outfit: OutfitStyle::CoastalTunic,
+        face: FaceProfile {
+            jaw_width: 1.05,
+            chin_fwd: 0.010,
+            cheek_full: 1.00,
+            brow_ridge: 1.15,
+            nose_proj: 1.06,
+            nose_width: 1.06,
+            maturity: 0.68,
+            iris_quadrant: 2,
+            build_width: 1.04,
+        },
+    },
+    // 12. Don Anselmo: tonaca scura, colletto candido e stola ecrù-oro antico, barba corta argentea.
     CharSpec {
         name: "prete",
         female: false,
@@ -450,6 +643,7 @@ const CHARACTERS: [CharSpec; 12] = [
         leather_rgb: [0.22, 0.15, 0.11],
         metal_rgb: [0.75, 0.65, 0.44],
         hair_style: HairStyle::PriestShortBeard,
+        headgear: Headgear::None,
         outfit: OutfitStyle::ClericCassock,
         face: FaceProfile {
             jaw_width: 0.96,
@@ -463,11 +657,38 @@ const CHARACTERS: [CharSpec; 12] = [
             build_width: 0.97,
         },
     },
-    // 7. Oste Osvaldo / Mercante Tonio / Mugnaio Gino: camicia di lino a maniche rimboccate, panciotto ocra-ambra e grembiule.
+    // 13. Anziano Vieri / Eremiti (Nereo, Barnaba): corona calva con capelli bianchi ai lati e lunga barba bianca da saggio.
+    CharSpec {
+        name: "anziano",
+        female: false,
+        skin_rgb: [0.82, 0.66, 0.55],
+        hair_rgb: [0.76, 0.75, 0.72],
+        tunic_rgb: [0.22, 0.27, 0.33],
+        linen_rgb: [0.84, 0.81, 0.75],
+        accent_rgb: [0.55, 0.49, 0.39],
+        trousers_rgb: [0.19, 0.20, 0.22],
+        leather_rgb: [0.25, 0.17, 0.11],
+        metal_rgb: [0.68, 0.60, 0.45],
+        hair_style: HairStyle::ElderLongBeard,
+        headgear: Headgear::None,
+        outfit: OutfitStyle::ClericCassock,
+        face: FaceProfile {
+            jaw_width: 0.95,
+            chin_fwd: 0.009,
+            cheek_full: 0.82,
+            brow_ridge: 1.12,
+            nose_proj: 1.09,
+            nose_width: 1.02,
+            maturity: 0.90,
+            iris_quadrant: 2,
+            build_width: 0.96,
+        },
+    },
+    // 14. Oste Osvaldo: guance floride, chioma ondulata castana, panciotto ambra-ocra e grembiule da oste.
     CharSpec {
         name: "civile-m-ocra",
         female: false,
-        skin_rgb: [0.83, 0.66, 0.54],
+        skin_rgb: [0.84, 0.66, 0.55],
         hair_rgb: [0.25, 0.17, 0.11],
         tunic_rgb: [0.56, 0.40, 0.20],
         linen_rgb: [0.86, 0.82, 0.74],
@@ -476,77 +697,215 @@ const CHARACTERS: [CharSpec; 12] = [
         leather_rgb: [0.29, 0.18, 0.11],
         metal_rgb: [0.72, 0.60, 0.38],
         hair_style: HairStyle::VillagerWavy,
+        headgear: Headgear::None,
         outfit: OutfitStyle::MerchantWaistcoat,
         face: FaceProfile {
-            jaw_width: 1.07,
+            jaw_width: 1.08,
             chin_fwd: 0.008,
-            cheek_full: 1.16,
+            cheek_full: 1.18,
             brow_ridge: 0.96,
             nose_proj: 1.00,
             nose_width: 1.08,
             maturity: 0.45,
             iris_quadrant: 1,
-            build_width: 1.04,
+            build_width: 1.05,
         },
     },
-    // 8. Fabbro Ferruccio / Falegname Brando / Contadino Beppe: spalle larghe, braccia scoperte muscolose, grembiule da lavoro in cuoio/tela spessa.
+    // 15. Mercante (Tonio, Sereno, Mercante del sale): berretta pieghettata in panno, barba curata, panciotto bordeaux-zafferano.
     CharSpec {
-        name: "civile-m-rosso",
-        female: false,
-        skin_rgb: [0.80, 0.63, 0.50],
-        hair_rgb: [0.15, 0.11, 0.09],
-        tunic_rgb: [0.48, 0.21, 0.18],
-        linen_rgb: [0.80, 0.76, 0.68],
-        accent_rgb: [0.34, 0.23, 0.15],
-        trousers_rgb: [0.22, 0.20, 0.19],
-        leather_rgb: [0.26, 0.16, 0.10],
-        metal_rgb: [0.58, 0.58, 0.60],
-        hair_style: HairStyle::VillagerCroppedBeard,
-        outfit: OutfitStyle::ArtisanApron,
-        face: FaceProfile {
-            jaw_width: 1.10,
-            chin_fwd: 0.0105,
-            cheek_full: 1.06,
-            brow_ridge: 1.14,
-            nose_proj: 1.03,
-            nose_width: 1.10,
-            maturity: 0.48,
-            iris_quadrant: 1,
-            build_width: 1.08,
-        },
-    },
-    // 9. Pescatore Gaspare / Giovane Pietro: casacca verde salvia-mare con collo di lino e spallaccio di tela marinara.
-    CharSpec {
-        name: "civile-m-verde",
+        name: "mercante",
         female: false,
         skin_rgb: [0.82, 0.65, 0.53],
-        hair_rgb: [0.30, 0.20, 0.12],
-        tunic_rgb: [0.24, 0.36, 0.25],
-        linen_rgb: [0.84, 0.80, 0.72],
-        accent_rgb: [0.46, 0.38, 0.27],
-        trousers_rgb: [0.24, 0.22, 0.19],
-        leather_rgb: [0.28, 0.18, 0.11],
-        metal_rgb: [0.68, 0.58, 0.40],
-        hair_style: HairStyle::AdventurerParted,
-        outfit: OutfitStyle::CoastalTunic,
+        hair_rgb: [0.19, 0.13, 0.09],
+        tunic_rgb: [0.46, 0.22, 0.24],
+        linen_rgb: [0.88, 0.84, 0.77],
+        accent_rgb: [0.48, 0.35, 0.18],
+        trousers_rgb: [0.22, 0.20, 0.19],
+        leather_rgb: [0.28, 0.17, 0.10],
+        metal_rgb: [0.78, 0.66, 0.40],
+        hair_style: HairStyle::PriestShortBeard,
+        headgear: Headgear::MerchantBeret,
+        outfit: OutfitStyle::MerchantWaistcoat,
         face: FaceProfile {
             jaw_width: 0.99,
-            chin_fwd: 0.009,
+            chin_fwd: 0.0095,
             cheek_full: 0.96,
-            brow_ridge: 0.98,
-            nose_proj: 1.01,
-            nose_width: 1.00,
-            maturity: 0.30,
+            brow_ridge: 1.02,
+            nose_proj: 1.07,
+            nose_width: 0.97,
+            maturity: 0.42,
             iris_quadrant: 3,
             build_width: 1.00,
         },
     },
-    // 10. Arciera Silvia / Luce / Greta / Freydis: maniche in lino ecrù sotto giustacuore verde foresta, treccia ramata e stivali alti.
+    // 16. Mugnaio Gino / Carrettiere Lino: cuffia di lino infarinata, baffoni biondo-cenere, panciotto avena e grembiule bianco.
+    CharSpec {
+        name: "mugnaio",
+        female: false,
+        skin_rgb: [0.85, 0.68, 0.56],
+        hair_rgb: [0.46, 0.38, 0.28],
+        tunic_rgb: [0.54, 0.48, 0.38],
+        linen_rgb: [0.91, 0.89, 0.84],
+        accent_rgb: [0.88, 0.85, 0.79],
+        trousers_rgb: [0.30, 0.27, 0.23],
+        leather_rgb: [0.31, 0.20, 0.12],
+        metal_rgb: [0.66, 0.58, 0.42],
+        hair_style: HairStyle::ThickMustache,
+        headgear: Headgear::MillerCoif,
+        outfit: OutfitStyle::MerchantWaistcoat,
+        face: FaceProfile {
+            jaw_width: 1.05,
+            chin_fwd: 0.0085,
+            cheek_full: 1.14,
+            brow_ridge: 1.00,
+            nose_proj: 0.99,
+            nose_width: 1.06,
+            maturity: 0.50,
+            iris_quadrant: 2,
+            build_width: 1.04,
+        },
+    },
+    // 17. Fabbro (Ferruccio, Corrado): spalle possenti, braccia muscolose scoperte, barba nera corta e grembiule in cuoio scuro.
+    CharSpec {
+        name: "civile-m-rosso",
+        female: false,
+        skin_rgb: [0.79, 0.62, 0.49],
+        hair_rgb: [0.14, 0.10, 0.08],
+        tunic_rgb: [0.48, 0.21, 0.18],
+        linen_rgb: [0.79, 0.75, 0.67],
+        accent_rgb: [0.30, 0.20, 0.13],
+        trousers_rgb: [0.21, 0.19, 0.18],
+        leather_rgb: [0.24, 0.15, 0.09],
+        metal_rgb: [0.58, 0.58, 0.60],
+        hair_style: HairStyle::VillagerCroppedBeard,
+        headgear: Headgear::None,
+        outfit: OutfitStyle::ArtisanApron,
+        face: FaceProfile {
+            jaw_width: 1.11,
+            chin_fwd: 0.0108,
+            cheek_full: 1.06,
+            brow_ridge: 1.15,
+            nose_proj: 1.03,
+            nose_width: 1.11,
+            maturity: 0.48,
+            iris_quadrant: 1,
+            build_width: 1.09,
+        },
+    },
+    // 18. Artigiano / Carpentiere / Carbonaio (Brando, Tullio, Rocco, Brenno): fascia in cuoio sulla fronte, barba piena, casacca noce e grembiule.
+    CharSpec {
+        name: "artigiano",
+        female: false,
+        skin_rgb: [0.78, 0.61, 0.49],
+        hair_rgb: [0.26, 0.17, 0.10],
+        tunic_rgb: [0.39, 0.28, 0.19],
+        linen_rgb: [0.80, 0.76, 0.68],
+        accent_rgb: [0.54, 0.46, 0.35],
+        trousers_rgb: [0.22, 0.20, 0.17],
+        leather_rgb: [0.29, 0.18, 0.11],
+        metal_rgb: [0.64, 0.56, 0.42],
+        hair_style: HairStyle::SailorFullBeard,
+        headgear: Headgear::ArtisanHeadband,
+        outfit: OutfitStyle::ArtisanApron,
+        face: FaceProfile {
+            jaw_width: 1.07,
+            chin_fwd: 0.010,
+            cheek_full: 1.02,
+            brow_ridge: 1.10,
+            nose_proj: 1.04,
+            nose_width: 1.06,
+            maturity: 0.44,
+            iris_quadrant: 0,
+            build_width: 1.06,
+        },
+    },
+    // 19. Contadino / Apicoltore (Beppe, Giona, Martino): cappello rustico a tesa larga, grandi baffi spioventi, volto abbronzato e casacca terra-ruggine.
+    CharSpec {
+        name: "contadino",
+        female: false,
+        skin_rgb: [0.76, 0.58, 0.45],
+        hair_rgb: [0.28, 0.19, 0.11],
+        tunic_rgb: [0.49, 0.31, 0.20],
+        linen_rgb: [0.82, 0.78, 0.68],
+        accent_rgb: [0.68, 0.57, 0.37],
+        trousers_rgb: [0.25, 0.22, 0.18],
+        leather_rgb: [0.27, 0.17, 0.10],
+        metal_rgb: [0.62, 0.54, 0.38],
+        hair_style: HairStyle::ThickMustache,
+        headgear: Headgear::PeasantBrimHat,
+        outfit: OutfitStyle::CoastalTunic,
+        face: FaceProfile {
+            jaw_width: 1.04,
+            chin_fwd: 0.0095,
+            cheek_full: 1.04,
+            brow_ridge: 1.12,
+            nose_proj: 1.05,
+            nose_width: 1.08,
+            maturity: 0.56,
+            iris_quadrant: 3,
+            build_width: 1.03,
+        },
+    },
+    // 20. Pescatore (Gaspare, Olmo): berretto di lana marina a coste, barba corta di mare, casacca pino-mare e spallaccio di tela.
+    CharSpec {
+        name: "civile-m-verde",
+        female: false,
+        skin_rgb: [0.77, 0.60, 0.48],
+        hair_rgb: [0.28, 0.19, 0.12],
+        tunic_rgb: [0.22, 0.35, 0.26],
+        linen_rgb: [0.82, 0.78, 0.70],
+        accent_rgb: [0.48, 0.40, 0.29],
+        trousers_rgb: [0.20, 0.23, 0.25],
+        leather_rgb: [0.27, 0.17, 0.11],
+        metal_rgb: [0.68, 0.58, 0.40],
+        hair_style: HairStyle::VillagerCroppedBeard,
+        headgear: Headgear::SailorWatchCap,
+        outfit: OutfitStyle::CoastalTunic,
+        face: FaceProfile {
+            jaw_width: 1.01,
+            chin_fwd: 0.0095,
+            cheek_full: 0.96,
+            brow_ridge: 1.06,
+            nose_proj: 1.03,
+            nose_width: 1.02,
+            maturity: 0.46,
+            iris_quadrant: 2,
+            build_width: 1.02,
+        },
+    },
+    // 21. Ragazzo del paese (Pietro, Milo): ciuffo spettinato giovanile, volto liscio imberbe, corporatura snella e casacca muschio.
+    CharSpec {
+        name: "ragazzo",
+        female: false,
+        skin_rgb: [0.86, 0.70, 0.58],
+        hair_rgb: [0.35, 0.23, 0.13],
+        tunic_rgb: [0.31, 0.41, 0.26],
+        linen_rgb: [0.87, 0.83, 0.75],
+        accent_rgb: [0.54, 0.45, 0.32],
+        trousers_rgb: [0.25, 0.23, 0.19],
+        leather_rgb: [0.30, 0.19, 0.12],
+        metal_rgb: [0.68, 0.58, 0.42],
+        hair_style: HairStyle::TousledYouth,
+        headgear: Headgear::None,
+        outfit: OutfitStyle::CoastalTunic,
+        face: FaceProfile {
+            jaw_width: 0.92,
+            chin_fwd: 0.007,
+            cheek_full: 1.02,
+            brow_ridge: 0.84,
+            nose_proj: 0.94,
+            nose_width: 0.93,
+            maturity: 0.06,
+            iris_quadrant: 0,
+            build_width: 0.94,
+        },
+    },
+    // 22. Arciera Silvia / Guardia Greta: maniche in lino ecrù sotto giustacuore verde foresta, treccia ramata e stivali alti.
     CharSpec {
         name: "arciera",
         female: true,
         skin_rgb: [0.86, 0.70, 0.58],
-        hair_rgb: [0.36, 0.18, 0.10],
+        hair_rgb: [0.38, 0.18, 0.09],
         tunic_rgb: [0.18, 0.33, 0.22],
         linen_rgb: [0.87, 0.83, 0.75],
         accent_rgb: [0.38, 0.26, 0.16],
@@ -554,6 +913,7 @@ const CHARACTERS: [CharSpec; 12] = [
         leather_rgb: [0.30, 0.18, 0.11],
         metal_rgb: [0.74, 0.64, 0.44],
         hair_style: HairStyle::RangerBraid,
+        headgear: Headgear::None,
         outfit: OutfitStyle::RangerDoublet,
         face: FaceProfile {
             jaw_width: 0.93,
@@ -567,12 +927,39 @@ const CHARACTERS: [CharSpec; 12] = [
             build_width: 0.99,
         },
     },
-    // 11. Erborista Agnese / Anziana Rosa / Vasaia Ada: abito prugna-garanza spento con ampio scialle drappeggiato in lana naturale.
+    // 23. Staffetta Luce / Esploratrice dei fiordi Freydis: treccia biondo-oro nordica, occhi azzurro-ghiaccio, giubba ardesia-fiordo.
+    CharSpec {
+        name: "esploratrice",
+        female: true,
+        skin_rgb: [0.88, 0.73, 0.62],
+        hair_rgb: [0.64, 0.50, 0.28],
+        tunic_rgb: [0.19, 0.31, 0.36],
+        linen_rgb: [0.88, 0.85, 0.79],
+        accent_rgb: [0.42, 0.31, 0.22],
+        trousers_rgb: [0.20, 0.21, 0.23],
+        leather_rgb: [0.28, 0.18, 0.12],
+        metal_rgb: [0.76, 0.75, 0.72],
+        hair_style: HairStyle::ProtagonistHalfBraid,
+        headgear: Headgear::None,
+        outfit: OutfitStyle::RangerDoublet,
+        face: FaceProfile {
+            jaw_width: 0.95,
+            chin_fwd: 0.008,
+            cheek_full: 0.98,
+            brow_ridge: 0.74,
+            nose_proj: 0.99,
+            nose_width: 0.89,
+            maturity: 0.20,
+            iris_quadrant: 2,
+            build_width: 1.00,
+        },
+    },
+    // 24. Erborista (Agnese, Mirta): lunghi capelli scuri ondulati, abito prugna-garanza con ampio scialle di lana salvia-ecrù.
     CharSpec {
         name: "civile-f-viola",
         female: true,
         skin_rgb: [0.86, 0.70, 0.59],
-        hair_rgb: [0.17, 0.12, 0.10],
+        hair_rgb: [0.16, 0.11, 0.09],
         tunic_rgb: [0.37, 0.23, 0.38],
         linen_rgb: [0.86, 0.82, 0.75],
         accent_rgb: [0.66, 0.58, 0.49],
@@ -580,6 +967,7 @@ const CHARACTERS: [CharSpec; 12] = [
         leather_rgb: [0.27, 0.17, 0.11],
         metal_rgb: [0.72, 0.64, 0.48],
         hair_style: HairStyle::LongWaves,
+        headgear: Headgear::None,
         outfit: OutfitStyle::HerbalistShawlGown,
         face: FaceProfile {
             jaw_width: 0.94,
@@ -593,19 +981,47 @@ const CHARACTERS: [CharSpec; 12] = [
             build_width: 0.98,
         },
     },
-    // 12. Fornaia Marta / Locandiera Dalia / Tessitrice Sira: camicetta in lino rimboccata, bustino terracotta-rosa e grembiule chiaro.
+    // 25. Anziana del paese (Rosa, Nonna Calliope): capelli argentei sotto il fazzoletto da capo tradizionale, volto dolce segnato dal tempo e scialle caldo.
+    CharSpec {
+        name: "civile-f-anziana",
+        female: true,
+        skin_rgb: [0.84, 0.68, 0.57],
+        hair_rgb: [0.72, 0.70, 0.68],
+        tunic_rgb: [0.25, 0.26, 0.36],
+        linen_rgb: [0.88, 0.85, 0.79],
+        accent_rgb: [0.58, 0.48, 0.42],
+        trousers_rgb: [0.21, 0.21, 0.26],
+        leather_rgb: [0.25, 0.16, 0.11],
+        metal_rgb: [0.68, 0.62, 0.50],
+        hair_style: HairStyle::GatheredBun,
+        headgear: Headgear::ElderKerchief,
+        outfit: OutfitStyle::HerbalistShawlGown,
+        face: FaceProfile {
+            jaw_width: 0.96,
+            chin_fwd: 0.007,
+            cheek_full: 0.90,
+            brow_ridge: 0.82,
+            nose_proj: 1.02,
+            nose_width: 0.98,
+            maturity: 0.88,
+            iris_quadrant: 3,
+            build_width: 0.96,
+        },
+    },
+    // 26. Fornaia Marta: cuffia soffice bianca da fornaia sopra lo chignon, occhi miele, bustino terracotta e grembiule infarinato.
     CharSpec {
         name: "civile-f-rosa",
         female: true,
         skin_rgb: [0.87, 0.71, 0.60],
         hair_rgb: [0.28, 0.18, 0.11],
         tunic_rgb: [0.55, 0.29, 0.28],
-        linen_rgb: [0.90, 0.87, 0.80],
-        accent_rgb: [0.84, 0.80, 0.72],
+        linen_rgb: [0.92, 0.89, 0.83],
+        accent_rgb: [0.87, 0.84, 0.77],
         trousers_rgb: [0.34, 0.22, 0.22],
         leather_rgb: [0.29, 0.18, 0.11],
         metal_rgb: [0.72, 0.60, 0.40],
         hair_style: HairStyle::GatheredBun,
+        headgear: Headgear::MillerCoif,
         outfit: OutfitStyle::VillagerBodiceApron,
         face: FaceProfile {
             jaw_width: 0.97,
@@ -616,6 +1032,60 @@ const CHARACTERS: [CharSpec; 12] = [
             nose_width: 0.95,
             maturity: 0.24,
             iris_quadrant: 1,
+            build_width: 1.01,
+        },
+    },
+    // 27. Pescivendola Nina / Locandiera Dalia: trecce a corona castano scuro, bustino blu-costa e grembiule ocra-corallo.
+    CharSpec {
+        name: "civile-f-pescivendola",
+        female: true,
+        skin_rgb: [0.83, 0.66, 0.54],
+        hair_rgb: [0.19, 0.12, 0.08],
+        tunic_rgb: [0.21, 0.34, 0.44],
+        linen_rgb: [0.88, 0.84, 0.77],
+        accent_rgb: [0.72, 0.52, 0.38],
+        trousers_rgb: [0.19, 0.25, 0.31],
+        leather_rgb: [0.27, 0.17, 0.11],
+        metal_rgb: [0.74, 0.64, 0.44],
+        hair_style: HairStyle::CrownBraids,
+        headgear: Headgear::None,
+        outfit: OutfitStyle::VillagerBodiceApron,
+        face: FaceProfile {
+            jaw_width: 0.95,
+            chin_fwd: 0.0078,
+            cheek_full: 1.06,
+            brow_ridge: 0.73,
+            nose_proj: 0.97,
+            nose_width: 0.94,
+            maturity: 0.28,
+            iris_quadrant: 0,
+            build_width: 1.00,
+        },
+    },
+    // 28. Contadina Ida / Tessitrice Sira / Vasaia Ada: trecce biondo-grano raccolte a corona, carnagione dorata, bustino salvia-oliva e grembiule ocra.
+    CharSpec {
+        name: "civile-f-contadina",
+        female: true,
+        skin_rgb: [0.85, 0.68, 0.55],
+        hair_rgb: [0.56, 0.41, 0.22],
+        tunic_rgb: [0.33, 0.40, 0.25],
+        linen_rgb: [0.87, 0.83, 0.74],
+        accent_rgb: [0.74, 0.62, 0.40],
+        trousers_rgb: [0.28, 0.30, 0.21],
+        leather_rgb: [0.29, 0.18, 0.11],
+        metal_rgb: [0.70, 0.60, 0.40],
+        hair_style: HairStyle::CrownBraids,
+        headgear: Headgear::None,
+        outfit: OutfitStyle::VillagerBodiceApron,
+        face: FaceProfile {
+            jaw_width: 0.96,
+            chin_fwd: 0.0072,
+            cheek_full: 1.08,
+            brow_ridge: 0.71,
+            nose_proj: 0.95,
+            nose_width: 0.96,
+            maturity: 0.26,
+            iris_quadrant: 2,
             build_width: 1.01,
         },
     },
@@ -637,6 +1107,24 @@ impl CharSpec {
             OutfitStyle::ClericCassock
                 | OutfitStyle::HerbalistShawlGown
                 | OutfitStyle::VillagerBodiceApron
+        )
+    }
+
+    fn has_covering_hat(&self) -> bool {
+        matches!(
+            self.headgear,
+            Headgear::PeasantBrimHat
+                | Headgear::MerchantBeret
+                | Headgear::MillerCoif
+                | Headgear::ElderKerchief
+                | Headgear::SailorWatchCap
+        )
+    }
+
+    fn has_steel_helm(&self) -> bool {
+        matches!(
+            self.hair_style,
+            HairStyle::GuardHelm | HairStyle::GuardHelmBeard | HairStyle::GuardHelmClean
         )
     }
 }
@@ -1682,6 +2170,49 @@ fn build_hair_mesh(spec: &CharSpec) -> SkinnedMeshBuf {
     shift_hair_y(build_hair_mesh_unshifted(spec), HEAD_DY)
 }
 
+fn add_sculpted_beard(m: &mut SkinnedMeshBuf, spec: &CharSpec, y_bot_len: f32, width_k: f32) {
+    let b_cy = 1.584 - (y_bot_len - 0.050).max(0.0) * 0.45;
+    let b_cz = 0.050;
+    let b_rz = 0.058 + (y_bot_len - 0.050).max(0.0) * 0.12;
+    m.add_ellipsoid_tinted(
+        Vec3::new(0.0, b_cy, b_cz),
+        Vec3::new(0.065 * spec.face.jaw_width * width_k, y_bot_len, b_rz),
+        Quat::from_rotation_x(0.05),
+        SkinWeight::two(B_HEAD, 0.88, B_NECK, 0.12),
+        18,
+        26,
+        |mut p| {
+            let locks = 1.0 + 0.032 * (p.x * 95.0).sin() * (p.y * 65.0).cos();
+            p.x *= locks;
+            p.z *= locks;
+            if p.y < 0.0 {
+                let taper = (-p.y / y_bot_len.max(0.03)).clamp(0.0, 1.0);
+                p.x *= 1.0 - taper * 0.28;
+                p.z += taper * 0.008;
+            }
+            let mouth_dy = (1.613 - b_cy) - p.y;
+            let mouth_open = (-((p.x / 0.024).powi(2)) - ((mouth_dy / 0.0105).powi(2))).exp();
+            if p.z > 0.0 {
+                p.z -= mouth_open * 0.036;
+            }
+            let sh = 0.88 + 0.12 * (p.z / b_rz).clamp(0.0, 1.0);
+            (p, [sh, sh, sh, 1.0])
+        },
+    );
+    for side in [-1.0f32, 1.0] {
+        m.add_ellipsoid(
+            Vec3::new(side * 0.014, 1.619, 0.097),
+            Vec3::new(0.0165, 0.0055, 0.0088),
+            Quat::from_rotation_z(-side * 0.25),
+            SkinWeight::one(B_HEAD),
+            [0.94, 0.94, 0.94, 1.0],
+            8,
+            10,
+            |p| p,
+        );
+    }
+}
+
 fn build_hair_mesh_unshifted(spec: &CharSpec) -> SkinnedMeshBuf {
     let mut m = SkinnedMeshBuf::default();
     if matches!(spec.hair_style, HairStyle::RogueHood) {
@@ -1696,6 +2227,17 @@ fn build_hair_mesh_unshifted(spec: &CharSpec) -> SkinnedMeshBuf {
             10,
             |p| p,
         );
+        return m;
+    }
+    if matches!(spec.hair_style, HairStyle::RogueHoodBeard) {
+        add_sculpted_beard(&mut m, spec, 0.064, 1.02);
+        return m;
+    }
+    if matches!(spec.hair_style, HairStyle::GuardHelmClean) {
+        return m;
+    }
+    if matches!(spec.hair_style, HairStyle::GuardHelmBeard) {
+        add_sculpted_beard(&mut m, spec, 0.056, 1.00);
         return m;
     }
     if matches!(spec.hair_style, HairStyle::GuardHelm) {
@@ -1716,46 +2258,96 @@ fn build_hair_mesh_unshifted(spec: &CharSpec) -> SkinnedMeshBuf {
     }
 
     let fem = if spec.female { 1.0f32 } else { 0.0f32 };
-    // Calotta centrata sull'occipite reale (`z = -0.008`, `rz = 0.118`) così avvolge completamente
-    // nuca e parietali con volume naturale di capelli senza MAI far spuntare la cute cranica dietro!
-    let head_c = Vec3::new(0.0, 1.682, -0.008);
-    let r_base = Vec3::new(0.096 - 0.003 * fem, 0.122, 0.118);
+    let under_hat = spec.has_covering_hat();
+    let balding = matches!(spec.hair_style, HairStyle::ElderLongBeard);
+    // Calotta centrata sull'occipite reale (`z = -0.008`, `rz = 0.118`): se il personaggio indossa
+    // un cappello/berretta/cuffia/fazzoletto, la sommità resta contenuta sotto la stoffa mentre le
+    // ciocche incorniciano tempie e nuca senza mai bucare il copricapo!
+    let head_c = Vec3::new(0.0, if under_hat { 1.674 } else { 1.682 }, -0.008);
+    let r_base = if under_hat {
+        Vec3::new(0.091 - 0.002 * fem, 0.104, 0.109)
+    } else {
+        Vec3::new(0.096 - 0.003 * fem, 0.122, 0.118)
+    };
 
-    // Calotta organica scolpita a solchi di ciocche con scriminatura naturale (mai un casco liscio!).
-    let part_x = if spec.female { -0.18 } else { -0.26 };
-    m.add_ellipsoid_tinted(
-        head_c,
-        r_base,
-        Quat::IDENTITY,
-        SkinWeight::one(B_HEAD),
-        24,
-        32,
-        |mut p| {
-            let ny = p.y / r_base.y;
-            let nz = p.z / r_base.z;
-            let nx = p.x / r_base.x;
-            let part_groove = (-((nx - part_x) * 9.0).powi(2)).exp() * smoothstep_f(0.35, 0.85, ny);
-            let locks =
-                1.0 + 0.032 * (nx * 15.0 + ny * 5.0).sin() + 0.018 * (nz * 13.0 - ny * 7.0).cos()
+    if !balding {
+        // Calotta organica scolpita a solchi di ciocche con scriminatura naturale (mai un casco liscio!).
+        let part_x = if spec.female { -0.18 } else { -0.26 };
+        m.add_ellipsoid_tinted(
+            head_c,
+            r_base,
+            Quat::IDENTITY,
+            SkinWeight::one(B_HEAD),
+            24,
+            32,
+            |mut p| {
+                let ny = p.y / r_base.y;
+                let nz = p.z / r_base.z;
+                let nx = p.x / r_base.x;
+                let part_groove =
+                    (-((nx - part_x) * 9.0).powi(2)).exp() * smoothstep_f(0.35, 0.85, ny);
+                let locks = 1.0
+                    + 0.032 * (nx * 15.0 + ny * 5.0).sin()
+                    + 0.018 * (nz * 13.0 - ny * 7.0).cos()
                     - part_groove * 0.038;
-            p.x *= locks;
-            p.z *= locks;
-            p.y *= 1.0 - part_groove * 0.030;
+                p.x *= locks;
+                p.z *= locks;
+                p.y *= 1.0 - part_groove * 0.030;
 
-            // Lascia completamente liberi fronte, tempie anteriori, occhi e zigomi (`world_z > 0.018`).
-            if nz > 0.22 && ny < 0.50 {
-                let face_mask =
-                    ((nz - 0.22) / 0.78).clamp(0.0, 1.0) * ((0.50 - ny) / 0.68).clamp(0.0, 1.0);
-                p.z -= face_mask * 0.078;
-                p.x *= 1.0 - face_mask * 0.28;
-            }
-            if ny < -0.60 && nz > -0.05 {
-                p.y = -0.60 * r_base.y;
-            }
-            let root_ao = 0.86 + 0.14 * smoothstep_f(-0.4, 0.6, ny) - part_groove * 0.18;
-            (p, [root_ao, root_ao, root_ao, 1.0])
-        },
-    );
+                // Lascia completamente liberi fronte, tempie anteriori, occhi e zigomi (`world_z > 0.018`).
+                if nz > 0.22 && ny < 0.50 {
+                    let face_mask =
+                        ((nz - 0.22) / 0.78).clamp(0.0, 1.0) * ((0.50 - ny) / 0.68).clamp(0.0, 1.0);
+                    p.z -= face_mask * 0.078;
+                    p.x *= 1.0 - face_mask * 0.28;
+                }
+                if under_hat && ny > 0.15 {
+                    p.y *= 0.82;
+                    p.x *= 0.94;
+                    p.z *= 0.94;
+                }
+                if ny < -0.60 && nz > -0.05 {
+                    p.y = -0.60 * r_base.y;
+                }
+                let root_ao = 0.86 + 0.14 * smoothstep_f(-0.4, 0.6, ny) - part_groove * 0.18;
+                (p, [root_ao, root_ao, root_ao, 1.0])
+            },
+        );
+    } else {
+        // Corona calva dell'anziano saggio: folta corona argentea solo su parietali, tempie e nuca!
+        for side in [-1.0f32, 1.0] {
+            add_hair_lock(
+                &mut m,
+                &[
+                    (
+                        Vec3::new(side * 0.078, 1.712, 0.025),
+                        0.019,
+                        0.024,
+                        SkinWeight::one(B_HEAD),
+                    ),
+                    (
+                        Vec3::new(side * 0.085, 1.678, -0.032),
+                        0.022,
+                        0.032,
+                        SkinWeight::one(B_HEAD),
+                    ),
+                    (
+                        Vec3::new(side * 0.062, 1.640, -0.092),
+                        0.024,
+                        0.026,
+                        SkinWeight::one(B_HEAD),
+                    ),
+                    (
+                        Vec3::new(0.0, 1.630, -0.110),
+                        0.032,
+                        0.022,
+                        SkinWeight::one(B_HEAD),
+                    ),
+                ],
+                1.0,
+            );
+        }
+    }
 
     match spec.hair_style {
         HairStyle::ProtagonistHalfBraid => {
@@ -2130,7 +2722,121 @@ fn build_hair_mesh_unshifted(spec: &CharSpec) -> SkinnedMeshBuf {
                 },
             );
         }
-        HairStyle::RogueHood | HairStyle::GuardHelm => {}
+        HairStyle::TousledYouth => {
+            // Ciuffi sbarazzini mossi sulla fronte alta e sulle tempie per i ragazzi del paese.
+            for &(x0, x1, z1, y1) in &[
+                (-0.034f32, -0.058f32, 0.082f32, 1.744f32),
+                (-0.008, -0.022, 0.092, 1.748),
+                (0.020, 0.036, 0.088, 1.746),
+                (0.044, 0.068, 0.072, 1.732),
+            ] {
+                add_hair_lock(
+                    &mut m,
+                    &[
+                        (
+                            Vec3::new(x0, 1.782, 0.042),
+                            0.022,
+                            0.019,
+                            SkinWeight::one(B_HEAD),
+                        ),
+                        (Vec3::new(x1, y1, z1), 0.017, 0.015, SkinWeight::one(B_HEAD)),
+                    ],
+                    1.03,
+                );
+            }
+        }
+        HairStyle::ThickMustache => {
+            // Baffi folti spioventi da contadino / mugnaio.
+            for side in [-1.0f32, 1.0] {
+                m.add_ellipsoid(
+                    Vec3::new(side * 0.016, 1.617, 0.098),
+                    Vec3::new(0.021, 0.0068, 0.0105),
+                    Quat::from_rotation_z(-side * 0.34),
+                    SkinWeight::one(B_HEAD),
+                    [0.95, 0.95, 0.95, 1.0],
+                    10,
+                    12,
+                    |p| p,
+                );
+            }
+        }
+        HairStyle::SailorFullBeard => {
+            add_sculpted_beard(&mut m, spec, 0.068, 1.04);
+        }
+        HairStyle::ElderLongBeard => {
+            // Lunga barba da anziano saggio / eremita che scende morbida sul petto.
+            add_sculpted_beard(&mut m, spec, 0.086, 1.02);
+            add_hair_lock(
+                &mut m,
+                &[
+                    (
+                        Vec3::new(0.0, 1.545, 0.076),
+                        0.038,
+                        0.026,
+                        SkinWeight::two(B_HEAD, 0.75, B_NECK, 0.25),
+                    ),
+                    (
+                        Vec3::new(0.0, 1.485, 0.084),
+                        0.029,
+                        0.022,
+                        SkinWeight::two(B_NECK, 0.55, B_SPINE3, 0.45),
+                    ),
+                    (
+                        Vec3::new(0.0, 1.425, 0.092),
+                        0.017,
+                        0.014,
+                        SkinWeight::one(B_SPINE3),
+                    ),
+                ],
+                0.98,
+            );
+        }
+        HairStyle::CrownBraids => {
+            // Trecce laterali intrecciate a corona attorno alle tempie e raccolte sulla nuca.
+            for side in [-1.0f32, 1.0] {
+                add_hair_lock(
+                    &mut m,
+                    &[
+                        (
+                            Vec3::new(side * 0.018, 1.778, 0.056),
+                            0.025,
+                            0.020,
+                            SkinWeight::one(B_HEAD),
+                        ),
+                        (
+                            Vec3::new(side * 0.076, 1.732, 0.040),
+                            0.024,
+                            0.021,
+                            SkinWeight::one(B_HEAD),
+                        ),
+                        (
+                            Vec3::new(side * 0.086, 1.675, -0.022),
+                            0.023,
+                            0.022,
+                            SkinWeight::one(B_HEAD),
+                        ),
+                        (
+                            Vec3::new(side * 0.054, 1.642, -0.098),
+                            0.024,
+                            0.022,
+                            SkinWeight::one(B_HEAD),
+                        ),
+                        (
+                            Vec3::new(0.0, 1.638, -0.122),
+                            0.028,
+                            0.024,
+                            SkinWeight::one(B_HEAD),
+                        ),
+                    ],
+                    1.02,
+                );
+            }
+        }
+        HairStyle::RogueHood
+        | HairStyle::RogueHoodBeard
+        | HairStyle::GuardHelm
+        | HairStyle::GuardHelmBeard
+        | HairStyle::GuardHelmClean => {}
     }
 
     m
@@ -2603,6 +3309,61 @@ fn build_linen_mesh(spec: &CharSpec) -> SkinnedMeshBuf {
             },
         ];
         m.add_loft(&petticoat, 24, true, true, 2.2);
+    }
+
+    // 4. Copricapi in lino naturale (`MillerCoif` da fornaia/mugnaio ed `ElderKerchief` fazzoletto da capo).
+    match spec.headgear {
+        Headgear::MillerCoif => {
+            m.add_ellipsoid(
+                Vec3::new(0.0, HEAD_CENTER_Y + 0.070, -0.008),
+                Vec3::new(0.110, 0.086, 0.124),
+                Quat::from_rotation_x(-0.09),
+                SkinWeight::one(B_HEAD),
+                [1.0, 1.0, 0.99, 1.0],
+                16,
+                22,
+                |mut p| {
+                    let puff = 1.0
+                        + 0.045
+                            * ((p.x * 58.0).sin() + (p.z * 52.0).cos())
+                            * (p.y / 0.086).max(0.0);
+                    p.x *= puff;
+                    p.z *= puff;
+                    if p.y < -0.020 {
+                        p.x *= 0.91;
+                        p.z *= 0.92;
+                        p.y = p.y.max(-0.036);
+                    }
+                    p
+                },
+            );
+        }
+        Headgear::ElderKerchief => {
+            m.add_ellipsoid(
+                Vec3::new(0.0, HEAD_CENTER_Y + 0.048, -0.014),
+                Vec3::new(0.104, 0.104, 0.124),
+                Quat::from_rotation_x(-0.05),
+                SkinWeight::two(B_HEAD, 0.88, B_NECK, 0.12),
+                [0.98, 0.97, 0.95, 1.0],
+                18,
+                24,
+                |mut p| {
+                    let nz = p.z / 0.124;
+                    let ny = p.y / 0.104;
+                    // Lascia il viso aperto sul davanti, avvolgendo tempie, orecchie e nuca a fazzoletto triangolare.
+                    if nz > 0.22 && ny < 0.36 {
+                        p.z = 0.027;
+                        p.x *= 0.96;
+                    }
+                    if nz < -0.35 && ny < -0.10 {
+                        p.z -= 0.028 * (-ny);
+                        p.x *= 1.0 - (-ny) * 0.25;
+                    }
+                    p
+                },
+            );
+        }
+        _ => {}
     }
 
     m
@@ -3177,6 +3938,55 @@ fn build_accent_cloth_mesh(spec: &CharSpec) -> SkinnedMeshBuf {
         OutfitStyle::TownGuardArmor => {}
     }
 
+    // Copricapi sartoriali in panno/paglia intrecciata (`PeasantBrimHat`, `MerchantBeret`).
+    match spec.headgear {
+        Headgear::PeasantBrimHat => {
+            m.add_ellipsoid(
+                Vec3::new(0.0, HEAD_CENTER_Y + 0.068, -0.006),
+                Vec3::new(0.102, 0.084, 0.118),
+                Quat::from_rotation_x(-0.08),
+                SkinWeight::one(B_HEAD),
+                [1.0, 0.98, 0.94, 1.0],
+                18,
+                28,
+                |mut p| {
+                    if p.y < -0.012 {
+                        let brim = ((-p.y - 0.012) / 0.056).clamp(0.0, 1.0);
+                        let wave = 0.006 * (p.x * 26.0).cos();
+                        p.x *= 1.0 + brim * 0.68;
+                        p.z *= 1.0 + brim * 0.58;
+                        p.y = -0.024 + wave * brim;
+                    }
+                    p
+                },
+            );
+        }
+        Headgear::MerchantBeret => {
+            m.add_ellipsoid(
+                Vec3::new(0.006, HEAD_CENTER_Y + 0.072, -0.006),
+                Vec3::new(0.122, 0.070, 0.128),
+                Quat::from_rotation_z(0.11) * Quat::from_rotation_x(-0.08),
+                SkinWeight::one(B_HEAD),
+                [1.0, 0.99, 0.98, 1.0],
+                16,
+                24,
+                |mut p| {
+                    let pleat =
+                        1.0 + 0.038 * (p.x * 52.0 + p.z * 48.0).sin() * (p.y / 0.070).max(0.0);
+                    p.x *= pleat;
+                    p.z *= pleat;
+                    if p.y < -0.014 {
+                        p.x *= 0.84;
+                        p.z *= 0.88;
+                        p.y = p.y.max(-0.030);
+                    }
+                    p
+                },
+            );
+        }
+        _ => {}
+    }
+
     m
 }
 
@@ -3250,6 +4060,33 @@ fn build_trousers_mesh(spec: &CharSpec) -> SkinnedMeshBuf {
             })
             .collect();
         m.add_loft(&rings, 16, true, true, 1.2);
+    }
+
+    // Berretto di lana marina a coste (`SailorWatchCap`) nel panno scuro di lana.
+    if matches!(spec.headgear, Headgear::SailorWatchCap) {
+        m.add_ellipsoid(
+            Vec3::new(0.0, HEAD_CENTER_Y + 0.064, -0.007),
+            Vec3::new(0.100, 0.084, 0.118),
+            Quat::from_rotation_x(-0.08),
+            SkinWeight::one(B_HEAD),
+            [1.02, 1.02, 1.04, 1.0],
+            16,
+            24,
+            |mut p| {
+                let rib = 1.0 + 0.018 * (p.x * 90.0 + p.z * 90.0).sin();
+                let cuff = if p.y < -0.004 && p.y > -0.036 {
+                    1.045
+                } else {
+                    1.0
+                };
+                p.x *= rib * cuff;
+                p.z *= rib * cuff;
+                if p.y < -0.034 {
+                    p.y = -0.034;
+                }
+                p
+            },
+        );
     }
 
     m
@@ -3559,6 +4396,31 @@ fn build_leather_gear_mesh(spec: &CharSpec) -> SkinnedMeshBuf {
         m.add_loft(&foot_rings, 16, true, true, 1.0);
     }
 
+    // Fascia da lavoro in cuoio annodata sulla fronte (`ArtisanHeadband`) per carpentieri, carbonai e predoni.
+    if matches!(spec.headgear, Headgear::ArtisanHeadband) {
+        m.add_ellipsoid(
+            Vec3::new(0.0, HEAD_CENTER_Y + 0.044, -0.006),
+            Vec3::new(0.098, 0.018, 0.118),
+            Quat::from_rotation_x(-0.05),
+            SkinWeight::one(B_HEAD),
+            [1.0, 0.98, 0.95, 1.0],
+            10,
+            22,
+            |p| p,
+        );
+        // Nodo posteriore in cuoio dietro la nuca.
+        m.add_ellipsoid(
+            Vec3::new(0.0, HEAD_CENTER_Y + 0.038, -0.124),
+            Vec3::new(0.018, 0.016, 0.014),
+            Quat::IDENTITY,
+            SkinWeight::one(B_HEAD),
+            [0.95, 0.93, 0.90, 1.0],
+            8,
+            10,
+            |p| p,
+        );
+    }
+
     m
 }
 
@@ -3654,28 +4516,29 @@ fn build_metal_gear_mesh(spec: &CharSpec) -> SkinnedMeshBuf {
             );
         }
 
-        // Elmo a cappello d'arme ("kettle-helm") allineato al nuovo cranio anatomico (copre bene
-        // anche l'occipite posteriore e lascia gli occhi liberi e puliti sotto la tesa!).
-        m.add_ellipsoid(
-            Vec3::new(0.0, HEAD_CENTER_Y + 0.064, -0.005),
-            Vec3::new(0.104, 0.092, 0.122),
-            Quat::from_rotation_x(-0.08),
-            SkinWeight::one(B_HEAD),
-            [1.0, 1.0, 1.02, 1.0],
-            18,
-            24,
-            |mut p| {
-                let crest = (-((p.x / 0.013).powi(2))).exp() * (p.y / 0.092).max(0.0);
-                p.y += crest * 0.013;
-                if p.y < -0.016 {
-                    let brim = ((-p.y - 0.016) / 0.058).clamp(0.0, 1.0);
-                    p.x *= 1.0 + brim * 0.26;
-                    p.z *= 1.0 + brim * 0.22;
-                    p.y = -0.028;
-                }
-                p
-            },
-        );
+        // Elmo a cappello d'arme ("kettle-helm") per le guardie con elmo (il Capitano è a capo scoperto!).
+        if spec.has_steel_helm() {
+            m.add_ellipsoid(
+                Vec3::new(0.0, HEAD_CENTER_Y + 0.064, -0.005),
+                Vec3::new(0.104, 0.092, 0.122),
+                Quat::from_rotation_x(-0.08),
+                SkinWeight::one(B_HEAD),
+                [1.0, 1.0, 1.02, 1.0],
+                18,
+                24,
+                |mut p| {
+                    let crest = (-((p.x / 0.013).powi(2))).exp() * (p.y / 0.092).max(0.0);
+                    p.y += crest * 0.013;
+                    if p.y < -0.016 {
+                        let brim = ((-p.y - 0.016) / 0.058).clamp(0.0, 1.0);
+                        p.x *= 1.0 + brim * 0.26;
+                        p.z *= 1.0 + brim * 0.22;
+                        p.y = -0.028;
+                    }
+                    p
+                },
+            );
+        }
 
         let cuirass_profile: fn(f32) -> (f32, f32, f32) = |a: f32| {
             let keel = a.cos().max(0.0).powi(6) * 0.06;
