@@ -316,30 +316,66 @@ fn fs_sky(in: VsOut) -> @location(0) vec4<f32> {
     let sun_disc = smoothstep(0.99945, 0.99982, cos_sun) * smoothstep(-0.04, 0.02, sun_elev);
     sky += frame.sun_color_ambient.rgb * sun_disc * 18.0;
 
-    // Cielo notturno: stelle puntiformi scintillanti + disco lunare argentato con crateri a `-sun_dir`.
+    // Cielo notturno fotorealistico: doppio campo stellare multi-magnitudine, fascia della Via Lattea
+    // e disco lunare 3D con rilievo craterico, oscuramento al bordo e corona atmosferica.
     let night_factor = smoothstep(0.04, -0.16, sun_elev);
-    if (night_factor > 0.01 && up > 0.01) {
-        let star_uv = ray_dir.xz / (ray_dir.y + 0.35) * 165.0;
-        let cell = floor(star_uv);
-        let f = fract(star_uv) - vec2<f32>(0.5);
-        let rnd = hash21(cell);
-        if (rnd > 0.984) {
-            let dist = length(f);
-            let twinkle = 0.72 + 0.28 * sin(frame.cam_pos_time.w * (1.8 + rnd * 3.0) + rnd * 40.0);
-            let star_b = smoothstep(0.24, 0.02, dist) * (rnd - 0.984) * 62.0 * twinkle;
-            let star_tint = mix(vec3<f32>(0.78, 0.86, 1.0), vec3<f32>(1.0, 0.93, 0.82), fract(rnd * 37.0));
-            sky += star_tint * star_b * night_factor * smoothstep(0.02, 0.25, up) * (1.0 - frame.sky_zenith.w * 0.85);
+    let moon_dir = -sun_dir;
+    let cos_moon = dot(ray_dir, moon_dir);
+    if (night_factor > 0.01 && up > 0.005) {
+        let clear_sky = 1.0 - frame.sky_zenith.w * 0.88;
+        let moon_glare = 1.0 - smoothstep(0.94, 0.999, cos_moon) * 0.82;
+
+        // Fascia galattica obliqua della Via Lattea con nubi oscure di polvere interstellare.
+        let gal_n = normalize(vec3<f32>(0.48, 0.62, -0.62));
+        let gal_lat = abs(dot(ray_dir, gal_n));
+        let gal_band = exp(-gal_lat * gal_lat * 18.0);
+        let gal_dust = fbm_clouds(ray_dir.xz / (ray_dir.y + 0.45) * 2.4 + vec2<f32>(3.1, 7.4));
+        let milky_way = vec3<f32>(0.016, 0.022, 0.038) * gal_band * smoothstep(0.28, 0.78, gal_dust)
+            * night_factor * clear_sky * moon_glare * smoothstep(0.04, 0.35, up);
+        sky += milky_way;
+
+        // Strato 1: stelle principali luminose con classi spettrali O/B/A/G/K e scintillio atmosferico.
+        let star_uv1 = ray_dir.xz / (ray_dir.y + 0.36) * 170.0;
+        let cell1 = floor(star_uv1);
+        let f1 = fract(star_uv1) - vec2<f32>(0.5);
+        let rnd1 = hash21(cell1);
+        if (rnd1 > 0.982) {
+            let dist1 = length(f1);
+            let twinkle = 0.74 + 0.26 * sin(frame.cam_pos_time.w * (1.6 + rnd1 * 2.8) + rnd1 * 43.0);
+            let star_b = smoothstep(0.23, 0.018, dist1) * (rnd1 - 0.982) * 58.0 * twinkle;
+            let spec_t = fract(rnd1 * 37.0);
+            let star_tint = mix(
+                mix(vec3<f32>(0.68, 0.80, 1.0), vec3<f32>(0.98, 0.98, 1.0), smoothstep(0.0, 0.5, spec_t)),
+                vec3<f32>(1.0, 0.84, 0.66),
+                smoothstep(0.55, 1.0, spec_t),
+            );
+            sky += star_tint * star_b * night_factor * smoothstep(0.02, 0.24, up) * clear_sky * moon_glare;
         }
-        let moon_dir = -sun_dir;
-        let cos_moon = dot(ray_dir, moon_dir);
-        let moon_halo = pow(max(cos_moon, 0.0), 36.0) * 0.14 * night_factor;
-        let moon_disc = smoothstep(0.99945, 0.99978, cos_moon) * smoothstep(-0.02, 0.03, moon_dir.y);
-        let crater_n = value_noise2(ray_dir.xy * 210.0 + ray_dir.z * 140.0);
-        let moon_surf = vec3<f32>(0.74, 0.82, 0.96) * (0.72 + 0.36 * crater_n);
-        sky += vec3<f32>(0.42, 0.54, 0.82) * moon_halo + moon_surf * moon_disc * 4.5 * night_factor;
+
+        // Strato 2: tappeto denso di stelle deboli di fondo (concentrate lungo la Via Lattea).
+        let star_uv2 = ray_dir.xz / (ray_dir.y + 0.38) * 390.0 + vec2<f32>(17.3, 29.1);
+        let cell2 = floor(star_uv2);
+        let f2 = fract(star_uv2) - vec2<f32>(0.5);
+        let rnd2 = hash21(cell2);
+        let thresh2 = mix(0.976, 0.942, gal_band);
+        if (rnd2 > thresh2) {
+            let dist2 = length(f2);
+            let faint_b = smoothstep(0.26, 0.03, dist2) * ((rnd2 - thresh2) / (1.0 - thresh2)) * 0.42;
+            sky += vec3<f32>(0.76, 0.84, 0.98) * faint_b * night_factor * smoothstep(0.03, 0.28, up) * clear_sky * moon_glare;
+        }
+
+        let moon_halo = (pow(max(cos_moon, 0.0), 42.0) * 0.13 + pow(max(cos_moon, 0.0), 8.0) * 0.022) * night_factor;
+        let moon_disc = smoothstep(0.99944, 0.99978, cos_moon) * smoothstep(-0.02, 0.03, moon_dir.y);
+        let limb = sqrt(clamp((cos_moon - 0.99944) / 0.00056, 0.0, 1.0));
+        let maria = fbm_clouds(ray_dir.xy * 65.0 + ray_dir.z * 48.0);
+        let crater_n = value_noise2(ray_dir.xy * 240.0 + ray_dir.z * 170.0);
+        let moon_surf = vec3<f32>(0.76, 0.83, 0.95)
+            * (0.58 + 0.34 * smoothstep(0.32, 0.68, maria) + 0.22 * crater_n)
+            * (0.55 + 0.55 * limb);
+        sky += vec3<f32>(0.38, 0.50, 0.78) * moon_halo + moon_surf * moon_disc * 4.2 * night_factor;
     }
 
-    // 2. Strato di nubi volumetriche 3D raymarched sopra la volta (cumuli + silver-lining solare).
+    // 2. Strato di nubi volumetriche 3D raymarched sopra la volta (cumuli + silver-lining solare e lunare).
     let coverage = frame.sky_zenith.w;
     let density_mul = frame.sky_horizon.w;
     if (up > 0.012 && coverage > 0.03) {
@@ -355,14 +391,16 @@ fn fs_sky(in: VsOut) -> @location(0) vec4<f32> {
         let t_end = (base_alt + thickness - frame.cam_pos_time.y) / max(up, 0.045);
         let dt = min((t_end - t_start) / f32(steps), 90.0);
 
-        // Colore illuminazione diretta e ambientale della nube.
+        // Colore illuminazione diretta e ambientale della nube (con silver-lining lunare di notte).
+        let moon_rim = henyey_greenstein(cos_moon, 0.58) * max(moon_dir.y, 0.0) * 0.26;
         let cloud_sun_col = mix(
-            vec3<f32>(0.10, 0.14, 0.24),
+            vec3<f32>(0.05, 0.08, 0.15) + vec3<f32>(0.32, 0.42, 0.68) * moon_rim,
             frame.sun_color_ambient.rgb * 1.45 + warm_horizon * 0.7,
             day_factor
         );
-        let cloud_amb_col = mix(zenith * 0.55 + horizon * 0.55, vec3<f32>(0.04, 0.06, 0.11), night_factor * 0.65);
-        let phase = 0.55 + 2.2 * henyey_greenstein(cos_sun, 0.62) + 0.8 * henyey_greenstein(cos_sun, -0.25);
+        let cloud_amb_col = mix(zenith * 0.55 + horizon * 0.55, vec3<f32>(0.018, 0.028, 0.055), night_factor * 0.78);
+        let active_cos = select(cos_sun, cos_moon, night_factor > 0.6);
+        let phase = 0.55 + 2.2 * henyey_greenstein(active_cos, 0.62) + 0.8 * henyey_greenstein(active_cos, -0.25);
 
         for (var s: u32 = 0u; s < steps; s = s + 1u) {
             if (transmittance < 0.03) {
@@ -777,9 +815,10 @@ fn evaluate_terrain_splat(
     b_rock  /= b_tot;
     b_cob   /= b_tot;
 
-    // Variazione botanica macro sul prato (zone di trifoglio oliva e spighe dorate naturali) + tinta stagionale dell'erba.
+    // Variazione botanica macro sul prato (riflettanza clorofilliana fisica ~12..20% lineare: verde
+    // bosco/oliva ricco di giorno, mai fosforescente sotto torce o sfera magica di notte!).
     let meadow_var = sin(world_pos.x * 0.09 + cos(world_pos.z * 0.11)) * 0.5 + 0.5;
-    let rich_grass = c_grass * mat.base_color.rgb * mix(vec3<f32>(0.76, 0.84, 0.66), vec3<f32>(0.96, 0.92, 0.72), meadow_var);
+    let rich_grass = c_grass * mat.base_color.rgb * mix(vec3<f32>(0.62, 0.70, 0.52), vec3<f32>(0.80, 0.77, 0.58), meadow_var);
 
     // Bagnato fisico della battigia marina a due fasce attorno a SEA_LEVEL (-1.0 m):
     // 1) velo speculare saturo nella zona lavata dalle onde (-1.05..-0.68 m),
@@ -1040,8 +1079,10 @@ fn fs_pbr(in: VsOut, @builtin(front_facing) is_front: bool) -> @location(0) vec4
     let nov = max(dot(n, v), 1e-4);
     let a = roughness * roughness;
     let domain = u32(mat.uv_off_domain.z + 0.5);
-    // La pelle umana ha indice di rifrazione lipidico F0 ≈ 0.028 invece del dielettrico plastico 0.04.
-    let base_dielectric = select(0.16 * mat.pbr_params.z * mat.pbr_params.z, 0.028, domain == 1u);
+    // Pelle umana lipidica F0 ≈ 0.028; cuticola fogliare opaca (Foliage == 5) F0 ≈ 0.014 per eliminare
+    // riflessi bianchi plastici da cespugli, aghi d'abete e ciuffi d'erba vicino alle luci notturne!
+    let std_f0 = 0.16 * mat.pbr_params.z * mat.pbr_params.z;
+    let base_dielectric = select(select(std_f0, 0.014, domain == 5u), 0.028, domain == 1u);
     let dielectric_f0 = vec3<f32>(base_dielectric);
     let f0 = mix(dielectric_f0, albedo, metallic);
     let diffuse_color = albedo * (1.0 - metallic);
@@ -1144,10 +1185,11 @@ fn fs_pbr(in: VsOut, @builtin(front_facing) is_front: bool) -> @location(0) vec4
         let dist = sqrt(max(dist_sq, 1e-4));
         let l = to_l / dist;
 
-        // Attenuazione fisica morbida a finestra zero al confine `range`.
+        // Attenuazione fisica morbida a finestra zero al confine `range` (smorzata nel campo
+        // ravvicinato sul fogliame per non sovraesporre cespugli e rami sfiorati dalla sfera di luce).
         let r_ratio = dist / range;
         let win = max(1.0 - r_ratio * r_ratio * r_ratio * r_ratio, 0.0);
-        var atten = (win * win) / (dist_sq + 0.35);
+        var atten = (win * win) / (dist_sq + select(0.35, 1.25, domain == 5u));
 
         // Cono SpotLight se `lt.dir_spot.w > -1.2`.
         if (lt.dir_spot.w > -1.2) {
@@ -1209,7 +1251,7 @@ fn fs_pbr(in: VsOut, @builtin(front_facing) is_front: bool) -> @location(0) vec4
 
             if (domain == 5u && sss > 0.05) {
                 let back_p = max(dot(-n, l), 0.0) * 0.45 + pow(max(dot(v, -l), 0.0), 2.8) * 0.55;
-                lo += diffuse_color * vec3<f32>(1.15, 1.18, 0.65) * (back_p * sss * 0.42) * lt.color_shadow.rgb * atten;
+                lo += diffuse_color * vec3<f32>(1.02, 1.04, 0.62) * (back_p * sss * 0.20) * lt.color_shadow.rgb * atten;
             }
         }
     }
@@ -1259,6 +1301,16 @@ fn fs_pbr(in: VsOut, @builtin(front_facing) is_front: bool) -> @location(0) vec4
 
     let emissive = mat.emissive.rgb * textureSampleGrad(emissive_tex, linear_repeat_samp, in.uv, uv_dx, uv_dy).rgb;
     var color = lo + ibl_diffuse + ibl_specular + emissive;
+
+    // Effetto fisiologico notturno di Purkinje (visione mesopica/scotopica dei bastoncelli):
+    // nel buio lontano da torce e falò, il verde di prati e chiome perde saturazione fluo
+    // assumendo una naturale tonalità argento-ardesia notturna.
+    if ((custom_kind == 6u || domain == 5u) && is_moon) {
+        let lit_luma = dot(color, vec3<f32>(0.2126, 0.7152, 0.0722));
+        let scotopic = 1.0 - smoothstep(0.004, 0.055, lit_luma);
+        let rod_tint = vec3<f32>(lit_luma * 0.86, lit_luma * 0.96, lit_luma * 1.16);
+        color = mix(color, rod_tint, scotopic * 0.62);
+    }
 
     // 4. Nebbia Atmosferica Esponenziale con Altezza + In-Scattering Solare di Mie.
     let fog_d = frame.fog_color_density.w;
@@ -1320,6 +1372,60 @@ fn hash22(p: vec2<f32>) -> vec2<f32> {
     return fract(sin(q) * 43758.5453);
 }
 
+// Campionamento cubemap 6-facce delle ombre delle luci puntiformi anche per l'erba 3D istanziata:
+// impedisce che le luci interne delle case o dietro le mura illuminino l'erba attraverso i muri!
+fn sample_grass_point_shadow(world_pos: vec3<f32>, light_pos: vec3<f32>, range: f32, light_idx: i32, bias: f32) -> f32 {
+    if (light_idx < 0 || light_idx >= 10) {
+        return 1.0;
+    }
+    let rel = world_pos - light_pos;
+    let ar = abs(rel);
+    var face: i32 = 0;
+    var view_xy = vec2<f32>(0.0);
+    var cam_z = 0.1;
+    if (ar.x >= ar.y && ar.x >= ar.z) {
+        cam_z = ar.x;
+        if (rel.x >= 0.0) {
+            face = 0;
+            view_xy = vec2<f32>(rel.z, rel.y);
+        } else {
+            face = 1;
+            view_xy = vec2<f32>(-rel.z, rel.y);
+        }
+    } else if (ar.y >= ar.x && ar.y >= ar.z) {
+        cam_z = ar.y;
+        if (rel.y >= 0.0) {
+            face = 2;
+            view_xy = vec2<f32>(rel.x, rel.z);
+        } else {
+            face = 3;
+            view_xy = vec2<f32>(rel.x, -rel.z);
+        }
+    } else {
+        cam_z = ar.z;
+        if (rel.z >= 0.0) {
+            face = 4;
+            view_xy = vec2<f32>(-rel.x, rel.y);
+        } else {
+            face = 5;
+            view_xy = vec2<f32>(rel.x, rel.y);
+        }
+    }
+    if (cam_z <= 0.09) {
+        return 1.0;
+    }
+    let ndc_xy = view_xy / cam_z;
+    let pad = 1.5 / 256.0;
+    let tile_uv = clamp(vec2<f32>(ndc_xy.x * 0.5 + 0.5, 0.5 - ndc_xy.y * 0.5), vec2<f32>(pad), vec2<f32>(1.0 - pad));
+    let slot = light_idx * 6 + face;
+    let atlas_uv = vec2<f32>(f32(slot & 7) * 0.125, f32(slot >> 3) * 0.125) + tile_uv * 0.125;
+    let near = 0.08;
+    let far = max(range, 0.5);
+    let biased_z = max(cam_z - max(bias, 0.04), near + 0.002);
+    let z_ref = clamp((far / (far - near)) * (1.0 - near / biased_z), 0.0, 0.9998);
+    return textureSampleCompareLevel(point_shadow_tex, shadow_comp_samp, atlas_uv, z_ref);
+}
+
 // Filo d'erba 3D rastremato a 7 vertici (3 segmenti + punta).
 @vertex
 fn vs_grass(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VsOut {
@@ -1333,8 +1439,11 @@ fn vs_grass(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) ->
     let cell_id = floor(base_grid / max(spacing, 0.05));
     let rnd = hash22(cell_id);
     let rnd2 = hash12(cell_id + vec2<f32>(19.3, 47.1));
-
-    let world_xz = cell_id * spacing + rnd * spacing;
+    // Leggero raggruppamento naturale in cespi botanici (`tussocks`) invece di griglia uniforme.
+    let tuft_cell = floor(cell_id * 0.35);
+    let tuft_center = (tuft_cell + hash22(tuft_cell + vec2<f32>(7.1, 13.7))) / 0.35;
+    let raw_xz = mix(cell_id + rnd, tuft_center, 0.24) * spacing;
+    let world_xz = raw_xz;
     let half_world = grass.center_radius.w * 0.5;
 
     // Fuori dai confini della mappa o oltre il raggio circolare della camera: degenera il triangolo a costo zero.
@@ -1348,22 +1457,18 @@ fn vs_grass(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) ->
     // `terrain_data_tex`: R + G/255 = quota 16-bit normalizzata, B = maschera prato/erba, A = fiori.
     let tdata = textureSampleLevel(terrain_data_tex, linear_clamp_samp, uv_t, 0.0);
     let grass_density = tdata.b;
-    if (grass_density < 0.22 + rnd2 * 0.45) {
+    if (grass_density < 0.14 + rnd2 * 0.24) {
         out.clip_pos = vec4<f32>(0.0, 0.0, -2.0, 1.0);
         return out;
     }
 
     let h_norm = (tdata.r * 65280.0 + tdata.g * 255.0) / 65535.0;
     let ground_y = grass.height_cfg.x + h_norm * grass.height_cfg.y;
-    if (ground_y < -0.55) {
-        out.clip_pos = vec4<f32>(0.0, 0.0, -2.0, 1.0);
-        return out;
-    }
 
-    let dist_fade = 1.0 - smoothstep(grass.center_radius.z * 0.68, grass.center_radius.z, cam_dist);
+    let dist_fade = 1.0 - smoothstep(grass.center_radius.z * 0.62, grass.center_radius.z, cam_dist);
     let snow_crush = 1.0 - frame.player_and_snow.w * 0.65;
-    let blade_h = (0.24 + rnd2 * 0.34) * grass_density * dist_fade * snow_crush * grass.height_cfg.w;
-    let blade_w = (0.017 + rnd.x * 0.012) * (0.7 + 0.5 * dist_fade);
+    let blade_h = (0.18 + rnd2 * 0.29) * grass_density * dist_fade * snow_crush * grass.height_cfg.w;
+    let blade_w = (0.0105 + rnd.x * 0.0075) * (0.75 + 0.42 * dist_fade);
 
     // Coordinate lungo il filo (7 vertici in TriangleStrip: 3 coppie sx/dx + punta 6).
     let seg = vi / 2u;
@@ -1451,9 +1556,9 @@ fn fs_grass(in: VsOut) -> @location(0) vec4<f32> {
     let v = normalize(frame.cam_pos_time.xyz - in.world_pos);
     let view_dist = distance(frame.cam_pos_time.xyz, in.world_pos);
 
-    var sun_vis = 1.0;
-    if (!is_moon_g && frame.light_shadow_cfg.y > 0.5 && view_dist < frame.csm_splits.z) {
-        // Campione ombra rapido sulla cascata appropriata per ancorare l'erba sotto alberi e case.
+    var sun_vis = select(1.0, 0.0, sun_l.y <= 0.01);
+    if (sun_vis > 0.0 && frame.light_shadow_cfg.y > 0.5 && view_dist < frame.csm_splits.z) {
+        // Campione ombra CSM sia col sole sia col chiaro di luna, così sotto alberi, mura e case l'erba resta in ombra!
         var lc = frame.csm_proj0 * vec4<f32>(in.world_pos + vec3<f32>(0.0, 0.05, 0.0), 1.0);
         var qoff = vec2<f32>(0.0, 0.0);
         if (view_dist > frame.csm_splits.x && frame.light_shadow_cfg.y > 1.5) {
@@ -1479,21 +1584,24 @@ fn fs_grass(in: VsOut) -> @location(0) vec4<f32> {
         frame.ground_bounce.w
     );
 
-    // Occlusione ambientale naturale alla radice dello stelo (`0.38` alla base -> `1.0` in punta).
-    let root_ao = mix(0.36, 1.0, smoothstep(0.0, 0.72, in.blade_t));
+    // Occlusione ambientale naturale alla radice dello stelo (`0.32` alla base -> `1.0` in punta).
+    let root_ao = mix(0.32, 1.0, smoothstep(0.0, 0.75, in.blade_t));
     let n = normalize(in.normal);
-    let ndl = clamp(dot(n, sun_l) * 0.65 + 0.35, 0.0, 1.0);
-    let backlit = pow(max(dot(v, -sun_l), 0.0), 2.6) * in.blade_t * 0.65;
+    let ndl = clamp(dot(n, sun_l) * 0.72 + 0.28, 0.0, 1.0) * smoothstep(0.0, 0.12, sun_l.y);
+    let backlit = pow(max(dot(v, -sun_l), 0.0), 3.0) * in.blade_t * select(0.52, 0.12, is_moon_g) * smoothstep(0.02, 0.18, sun_l.y);
     let h = normalize(v + sun_l);
-    let sheen_spec = pow(max(dot(n, h), 0.0), 22.0) * (0.06 + 0.14 * frame.wind_and_wet.z) * in.blade_t;
+    let sheen_spec = pow(max(dot(n, h), 0.0), 26.0) * (0.04 + 0.11 * frame.wind_and_wet.z) * in.blade_t;
 
     let sun_rad = frame.sun_color_ambient.rgb * abs(frame.sun_dir_illum.w);
-    let sky_amb = mix(frame.ground_bounce.rgb, mix(frame.sky_horizon.rgb, frame.sky_zenith.rgb, 0.6), 0.75) * frame.sun_color_ambient.w;
+    let sky_amb = mix(frame.ground_bounce.rgb, mix(frame.sky_horizon.rgb, frame.sky_zenith.rgb, 0.6), 0.72) * frame.sun_color_ambient.w;
 
-    var lit = col * (sky_amb * root_ao + sun_rad * sun_vis * (ndl / 3.14159 + backlit * 0.38) * (0.55 + 0.45 * root_ao))
+    var lit = col * (sky_amb * root_ao + sun_rad * sun_vis * (ndl / 3.14159 + backlit * 0.34) * (0.52 + 0.48 * root_ao))
             + sun_rad * sun_vis * sheen_spec;
 
-    // Contributo delle torce/lanterne vicine sull'erba di notte!
+    // Contributo fisicamente calibrato di torce, lampioni e lanterne vicine sull'erba:
+    // rispetta coni SpotLight, ombre cubemap 6-facce (zero luce attraverso i muri delle case!),
+    // angolo d'incidenza Lambertiano `/ PI` e roll-off morbido anti-fosforescenza!
+    var pt_accum = vec3<f32>(0.0);
     let num_lights = min(u32(frame.light_shadow_cfg.x), 24u);
     for (var li: u32 = 0u; li < num_lights; li = li + 1u) {
         let lt = lights[li];
@@ -1501,11 +1609,38 @@ fn fs_grass(in: VsOut) -> @location(0) vec4<f32> {
         let d2 = dot(to_l, to_l);
         let r = lt.pos_range.w;
         if (d2 < r * r) {
-            let rr = sqrt(d2) / r;
+            let dist = sqrt(max(d2, 1e-4));
+            let l = to_l / dist;
+            let rr = dist / r;
             let w = max(1.0 - rr * rr * rr * rr, 0.0);
-            let att = (w * w) / (d2 + 0.45);
-            lit += col * lt.color_shadow.rgb * (att * 0.28 * root_ao);
+            var att = (w * w) / (d2 + 1.15);
+            if (lt.dir_spot.w > -1.2) {
+                let cd = dot(-l, lt.dir_spot.xyz);
+                let spot_a = clamp((cd - lt.dir_spot.w) * lt.extra.x, 0.0, 1.0);
+                att *= spot_a * spot_a;
+            }
+            if (att > 1e-5) {
+                let tile_idx = i32(lt.color_shadow.w);
+                if (tile_idx >= 0) {
+                    att *= sample_grass_point_shadow(in.world_pos, lt.pos_range.xyz, r, tile_idx, lt.extra.y);
+                }
+                // Angolo Lambertiano coerente col terreno sottostante così steli e suolo hanno la stessa luminanza!
+                let blade_ndl = (max(dot(n, l), 0.0) * 0.55 + max(l.y, 0.0) * 0.45) / 3.14159;
+                pt_accum += lt.color_shadow.rgb * (att * blade_ndl * (0.45 + 0.55 * root_ao));
+            }
         }
+    }
+    // Compressione morbida di spalla nel campo vicinissimo: impedisce qualunque saturazione verde sopra la soglia Bloom.
+    pt_accum = pt_accum / (vec3<f32>(1.0) + pt_accum * 0.55);
+    lit += col * pt_accum;
+
+    // Effetto notturno di Purkinje: al buio i fili d'erba perdono il verde saturo assumendo un tono
+    // naturale argento-oliva scuro, mentre nel cerchio caldo di una torcia riprendono colore naturale.
+    if (is_moon_g) {
+        let g_luma = dot(lit, vec3<f32>(0.2126, 0.7152, 0.0722));
+        let scotopic_g = 1.0 - smoothstep(0.004, 0.055, g_luma);
+        let rod_grass = vec3<f32>(g_luma * 0.86, g_luma * 0.96, g_luma * 1.16);
+        lit = mix(lit, rod_grass, scotopic_g * 0.65);
     }
 
     let fog_d = frame.fog_color_density.w;

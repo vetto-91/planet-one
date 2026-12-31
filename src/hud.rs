@@ -136,6 +136,23 @@ fn status_bar(painter: &egui::Painter, rect: egui::Rect, value: f32) {
         egui::Stroke::new(1.0, crate::ui_style::GOLD_EDGE),
         egui::StrokeKind::Inside,
     );
+    // Gemma d'ombra/luce a sinistra nella barra: indaco scuro nel buio, ambra nella penombra,
+    // oro chiaro sotto il sole o una torcia, così si percepisce dal vivo la copertura dell'ombra!
+    let light = crate::stealth::current_light();
+    let gem_c = egui::pos2(rect.min.x + 10.5, rect.center().y);
+    let gem_col = if light < 0.26 {
+        egui::Color32::from_rgb(76, 98, 168)
+    } else if light < 0.60 {
+        egui::Color32::from_rgb(186, 152, 86)
+    } else {
+        egui::Color32::from_rgb(245, 224, 148)
+    };
+    painter.circle_filled(gem_c, 3.6, gem_col);
+    painter.circle_stroke(
+        gem_c,
+        3.6,
+        egui::Stroke::new(0.8, egui::Color32::from_black_alpha(180)),
+    );
     let font = egui::FontId::proportional(12.5);
     let at = egui::pos2(rect.center().x, rect.center().y);
     painter.text(

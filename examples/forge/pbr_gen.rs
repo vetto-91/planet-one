@@ -235,11 +235,11 @@ fn sample_material(kind: PbrKind, u: f32, v: f32) -> Sample {
                 (blades_a * 0.42 + blades_b * 0.34 + blades_c * 0.24) * 0.80 + micro_tuft * 0.20;
             let soil_peek = smoothstep(0.37, 0.18, blades * 0.68 + macro_patch * 0.32);
 
-            let deep_turf = Vec3::new(0.13, 0.22, 0.08);
-            let meadow_green = Vec3::new(0.24, 0.37, 0.13);
-            let clover_green = Vec3::new(0.20, 0.33, 0.14);
-            let dry_fescue = Vec3::new(0.42, 0.40, 0.21);
-            let humus = Vec3::new(0.19, 0.14, 0.10);
+            let deep_turf = Vec3::new(0.10, 0.17, 0.06);
+            let meadow_green = Vec3::new(0.19, 0.30, 0.10);
+            let clover_green = Vec3::new(0.16, 0.27, 0.11);
+            let dry_fescue = Vec3::new(0.35, 0.33, 0.17);
+            let humus = Vec3::new(0.16, 0.12, 0.08);
 
             let mut col = deep_turf.lerp(
                 meadow_green,
@@ -1306,7 +1306,8 @@ pub fn generate_all_pbr(root: &Path) -> Result<(), String> {
                 PbrKind::Cobble | PbrKind::Stone | PbrKind::Tiles => 8.4,
                 PbrKind::FirBark | PbrKind::Pebbles => 7.2,
                 PbrKind::Planks | PbrKind::Slate | PbrKind::Thatch => 5.8,
-                PbrKind::Grass | PbrKind::FirTwig | PbrKind::Cloth => 4.6,
+                PbrKind::Grass | PbrKind::FirTwig => 5.4,
+                PbrKind::Cloth => 4.6,
                 PbrKind::Sand | PbrKind::Iron => 3.8,
                 PbrKind::Plaster => 3.1,
             };

@@ -1,6 +1,6 @@
 [package]
 name = "one_engine"
-version = "0.1.5"
+version = "0.1.6"
 edition = "2024"
 description = "OneEngine — Motore 3D PBR HDR in Rust (wgpu Vulkan/DX12/Metal, ECS sparse-set, fisica 3D, animazioni glTF + Foot-IK, audio spaziale 3D e UI egui)"
 license = "GPL-3.0-or-later"

@@ -355,8 +355,8 @@ pub fn apply_season(
             let mix = if g.sand { 0.35 } else { 1.0 };
             let mut c = lerp3([1.0; 3], l.grass, mix);
             if !g.sand {
-                // La foto dell'erba è più secca del vecchio prato: la si porta verso il verde.
-                c = [c[0] * 0.86, c[1] * 1.0, c[2] * 0.68];
+                // Riflettanza clorofilliana naturale per il prato e i ciuffi 3D (niente verde fluo).
+                c = [c[0] * 0.80, c[1] * 0.90, c[2] * 0.64];
             }
             mat.base_color = Color::srgb(c[0], c[1], c[2]);
         }
@@ -366,7 +366,7 @@ pub fn apply_season(
             let mix = if g.sand { 0.35 } else { 1.0 };
             let mut c = lerp3([1.0; 3], l.grass, mix);
             if !g.sand {
-                c = [c[0] * 0.90, c[1] * 1.0, c[2] * 0.74];
+                c = [c[0] * 0.78, c[1] * 0.88, c[2] * 0.64];
             }
             mat.base.base_color = Color::srgb(c[0], c[1], c[2]);
         }
@@ -405,16 +405,18 @@ pub fn apply_season(
         }
     }
     if ground_changed && let Some(ref mut grass) = gpu_grass {
-        let srgb_lin = |v: f32| v.clamp(0.0, 1.5).powf(2.2);
+        let srgb_lin = |v: f32| v.clamp(0.0, 1.2).powf(2.2);
+        // Albedo lineare botanica realistica (~10..22% di riflettanza visibile): elimina ogni
+        // effetto neon/fosforescente di notte e si fonde col manto erboso sottostante di giorno!
         grass.base_tint = [
-            srgb_lin(0.35 * l.grass[0]),
-            srgb_lin(0.50 * l.grass[1]),
-            srgb_lin(0.24 * l.grass[2]),
+            srgb_lin(0.21 * l.grass[0]),
+            srgb_lin(0.31 * l.grass[1]),
+            srgb_lin(0.14 * l.grass[2]),
         ];
         grass.tip_tint = [
-            srgb_lin(0.58 * l.grass[0]),
-            srgb_lin(0.74 * l.grass[1]),
-            srgb_lin(0.34 * l.grass[2]),
+            srgb_lin(0.37 * l.grass[0]),
+            srgb_lin(0.49 * l.grass[1]),
+            srgb_lin(0.21 * l.grass[2]),
         ];
     }
     if snow_changed && let Some(ref mut atmo) = atmo {

@@ -382,9 +382,10 @@ pub fn cast(
     );
 }
 
-/// Luce della sfera: abbastanza per vedere bene 4–5 metri attorno a sé, di notte (ADR 0059).
-const ORB_LUMENS: f32 = 1_600_000.0;
-const ORB_RANGE: f32 = 26.0;
+/// Luce della sfera: calibrata fisicamente per il renderer HDR di OneEngine (illumina in modo
+/// limpido e caldo 6–14 m attorno a sé di notte senza sovraesporre l'erba in verde fosforescente).
+const ORB_LUMENS: f32 = 115_000.0;
+const ORB_RANGE: f32 = 18.0;
 
 /// Dove sta la sfera: sopra la testa, un passo avanti nella direzione in cui si guarda e un poco
 /// a destra, così illumina ciò che si ha davanti in prima e in terza persona.
@@ -417,8 +418,8 @@ pub fn ensure_orb(
         Orb,
         Mesh3d(meshes.add(Sphere::new(0.09))),
         MeshMaterial3d(materials.add(StandardMaterial {
-            base_color: Color::srgb(1.0, 0.95, 0.75),
-            emissive: LinearRgba::rgb(40.0, 34.0, 20.0),
+            base_color: Color::srgb(1.0, 0.94, 0.76),
+            emissive: LinearRgba::rgb(18.0, 15.0, 8.5),
             unlit: true,
             ..default()
         })),

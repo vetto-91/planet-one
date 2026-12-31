@@ -1377,7 +1377,8 @@ fn build_gpu_splat_and_grass_maps(
                 .max(s_dirt * 0.95)
                 .max(s_rock)
                 .max(slope_steep);
-            let meadow = if is_wet || in_hole || in_pad || h < SEA_LEVEL + 0.45 {
+            let coastal_beach = s_sand > 0.32 && h < SEA_LEVEL + 0.38;
+            let meadow = if is_wet || in_hole || in_pad || coastal_beach {
                 0.0
             } else {
                 let patch = 0.78 + 0.22 * noise2(wx * 0.055 + 11.0, wz * 0.055 + 23.0);

@@ -485,21 +485,23 @@ pub fn apply_graphics(
         let veg = f32::from(gfx.vegetation) / 100.0;
         if veg <= 0.05 || gfx.shadows == Shadows::Off {
             grass.enabled = veg > 0.05 && gfx.grass_distance != 12;
-            grass.blade_count = 16_384;
-            grass.radius = 24.0;
+            grass.blade_count = 24_576;
+            grass.radius = 22.0;
         } else if gfx.shadows == Shadows::High
             && (gfx.grass_distance == 0 || gfx.grass_distance >= 42)
         {
             grass.enabled = true;
-            grass.blade_count = (131_072.0 * veg.clamp(0.35, 1.0)).round() as u32;
-            grass.radius = 78.0;
+            // Manto erboso 12× più fitto e vellutato attorno alla camera (`262.144` steli entro 44 m)
+            // che sfuma senza stacchi nel prato ad alta definizione dello splatting.
+            grass.blade_count = (262_144.0 * veg.clamp(0.35, 1.0)).round() as u32;
+            grass.radius = 44.0;
         } else {
             grass.enabled = true;
-            grass.blade_count = (65_536.0 * veg.clamp(0.35, 1.0)).round() as u32;
+            grass.blade_count = (98_304.0 * veg.clamp(0.35, 1.0)).round() as u32;
             grass.radius = if gfx.grass_distance == 0 {
-                54.0
+                34.0
             } else {
-                f32::from(gfx.grass_distance).clamp(26.0, 56.0)
+                f32::from(gfx.grass_distance).clamp(22.0, 42.0)
             };
         }
     }
