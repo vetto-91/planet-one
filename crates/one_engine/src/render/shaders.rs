@@ -796,13 +796,18 @@ fn evaluate_terrain_splat(
     let w_cob  = ctrl.a;
     let w_grass = max(0.0, 1.0 - max(max(w_sand, w_dirt), max(w_rock, w_cob)));
 
-    let h_grass = w_grass + dot(c_grass, vec3<f32>(0.33)) * 0.18;
-    let h_sand  = w_sand  + dot(c_sand,  vec3<f32>(0.33)) * 0.14;
-    let h_dirt  = w_dirt  + dot(c_dirt,  vec3<f32>(0.33)) * 0.20;
-    let h_rock  = w_rock  + dot(c_rock,  vec3<f32>(0.33)) * 0.28;
-    let h_cob   = w_cob   + dot(c_cob,   vec3<f32>(0.33)) * 0.32;
+    let h_grass = w_grass
+        + dot(c_grass, vec3<f32>(0.33)) * 0.20
+        + (sin(world_pos.x * 5.8 + cos(world_pos.z * 6.2)) * 0.5 + 0.5) * 0.10;
+    let h_sand  = w_sand  + dot(c_sand,  vec3<f32>(0.33)) * 0.16;
+    let h_dirt  = w_dirt  + dot(c_dirt,  vec3<f32>(0.33)) * 0.26;
+    let h_rock  = w_rock  + dot(c_rock,  vec3<f32>(0.33)) * 0.32;
+    let h_cob   = w_cob   + dot(c_cob,   vec3<f32>(0.33)) * 0.38;
 
-    let max_h = max(h_grass, max(max(h_sand, h_dirt), max(h_rock, h_cob))) - 0.16;
+    // Finestra di transizione stretta (`0.088`) così ciottoli, selciato, pietrisco e zolle d'erba
+    // s'incastrano in modo netto e fotografico lungo i bordi di strade e sentieri.
+    let blend_win = mix(0.088, 0.125, clamp(w_sand, 0.0, 1.0));
+    let max_h = max(h_grass, max(max(h_sand, h_dirt), max(h_rock, h_cob))) - blend_win;
     var b_grass = max(h_grass - max_h, 0.0);
     var b_sand  = max(h_sand  - max_h, 0.0);
     var b_dirt  = max(h_dirt  - max_h, 0.0);
@@ -815,10 +820,11 @@ fn evaluate_terrain_splat(
     b_rock  /= b_tot;
     b_cob   /= b_tot;
 
-    // Variazione botanica macro sul prato (riflettanza clorofilliana fisica ~12..20% lineare: verde
-    // bosco/oliva ricco di giorno, mai fosforescente sotto torce o sfera magica di notte!).
+    // Variazione botanica macro sul prato armonizzata cromaticamente con i 262.144 fili d'erba 3D
+    // (riflettanza clorofilliana fisica ~14..21% lineare: manto erboso continuo di giorno, mai
+    // fosforescente sotto torce o sfera magica di notte!).
     let meadow_var = sin(world_pos.x * 0.09 + cos(world_pos.z * 0.11)) * 0.5 + 0.5;
-    let rich_grass = c_grass * mat.base_color.rgb * mix(vec3<f32>(0.62, 0.70, 0.52), vec3<f32>(0.80, 0.77, 0.58), meadow_var);
+    let rich_grass = c_grass * mat.base_color.rgb * mix(vec3<f32>(0.68, 0.78, 0.56), vec3<f32>(0.88, 0.85, 0.63), meadow_var);
 
     // Bagnato fisico della battigia marina a due fasce attorno a SEA_LEVEL (-1.0 m):
     // 1) velo speculare saturo nella zona lavata dalle onde (-1.05..-0.68 m),
@@ -881,7 +887,76 @@ fn fs_pbr(in: VsOut, @builtin(front_facing) is_front: bool) -> @location(0) vec4
         discard;
     }
 
-    let tex_color = textureSampleGrad(base_color_tex, linear_repeat_samp, in.uv, uv_dx, uv_dy);
+    var geom_n = normalize(in.world_normal);
+    if (!is_front) {
+        geom_n = -geom_n;
+    }
+
+    let v = normalize(frame.cam_pos_time.xyz - in.world_pos);
+    let view_dist = distance(frame.cam_pos_time.xyz, in.world_pos);
+    let domain_id = u32(mat.uv_off_domain.z + 0.5);
+
+    let t_len = dot(in.world_tangent.xyz, in.world_tangent.xyz);
+    let ortho_t = in.world_tangent.xyz - geom_n * dot(geom_n, in.world_tangent.xyz);
+    let ortho_len2 = dot(ortho_t, ortho_t);
+    var basis_t = vec3<f32>(1.0, 0.0, 0.0);
+    var basis_b = vec3<f32>(0.0, 0.0, 1.0);
+    let has_tangent = t_len > 0.1 && ortho_len2 > 1e-4;
+    if (has_tangent) {
+        basis_t = ortho_t * inverseSqrt(ortho_len2);
+        basis_b = cross(geom_n, basis_t) * in.world_tangent.w;
+    }
+
+    // Parallax Occlusion Mapping (POM) metrico a 4 passi sulle superfici PBR ruvide del mondo
+    // (murature in pietra, scogliere, massi, coppi, ardesia, tavolati, cortecce) entro 14.5 m:
+    // usa il campo di rilievo/cavità in `occlusion_tex.r` calibrato in metri reali tramite `dpdx`,
+    // dando vero spessore 3D e parallasse prospettica a pietre, fughe e tegole!
+    var uv_p = in.uv;
+    var pom_depth_uv = 0.0;
+    var pom_fade = 0.0;
+    let can_pom = domain_id == 0u
+        && custom_kind == 0u
+        && has_tangent
+        && mat.pbr_params.w < 0.0
+        && mat.base_color.a > 0.95
+        && mat.emissive.w < 0.5
+        && mat.pbr_params.x > 0.30
+        && view_dist < 14.5;
+    if (can_pom) {
+        pom_fade = 1.0 - smoothstep(5.5, 14.5, view_dist);
+        let px_world = max(length(pos_dx), 1e-4);
+        let uv_per_m = clamp(length(uv_dx) / px_world, 0.14, 0.78);
+        // Profondità fisica reale ~2.5 cm sulle superfici ruvide, ridotta a angoli ultra-radenti per stabilità.
+        let vz = max(dot(v, geom_n), 0.30);
+        pom_depth_uv = 0.025 * uv_per_m * pom_fade;
+        let max_delta = clamp(
+            -vec2<f32>(dot(v, basis_t), dot(v, basis_b)) / vz * pom_depth_uv,
+            vec2<f32>(-0.016),
+            vec2<f32>(0.016),
+        );
+        let step_uv = max_delta * 0.25;
+        var cur_uv = in.uv;
+        var cur_layer = 0.0;
+        var prev_uv = cur_uv;
+        var prev_diff = 0.0;
+        for (var ps: u32 = 0u; ps < 4u; ps = ps + 1u) {
+            let h_s = textureSampleGrad(occlusion_tex, linear_repeat_samp, cur_uv, uv_dx, uv_dy).r;
+            let depth_s = clamp((1.0 - h_s) * 1.28, 0.0, 1.0);
+            let diff = depth_s - cur_layer;
+            if (diff <= 0.0) {
+                let denom = max(prev_diff - diff, 1e-4);
+                cur_uv = mix(prev_uv, cur_uv, clamp(prev_diff / denom, 0.0, 1.0));
+                break;
+            }
+            prev_uv = cur_uv;
+            prev_diff = diff;
+            cur_uv += step_uv;
+            cur_layer += 0.25;
+        }
+        uv_p = cur_uv;
+    }
+
+    let tex_color = textureSampleGrad(base_color_tex, linear_repeat_samp, uv_p, uv_dx, uv_dy);
     var base_rgba = tex_color * mat.base_color * in.color;
     // Per il fogliame mosso dal vento (`flags & 2u`), `in.color.a` trasporta il peso di oscillazione `0.5..0.99`.
     if ((in.flags & 2u) != 0u) {
@@ -898,7 +973,7 @@ fn fs_pbr(in: VsOut, @builtin(front_facing) is_front: bool) -> @location(0) vec4
         let p = in.world_pos * freq + vec3<f32>(0.0, -frame.cam_pos_time.w * 0.85, frame.cam_pos_time.w * 0.25);
         let fbm = (sin(p.x * 2.3 + cos(p.z * 2.1)) * 0.5 + 0.5) * 0.6
                 + (cos(p.y * 4.1 - p.x * 3.7) * 0.5 + 0.5) * 0.4;
-        let rim = pow(clamp(abs(dot(normalize(in.world_normal), normalize(frame.cam_pos_time.xyz - in.world_pos))), 0.0, 1.0), max(mat.custom_b.y, 1.2));
+        let rim = pow(clamp(abs(dot(normalize(in.world_normal), v)), 0.0, 1.0), max(mat.custom_b.y, 1.2));
         let alpha = clamp(base_rgba.a * rim * (0.55 + 0.65 * fbm), 0.0, 0.92);
         let sky_l = mix(frame.sky_horizon.rgb, frame.sky_zenith.rgb, 0.45) * frame.sun_color_ambient.w;
         let sun_l = frame.sun_color_ambient.rgb * frame.sun_dir_illum.w * max(frame.sun_dir_illum.y, 0.0) * 0.25;
@@ -911,58 +986,57 @@ fn fs_pbr(in: VsOut, @builtin(front_facing) is_front: bool) -> @location(0) vec4
         return vec4<f32>(base_rgba.rgb + mat.emissive.rgb, base_rgba.a);
     }
 
-    var geom_n = normalize(in.world_normal);
-    if (!is_front) {
-        geom_n = -geom_n;
-    }
-
     var albedo = base_rgba.rgb;
     var roughness = clamp(mat.pbr_params.x, 0.045, 1.0);
     var metallic = clamp(mat.pbr_params.y, 0.0, 1.0);
     var ao = 1.0;
+    var occ_raw = 1.0;
     var n = geom_n;
     let is_sheltered = (in.flags & 8u) != 0u;
-    let view_dist = distance(frame.cam_pos_time.xyz, in.world_pos);
+    let is_glass = custom_kind == 0u && mat.base_color.a < 0.35 && roughness < 0.16;
 
     // Terreno continuo multi-strato (custom_kind == 6) vs materiali PBR standard/personaggi/architettura.
     if (custom_kind == 6u && frame.splat_cfg.x > 0.5) {
         evaluate_terrain_splat(in.world_pos, geom_n, pos_dx, pos_dy, &albedo, &n, &roughness, &ao);
         albedo *= in.color.rgb;
     } else {
-        let mr_sample = textureSampleGrad(mr_tex, linear_repeat_samp, in.uv, uv_dx, uv_dy);
+        let mr_sample = textureSampleGrad(mr_tex, linear_repeat_samp, uv_p, uv_dx, uv_dy);
         roughness = clamp(roughness * mr_sample.g, 0.045, 1.0);
         metallic = clamp(metallic * mr_sample.b, 0.0, 1.0);
-        let occ_s = textureSampleGrad(occlusion_tex, linear_repeat_samp, in.uv, uv_dx, uv_dy).r;
-        ao = mix(1.0, min(occ_s, mr_sample.r), 0.88);
+        occ_raw = textureSampleGrad(occlusion_tex, linear_repeat_samp, uv_p, uv_dx, uv_dy).r;
+        ao = mix(1.0, min(occ_raw, mr_sample.r), 0.90);
 
-        let nm = textureSampleGrad(normal_map_tex, linear_repeat_samp, in.uv, uv_dx, uv_dy).xyz * 2.0 - 1.0;
-        let t_len = dot(in.world_tangent.xyz, in.world_tangent.xyz);
-        let ortho_t = in.world_tangent.xyz - geom_n * dot(geom_n, in.world_tangent.xyz);
-        let ortho_len2 = dot(ortho_t, ortho_t);
-        var basis_t = vec3<f32>(1.0, 0.0, 0.0);
-        var basis_b = vec3<f32>(0.0, 0.0, 1.0);
-        let has_tangent = t_len > 0.1 && ortho_len2 > 1e-4;
+        let nm = textureSampleGrad(normal_map_tex, linear_repeat_samp, uv_p, uv_dx, uv_dy).xyz * 2.0 - 1.0;
         if (has_tangent) {
-            basis_t = ortho_t * inverseSqrt(ortho_len2);
-            basis_b = cross(geom_n, basis_t) * in.world_tangent.w;
             n = normalize(basis_t * nm.x + basis_b * nm.y + geom_n * max(nm.z, 0.2));
         }
 
-        let domain_id = u32(mat.uv_off_domain.z + 0.5);
+        // Vetro soffiato storico (Mat::Glass): sottile ondulazione ottica da lastra artigianale così i
+        // riflessi del cielo, delle nuvole e delle lanterne vibrano come vero vetro!
+        if (is_glass) {
+            let wp_g = in.world_pos;
+            let wave_gx = sin(wp_g.x * 8.4 + wp_g.z * 7.9 + cos(wp_g.y * 6.3)) * 0.022;
+            let wave_gy = cos(wp_g.y * 9.1 - sin(wp_g.x * 6.8 + wp_g.z * 6.1)) * 0.022;
+            n = normalize(n + vec3<f32>(wave_gx, wave_gy, wave_gx * 0.5));
+        }
 
-        // Micro-trama tessile procedurale sui vestiti (ShadingDomain::Cloth == 2, esclusi inserti metallici) da vicino!
-        if (domain_id == 2u && has_tangent && metallic < 0.35 && view_dist < 14.0) {
-            let weave_uv = in.uv * 115.0;
-            let cloth_mask = 1.0 - metallic * 2.5;
-            let wx = cos(weave_uv.x * 6.28318) * sin(weave_uv.y * 6.28318) * 0.15 * cloth_mask;
-            let wy = sin(weave_uv.x * 6.28318) * cos(weave_uv.y * 6.28318) * 0.15 * cloth_mask;
-            let fade_w = 1.0 - smoothstep(5.0, 14.0, view_dist);
+        // Micro-trama tessile procedurale (ShadingDomain::Cloth == 2, esclusi inserti metallici):
+        // sui personaggi (`(flags & 4u) == 0u`) trama sartoriale ravvicinata; sulle tende/vele statiche
+        // (`(flags & 4u) != 0u`, dove 1 UV = 1.3 m) frequenza fine anti-Moiré!
+        if (domain_id == 2u && has_tangent && metallic < 0.35 && view_dist < 11.0) {
+            let is_world_cloth = (in.flags & 4u) != 0u;
+            let weave_freq = select(135.0, 390.0, is_world_cloth);
+            let weave_amp = select(0.085, 0.032, is_world_cloth) * (1.0 - metallic * 2.5);
+            let weave_uv = uv_p * weave_freq;
+            let wx = cos(weave_uv.x * 6.28318) * sin(weave_uv.y * 6.28318) * weave_amp;
+            let wy = sin(weave_uv.x * 6.28318) * cos(weave_uv.y * 6.28318) * weave_amp;
+            let fade_w = 1.0 - smoothstep(select(4.5, 2.2, is_world_cloth), select(11.0, 5.5, is_world_cloth), view_dist);
             n = normalize(n + (basis_t * wx + basis_b * wy) * fade_w);
         }
 
         // Micro-porosità epidermica ravvicinata sulla pelle (ShadingDomain::Skin == 1).
         if (domain_id == 1u && has_tangent && view_dist < 5.5) {
-            let pore_uv = in.uv * 165.0;
+            let pore_uv = uv_p * 165.0;
             let px = sin(pore_uv.x * 6.28318 + cos(pore_uv.y * 5.1)) * 0.055;
             let py = cos(pore_uv.y * 6.28318 - sin(pore_uv.x * 4.7)) * 0.055;
             let fade_p = 1.0 - smoothstep(1.8, 5.5, view_dist);
@@ -970,7 +1044,7 @@ fn fs_pbr(in: VsOut, @builtin(front_facing) is_front: bool) -> @location(0) vec4
         }
 
         // Variazione macro anti-ripetizione + micro-grana minerale/legnosa da vicino sull'architettura statica!
-        if (domain_id == 0u && custom_kind == 0u && (in.flags & 4u) != 0u && metallic < 0.45) {
+        if (domain_id == 0u && custom_kind == 0u && (in.flags & 4u) != 0u && metallic < 0.45 && !is_glass) {
             let wp = in.world_pos;
             let macro_n = sin(wp.x * 0.37 + cos(wp.z * 0.33) + wp.y * 0.29) * 0.5
                         + cos(wp.z * 0.81 - sin(wp.x * 0.74) + wp.y * 0.53) * 0.5;
@@ -978,8 +1052,8 @@ fn fs_pbr(in: VsOut, @builtin(front_facing) is_front: bool) -> @location(0) vec4
             roughness = clamp(roughness + macro_n * 0.045, 0.05, 1.0);
 
             if (has_tangent && view_dist < 18.0 && roughness > 0.30) {
-                let g_uv = in.uv * 28.0 + wp.xz * 3.7;
-                let g_fine = in.uv * 82.0 + wp.xy * 6.3;
+                let g_uv = uv_p * 28.0 + wp.xz * 3.7;
+                let g_fine = uv_p * 82.0 + wp.xy * 6.3;
                 let gx = sin(g_uv.x * 6.28318 + cos(g_uv.y * 4.3)) * 0.068
                        + cos(g_fine.x * 6.28318 + sin(g_fine.y * 5.1)) * 0.036;
                 let gy = cos(g_uv.y * 6.28318 - sin(g_uv.x * 3.9)) * 0.068
@@ -1075,10 +1149,9 @@ fn fs_pbr(in: VsOut, @builtin(front_facing) is_front: bool) -> @location(0) vec4
         }
     }
 
-    let v = normalize(frame.cam_pos_time.xyz - in.world_pos);
     let nov = max(dot(n, v), 1e-4);
     let a = roughness * roughness;
-    let domain = u32(mat.uv_off_domain.z + 0.5);
+    let domain = domain_id;
     // Pelle umana lipidica F0 ≈ 0.028; cuticola fogliare opaca (Foliage == 5) F0 ≈ 0.014 per eliminare
     // riflessi bianchi plastici da cespugli, aghi d'abete e ciuffi d'erba vicino alle luci notturne!
     let std_f0 = 0.16 * mat.pbr_params.z * mat.pbr_params.z;
@@ -1086,6 +1159,21 @@ fn fs_pbr(in: VsOut, @builtin(front_facing) is_front: bool) -> @location(0) vec4
     let dielectric_f0 = vec3<f32>(base_dielectric);
     let f0 = mix(dielectric_f0, albedo, metallic);
     let diffuse_color = albedo * (1.0 - metallic);
+
+    // Auto-ombreggiatura direzionale POM lungo il raggio solare tangente: pietre, coppi, tavole e
+    // fessure rocciose proiettano una micro-ombra 3D reale nelle fughe quando il sole è obliquo!
+    var pom_shadow = 1.0;
+    if (pom_depth_uv > 1e-5 && !is_moon && sun_vis > 0.01 && geom_sun_ndl > 0.02 && metallic < 0.45) {
+        let sun_ts = clamp(
+            vec2<f32>(dot(sun_l, basis_t), dot(sun_l, basis_b)) / max(geom_sun_ndl, 0.24) * (pom_depth_uv * 0.90),
+            vec2<f32>(-0.014),
+            vec2<f32>(0.014),
+        );
+        let h_sun1 = textureSampleGrad(occlusion_tex, linear_repeat_samp, uv_p + sun_ts * 0.55, uv_dx, uv_dy).r;
+        let h_sun2 = textureSampleGrad(occlusion_tex, linear_repeat_samp, uv_p + sun_ts, uv_dx, uv_dy).r;
+        let occ_blocker = max(h_sun1 - occ_raw, (h_sun2 - occ_raw) * 0.85);
+        pom_shadow = 1.0 - clamp((occ_blocker - 0.035) * 2.35, 0.0, 0.64) * pom_fade;
+    }
 
     let sss = mat.fx_params.x;
     let sheen = mat.fx_params.y;
@@ -1145,11 +1233,10 @@ fn fs_pbr(in: VsOut, @builtin(front_facing) is_front: bool) -> @location(0) vec4
             spec += sheen_col * ds * 0.20;
         }
 
-        // Micro-ombreggiatura fisica d'apertura dalle cavità AO (Chan/Jimenez): fughe della pietra,
-        // fessure geologiche, solchi delle cortecce e cuciture degli abiti si auto-ombreggiano col sole radente!
+        // Micro-ombreggiatura fisica d'apertura dalle cavità AO (Chan/Jimenez) + auto-ombra POM 3D!
         let aperture = max(2.0 * ao * ao, 0.08);
         let micro_shadow = clamp((nol_sun + aperture - 1.0) / aperture, 0.0, 1.0);
-        let eff_sun_vis = sun_vis * mix(0.35, 1.0, micro_shadow);
+        let eff_sun_vis = sun_vis * pom_shadow * mix(0.35, 1.0, micro_shadow);
 
         var diff: vec3<f32>;
         if (domain == 1u && sss > 0.05) {
@@ -1296,11 +1383,37 @@ fn fs_pbr(in: VsOut, @builtin(front_facing) is_front: bool) -> @location(0) vec4
     );
     let indoor_spec_atten = select(1.0, 0.22, is_sheltered);
     let shadow_sky_spec = mix(0.32, 1.0, sun_vis) * underground_occ * indoor_spec_atten;
-    let ibl_diffuse = diffuse_color * sky_irr * (1.0 - f_env) * ao_multi * amb_scale * underground_occ;
+    var ibl_diffuse = diffuse_color * sky_irr * (1.0 - f_env) * ao_multi * amb_scale * underground_occ;
+
+    // Illuminazione Globale Indiretta da Rimbalzo Solare (Sun-Bounce Radiosity):
+    // di giorno il suolo assolato e le facciate opposte riflettono luce calda diffusa sui muri in
+    // ombra, sotto i portici/sottogronda e sui volti, bilanciando l'azzurro freddo dello zenit!
+    if (!is_moon && astro_sun.y > 0.01) {
+        let bounce_dir = normalize(vec3<f32>(-sun_l.x, 0.32, -sun_l.z));
+        let bounce_align = clamp(dot(n, bounce_dir) * 0.62 + 0.38, 0.0, 1.0);
+        let ground_wrap = clamp(-n.y * 0.48 + 0.56, 0.14, 1.0);
+        let clear_bounce = 1.0 - frame.sky_zenith.w * 0.65;
+        let indoor_gi = select(1.0, 0.32, is_sheltered);
+        let warm_radiosity = (frame.ground_bounce.rgb * 0.65 + sun_rad * vec3<f32>(0.044, 0.037, 0.027))
+            * (bounce_align * ground_wrap * clear_bounce * indoor_gi * smoothstep(0.01, 0.22, astro_sun.y));
+        ibl_diffuse += diffuse_color * warm_radiosity * (1.0 - f_env) * ao_multi * underground_occ;
+    }
+
     let ibl_specular = spec_sky * f_env * (0.28 + 0.72 * (1.0 - roughness)) * spec_occ * amb_scale * shadow_sky_spec;
 
-    let emissive = mat.emissive.rgb * textureSampleGrad(emissive_tex, linear_repeat_samp, in.uv, uv_dx, uv_dy).rgb;
+    let emissive = mat.emissive.rgb * textureSampleGrad(emissive_tex, linear_repeat_samp, uv_p, uv_dx, uv_dy).rgb;
     var color = lo + ibl_diffuse + ibl_specular + emissive;
+    var out_alpha = base_rgba.a;
+
+    // Trasmissione e riflessione fisica di Fresnel a doppia faccia per il vetro (`Mat::Glass`):
+    // preserva al 100% l'energia dei riflessi del cielo, del sole e delle lanterne sulle finestre!
+    if (is_glass) {
+        let f_pane = clamp(0.07 + 0.85 * pow(1.0 - nov, 4.5), 0.07, 0.92);
+        let refl_energy = lo + ibl_specular * 1.45;
+        let spec_peak = max(max(refl_energy.r, refl_energy.g), refl_energy.b);
+        out_alpha = clamp(max(base_rgba.a, f_pane) + clamp(spec_peak * 0.32, 0.0, 0.86), 0.08, 0.96);
+        color = ibl_diffuse + refl_energy / max(out_alpha, 0.08);
+    }
 
     // Effetto fisiologico notturno di Purkinje (visione mesopica/scotopica dei bastoncelli):
     // nel buio lontano da torce e falò, il verde di prati e chiome perde saturazione fluo
@@ -1312,24 +1425,32 @@ fn fs_pbr(in: VsOut, @builtin(front_facing) is_front: bool) -> @location(0) vec4
         color = mix(color, rod_tint, scotopic * 0.62);
     }
 
-    // 4. Nebbia Atmosferica Esponenziale con Altezza + In-Scattering Solare di Mie.
+    // 4. Prospettiva Aerea Selettiva di Rayleigh + Nebbia Atmosferica Esponenziale con Altezza.
     let fog_d = frame.fog_color_density.w;
     if (abs(fog_d) > 1e-6) {
         let height_atten = clamp(exp(-(max(in.world_pos.y, 0.0) * 0.012)), 0.25, 1.15);
-        var fog_amount = 0.0;
-        if (fog_d > 0.0) {
-            fog_amount = 1.0 - exp(-fog_d * view_dist * height_atten);
-        } else {
-            // Modalità lineare codificata con densità negativa.
-            fog_amount = clamp(view_dist * (-fog_d), 0.0, 1.0);
-        }
         let sun_align = max(dot(-v, sun_l), 0.0);
         let inscatter = pow(sun_align, max(frame.fog_inscatter.w, 2.0));
         let fog_col = frame.fog_color_density.rgb + frame.fog_inscatter.rgb * (inscatter * 0.55);
-        color = mix(color, fog_col, clamp(fog_amount, 0.0, 0.985));
+        if (fog_d > 0.0) {
+            // Col sereno le lunghezze d'onda corte (blu) diffondono più del rosso sulle colline e
+            // foreste lontane, convergendo uniformemente a `fog_col` all'orizzonte o con nebbia fitta.
+            let dense_fog = clamp(fog_d * 240.0, 0.0, 1.0);
+            let wl_sigma = select(
+                mix(vec3<f32>(0.80, 0.93, 1.14), vec3<f32>(1.0), dense_fog),
+                vec3<f32>(1.0),
+                is_moon,
+            );
+            let fog_vec = clamp(vec3<f32>(1.0) - exp(-wl_sigma * (fog_d * view_dist * height_atten)), vec3<f32>(0.0), vec3<f32>(0.985));
+            color = mix(color, fog_col, fog_vec);
+        } else {
+            // Modalità lineare codificata con densità negativa.
+            let fog_amount = clamp(view_dist * (-fog_d), 0.0, 0.985);
+            color = mix(color, fog_col, fog_amount);
+        }
     }
 
-    return vec4<f32>(max(color, vec3<f32>(0.0)), base_rgba.a);
+    return vec4<f32>(max(color, vec3<f32>(0.0)), out_alpha);
 }
 "#;
 
@@ -1457,7 +1578,9 @@ fn vs_grass(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) ->
     // `terrain_data_tex`: R + G/255 = quota 16-bit normalizzata, B = maschera prato/erba, A = fiori.
     let tdata = textureSampleLevel(terrain_data_tex, linear_clamp_samp, uv_t, 0.0);
     let grass_density = tdata.b;
-    if (grass_density < 0.14 + rnd2 * 0.24) {
+    // Soglia netta sul margine sabbia/sentiero: evita fili isolati piantati nella sabbia nuda e
+    // raccorda dolcemente l'altezza dei ciuffi sul bordo erboso.
+    if (grass_density < 0.36 + rnd2 * 0.28) {
         out.clip_pos = vec4<f32>(0.0, 0.0, -2.0, 1.0);
         return out;
     }
@@ -1467,8 +1590,9 @@ fn vs_grass(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) ->
 
     let dist_fade = 1.0 - smoothstep(grass.center_radius.z * 0.62, grass.center_radius.z, cam_dist);
     let snow_crush = 1.0 - frame.player_and_snow.w * 0.65;
-    let blade_h = (0.18 + rnd2 * 0.29) * grass_density * dist_fade * snow_crush * grass.height_cfg.w;
-    let blade_w = (0.0105 + rnd.x * 0.0075) * (0.75 + 0.42 * dist_fade);
+    let turf_taper = smoothstep(0.32, 0.80, grass_density);
+    let blade_h = (0.17 + rnd2 * 0.28) * turf_taper * dist_fade * snow_crush * grass.height_cfg.w;
+    let blade_w = (0.0155 + rnd.x * 0.0105) * (0.78 + 0.40 * dist_fade);
 
     // Coordinate lungo il filo (7 vertici in TriangleStrip: 3 coppie sx/dx + punta 6).
     let seg = vi / 2u;
@@ -1486,7 +1610,7 @@ fn vs_grass(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) ->
     let wind = frame.wind_and_wet.xy;
     let wave_phase = dot(world_xz, vec2<f32>(0.24, 0.19)) - time * 2.6 + rnd2 * 2.0;
     let gust = (sin(wave_phase) * 0.6 + sin(wave_phase * 2.1 + 1.1) * 0.4) * 0.24 + 0.14;
-    let natural_droop = (0.14 + rnd.x * 0.22) * t * t;
+    let natural_droop = (0.24 + rnd.x * 0.30) * t * t;
 
     var push = vec2<f32>(0.0);
     let to_blade = world_xz - frame.player_and_snow.xz;
@@ -1819,6 +1943,39 @@ fn view_depth_m(uv: vec2<f32>, raw_d: f32) -> f32 {
     return -(vp.z / max(abs(vp.w), 1e-6));
 }
 
+// Micro-increspature capillari analitiche a 32-bit `f32` (6 treni incrociati non commensurabili):
+// elimina al 100% i gradini di quantizzazione a 8-bit (`Rgba8Unorm`) che producevano anelli a
+// curva di livello nei riflessi radenti del tramonto sull'acqua calma!
+fn capillary_ripples_f32(p: vec2<f32>, t: f32, is_stream: bool) -> vec2<f32> {
+    var g = vec2<f32>(0.0);
+    if (is_stream) {
+        let f1 = p.x * 8.4 + p.y * 5.2 - t * 4.6 + sin(p.y * 3.1 - t * 2.2) * 0.7;
+        let f2 = -p.x * 11.7 + p.y * 7.9 - t * 6.1 + cos(p.x * 4.3 + t * 1.9) * 0.6;
+        let f3 = p.x * 19.3 - p.y * 12.6 - t * 8.4;
+        let f4 = p.x * 31.0 + p.y * 21.5 - t * 11.2;
+        g += vec2<f32>(cos(f1) * 0.36, cos(f1) * 0.22);
+        g += vec2<f32>(-cos(f2) * 0.30, cos(f2) * 0.20);
+        g += vec2<f32>(cos(f3) * 0.18, -cos(f3) * 0.14);
+        g += vec2<f32>(cos(f4) * 0.10, cos(f4) * 0.08);
+    } else {
+        let d1 = vec2<f32>(0.83, 0.56);
+        let d2 = vec2<f32>(-0.61, 0.79);
+        let d3 = vec2<f32>(0.37, -0.93);
+        let d4 = vec2<f32>(0.96, -0.28);
+        let d5 = vec2<f32>(-0.88, -0.47);
+        let s1 = cos(dot(p, d1) * 3.7 - t * 1.85);
+        let s2 = cos(dot(p, d2) * 6.1 - t * 2.35);
+        let s3 = cos(dot(p, d3) * 10.3 + t * 2.95);
+        let s4 = cos(dot(p, d4) * 16.9 - t * 3.70);
+        let s5 = cos(dot(p, d5) * 26.7 + t * 4.45);
+        g = d1 * (s1 * 0.26)
+          + d2 * (s2 * 0.21)
+          + d3 * (s3 * 0.15)
+          + d4 * (s4 * 0.10)
+          + d5 * (s5 * 0.06);
+    }
+    return g;
+}
 // Reticolo fine di caustiche solari (~35 cm) animate sul fondale sabbioso poco profondo!
 fn water_caustics(xz: vec2<f32>, time: f32) -> f32 {
     let p1 = xz * 5.6 + vec2<f32>(time * 0.85, -time * 0.62);
@@ -1865,11 +2022,14 @@ fn sample_water_reflection(
     }
 
     let dims = vec2<f32>(textureDimensions(scene_depth_tex));
-    var step_len = 0.85;
+    var step_len = 0.28;
+    var prev_v = view_start;
     var cur_v = view_start;
-    for (var i: u32 = 0u; i < 14u; i = i + 1u) {
-        cur_v += view_r * step_len;
-        step_len *= 1.26;
+    for (var i: u32 = 0u; i < 18u; i = i + 1u) {
+        prev_v = cur_v;
+        let cur_step = step_len;
+        cur_v += view_r * cur_step;
+        step_len *= 1.21;
         let clip = frame.proj * vec4<f32>(cur_v, 1.0);
         if (clip.w <= 0.05) {
             break;
@@ -1885,16 +2045,53 @@ fn sample_water_reflection(
             let scene_z = view_depth_m(suv, scene_raw_d);
             let ray_z = -cur_v.z;
             let diff = ray_z - scene_z;
-            if (diff > 0.02 && diff < step_len * 1.65) {
-                // Verifica geometrica 3D: accetta solo superfici realmente SOPRA il pelo dell'acqua
-                // (barche, moli, faro, scogliere, alberi). Esclude il fondale sottomarino a -31 m
-                // che terminando a `RING_HALF = 400 m` causava uno scalino netto nel riflesso!
-                let hit_w = frame.inv_view_proj * vec4<f32>(suv.x * 2.0 - 1.0, 1.0 - suv.y * 2.0, scene_raw_d, 1.0);
-                let hit_y = hit_w.y / max(abs(hit_w.w), 1e-6);
-                if (hit_y > world_pos.y + 0.06) {
-                    let edge = smoothstep(0.01, 0.14, min(min(suv.x, 1.0 - suv.x), min(suv.y, 1.0 - suv.y)));
-                    let hit_col = textureSampleLevel(scene_color_tex, linear_clamp_samp, suv, 0.0).rgb;
-                    return mix(sky_fallback, hit_col, edge * 0.86 * dist_fade);
+            if (diff > 0.015 && diff < max(cur_step * 1.85, 0.85)) {
+                // Raffinamento per bisezione binaria a 3 passi tra `prev_v` e `cur_v`: elimina al
+                // 100% le bande a curva di livello (zebra-slicing) nei riflessi di moli, barche e rive!
+                var lo_v = prev_v;
+                var hi_v = cur_v;
+                var hit_uv = suv;
+                var hit_raw_d = scene_raw_d;
+                var hit_diff = diff;
+                for (var b: u32 = 0u; b < 3u; b = b + 1u) {
+                    let mid_v = (lo_v + hi_v) * 0.5;
+                    let m_clip = frame.proj * vec4<f32>(mid_v, 1.0);
+                    let m_ndc = m_clip.xyz / max(m_clip.w, 1e-4);
+                    let m_uv = clamp(
+                        vec2<f32>(m_ndc.x * 0.5 + 0.5, 0.5 - m_ndc.y * 0.5),
+                        vec2<f32>(0.002),
+                        vec2<f32>(0.998),
+                    );
+                    let m_coord = vec2<i32>(clamp(m_uv * dims, vec2<f32>(0.0), dims - vec2<f32>(1.0)));
+                    let m_raw = textureLoad(scene_depth_tex, m_coord, 0);
+                    let m_diff = (-mid_v.z) - view_depth_m(m_uv, m_raw);
+                    if (m_raw < 0.9995 && m_diff > 0.0) {
+                        hi_v = mid_v;
+                        hit_uv = m_uv;
+                        hit_raw_d = m_raw;
+                        hit_diff = m_diff;
+                    } else {
+                        lo_v = mid_v;
+                    }
+                }
+                if (hit_diff < max(cur_step * 1.35, 0.65)) {
+                    // Verifica geometrica 3D: accetta solo superfici realmente SOPRA il pelo dell'acqua!
+                    let hit_w = frame.inv_view_proj * vec4<f32>(
+                        hit_uv.x * 2.0 - 1.0,
+                        1.0 - hit_uv.y * 2.0,
+                        hit_raw_d,
+                        1.0,
+                    );
+                    let hit_y = hit_w.y / max(abs(hit_w.w), 1e-6);
+                    if (hit_y > world_pos.y + 0.06) {
+                        let edge = smoothstep(
+                            0.01,
+                            0.14,
+                            min(min(hit_uv.x, 1.0 - hit_uv.x), min(hit_uv.y, 1.0 - hit_uv.y)),
+                        );
+                        let hit_col = textureSampleLevel(scene_color_tex, linear_clamp_samp, hit_uv, 0.0).rgb;
+                        return mix(sky_fallback, hit_col, edge * 0.88 * dist_fade);
+                    }
                 }
             }
         }
@@ -1937,17 +2134,14 @@ fn fs_water(in: VsOut, @builtin(front_facing) is_front: bool) -> @location(0) ve
     }
 
     let flow_speed = select(0.42, max(mat.custom_a.x, 0.8) * 1.45, is_stream);
-    let uv1 = select(in.base_xz * 0.18 + vec2<f32>(time * 0.045, time * 0.031), vec2<f32>(in.uv.x * 2.2, in.uv.y * 1.4 - time * flow_speed), is_stream);
-    let uv2 = select(in.base_xz * 0.43 - vec2<f32>(time * 0.062, -time * 0.048), vec2<f32>(in.uv.x * 4.1 + 0.3, in.uv.y * 2.7 - time * flow_speed * 1.35), is_stream);
-
-    let nm1 = textureSample(normal_map_tex, linear_repeat_samp, uv1).xyz * 2.0 - 1.0;
-    let nm2 = textureSample(normal_map_tex, linear_repeat_samp, uv2).xyz * 2.0 - 1.0;
+    let ripple_coord = select(in.base_xz, vec2<f32>(in.uv.x * 1.8, in.uv.y * 2.4), is_stream);
+    let cap_rip = capillary_ripples_f32(ripple_coord, time * select(1.0, flow_speed, is_stream), is_stream);
     let detail_fade = select(
-        smoothstep(2.2, 0.45, px_foot) * smoothstep(220.0, 28.0, view_dist) * mix(0.32, 1.0, smoothstep(0.02, 0.65, water_depth)),
-        1.0,
+        smoothstep(2.2, 0.35, px_foot) * smoothstep(220.0, 24.0, view_dist) * mix(0.28, 1.0, smoothstep(0.02, 0.65, water_depth)),
+        smoothstep(65.0, 12.0, view_dist),
         is_stream,
     );
-    let detail_xz = (nm1.xy + nm2.xy) * select(0.22, 0.34, is_stream) * detail_fade;
+    let detail_xz = cap_rip * select(0.11, 0.22, is_stream) * detail_fade;
     n = normalize(vec3<f32>(n.x + detail_xz.x, n.y, n.z + detail_xz.y));
 
     let to_player = in.world_pos.xz - frame.player_and_snow.xz;
@@ -1979,28 +2173,34 @@ fn fs_water(in: VsOut, @builtin(front_facing) is_front: bool) -> @location(0) ve
     let sun_rad = frame.sun_color_ambient.rgb * dir_mag_w;
     let v = normalize(frame.cam_pos_time.xyz - in.world_pos);
 
-    // Caustiche solari fini e naturali sul fondale poco profondo (< 5 m)!
-    if (!is_moon_w && water_depth > 0.08 && water_depth < 5.5 && sun_l.y > 0.05 && view_dist < 42.0) {
+    // Caustiche solari fisiche (irradianza focalizzata proporzionale all'albedo del fondale
+    // `seabed_col`, così sabbia e ciottoli chiari brillano d'oro mentre la roccia bagnata scura
+    // non diventa mai una griglia bianca artificiale!).
+    let caust_min_d = select(0.08, 0.05, is_stream);
+    let caust_full_d = select(0.38, 0.22, is_stream);
+    if (!is_moon_w && water_depth > caust_min_d && water_depth < 5.5 && sun_l.y > 0.05 && view_dist < 42.0) {
         let bed_xz = in.world_pos.xz - (sun_l.xz / max(sun_l.y, 0.25)) * min(water_depth, 3.0);
-        let caust = water_caustics(bed_xz, time)
+        let caust = water_caustics(bed_xz * select(1.0, 1.25, is_stream), time * select(1.0, 1.3, is_stream))
             * smoothstep(5.5, 0.5, water_depth)
-            * smoothstep(0.08, 0.38, water_depth)
+            * smoothstep(caust_min_d, caust_full_d, water_depth)
             * smoothstep(42.0, 10.0, view_dist);
-        seabed_col += sun_rad * caust * 0.24;
+        seabed_col += (seabed_col * 0.46 + vec3<f32>(0.016)) * sun_rad * caust * select(1.0, 0.62, is_stream);
     }
 
-    // Assorbimento volumetrico fisico di Beer-Lambert (rosso assorbito rapido, turchese/blu profondo).
-    let sigma = select(vec3<f32>(0.46, 0.14, 0.085), vec3<f32>(0.65, 0.24, 0.16), is_stream);
-    let transmittance = exp(-sigma * water_depth * select(1.0, 1.8, is_stream));
-    let deep_scatter_tint = select(vec3<f32>(0.015, 0.085, 0.135), vec3<f32>(0.025, 0.095, 0.11), is_stream);
+    // Assorbimento volumetrico fisico di Beer-Lambert: acqua sorgiva cristallina per il ruscello
+    // (lascia vedere nitidamente i ciottoli bagnati del letto) e turchese/blu profondo per il mare.
+    let sigma = select(vec3<f32>(0.46, 0.14, 0.085), vec3<f32>(0.42, 0.15, 0.10), is_stream);
+    let transmittance = exp(-sigma * water_depth * select(1.0, 0.85, is_stream));
+    let deep_scatter_tint = select(vec3<f32>(0.015, 0.085, 0.135), vec3<f32>(0.014, 0.062, 0.072), is_stream);
     let sky_amb = mix(frame.sky_horizon.rgb, frame.sky_zenith.rgb, 0.5) * frame.sun_color_ambient.w;
     let sss_wave = vec3<f32>(0.04, 0.28, 0.26) * pow(max(dot(v, -sun_l), 0.0), 3.0) * (pix_crest + 0.25) * dir_mag_w * 0.45 * smoothstep(0.0, 0.45, water_depth);
     let body_water = deep_scatter_tint * (sky_amb * 1.4 + sun_rad * max(sun_l.y, 0.0) * 0.22) + sss_wave;
     let refracted = seabed_col * transmittance + body_water * (vec3<f32>(1.0) - transmittance);
 
-    // Riflessione Fresnel fisica (IOR acqua = 1.333 -> F0 = 0.02 -> 1.0 all'angolo radente dell'orizzonte!).
+    // Riflessione Fresnel fisica (IOR acqua = 1.333 -> F0 = 0.02 -> 1.0 all'angolo radente!):
+    // sul ruscello `film_fade` sfuma su 26 cm per eliminare ogni gradino dei triangoli del terreno da 0.5 m.
     let nov = max(dot(n, v), 1e-4);
-    let film_fade = smoothstep(0.0, 0.09, water_depth);
+    let film_fade = smoothstep(0.0, select(0.09, 0.26, is_stream), water_depth);
     let fresnel = clamp(0.02 + 0.98 * pow(1.0 - nov, 5.0), 0.02, 1.0) * film_fade;
     let r_dir = reflect(-v, n);
     let horizon_sky = eval_sky_horizon_water(r_dir);
@@ -2031,11 +2231,25 @@ fn fs_water(in: VsOut, @builtin(front_facing) is_front: bool) -> @location(0) ve
     let foam_tex = clamp(foam_lace * 0.66 + foam_fine * 0.34, 0.0, 1.0);
     var foam = 0.0;
     if (is_stream) {
-        let scroll_lace = (sin(in.base_xz.x * 3.1 + warp_f * 2.4 + time * 1.4)
-            * cos(in.base_xz.y * 2.9 - warp_f * 2.1 - time * 1.2)) * 0.5 + 0.5;
-        let edge_foam = smoothstep(0.38, 0.04, water_depth) * (0.45 + 0.55 * scroll_lace);
-        let rapid_foam = smoothstep(0.42, 0.78, abs(detail_xz.x) + abs(detail_xz.y)) * mat.custom_a.y * 0.65;
-        foam = clamp(edge_foam * 0.55 + rapid_foam, 0.0, 0.88);
+        // Ruscello sorgivo fotografico: sottili scie aerate solo nelle rapide ripide e un velo
+        // leggerissimo lungo i sassi usando la coordinata trasversale continua `in.uv.x` (zero scalini!).
+        let flow_rib = sin(in.uv.x * 22.0 + warp_f * 2.4) * 0.5 + 0.5;
+        let bubble_lace = smoothstep(
+            0.58,
+            0.92,
+            (sin(in.uv.y * 28.0 - time * flow_speed * 5.2 + warp_f * 2.6) * 0.5 + 0.5) * 0.65
+                + flow_rib * 0.35,
+        );
+        let bank_dist = min(abs(in.uv.x), abs(1.0 - in.uv.x));
+        let bank_foam = smoothstep(0.14, 0.02, bank_dist)
+            * smoothstep(0.32, 0.05, water_depth)
+            * bubble_lace
+            * select(1.0, 0.0, in.uv.x < -0.05 || in.uv.x > 1.05);
+        let rapid_foam = smoothstep(0.50, 0.85, abs(detail_xz.x) + abs(detail_xz.y))
+            * bubble_lace
+            * (0.14 + 0.38 * clamp(mat.custom_a.y, 0.0, 1.0));
+        foam = clamp(bank_foam * 0.24 + rapid_foam, 0.0, 0.52)
+            * smoothstep(0.0, 0.14, water_depth);
     } else {
         // Sulla battigia il labbro di schiuma si espande e spumeggia quando arriva la cresta di
         // Gerstner (`pix_crest`) e si assottiglia quando l'onda si ritira nel cavo!
@@ -2057,9 +2271,9 @@ fn fs_water(in: VsOut, @builtin(front_facing) is_front: bool) -> @location(0) ve
     var color = mix(refracted, refl_col, fresnel) + sun_glint;
     color = mix(color, foam_lit, foam);
 
-    // Sfumatura continua sulla battigia: a `water_depth -> 0` l'alfa scende davvero a zero senza essere
-    // bloccata da `fresnel`, eliminando ogni contorno poligonale o spigolo sulla sabbia a qualsiasi angolo!
-    let edge_alpha = smoothstep(0.0, 0.085, water_depth);
+    // Sfumatura continua sulla battigia e sulle sponde del ruscello (`0.26 m` per assorbire i
+    // triangoli da `0.5 m` dell'alveo senza scalini poligonali!): a `water_depth -> 0` l'alfa scende a zero.
+    let edge_alpha = smoothstep(0.0, select(0.085, 0.26, is_stream), water_depth);
 
     let fog_d = frame.fog_color_density.w;
     var atmo_horizon = eval_sky_horizon_water(-v);

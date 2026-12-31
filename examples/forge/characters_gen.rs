@@ -1712,6 +1712,25 @@ fn build_head_mesh(spec: &CharSpec) -> SkinnedMeshBuf {
                 let sx_sign = if p.x >= 0.0 { 1.0f32 } else { -1.0f32 };
                 let front_mask = smoothstep_f(-0.08, 0.28, ct);
 
+                // Zone cromatiche dermatologiche umane reali (fronte dorata, fascia malare-nasale
+                // vascolarizzata calda, terzo inferiore mandibolare leggermente olivastro/follicolare)
+                // + micro-occlusione ambientale anatomica nelle pieghe del viso!
+                let zone_forehead = smoothstep_f(1.616, 1.665, y) * front_mask;
+                let zone_midface = (-(((y - 1.592) / 0.026).powi(2))).exp() * front_mask;
+                let zone_lower = smoothstep_f(1.566, 1.520, y) * front_mask;
+                tint = tint.lerp(Vec3::new(1.018, 0.996, 0.960), zone_forehead * 0.32);
+                tint = tint.lerp(Vec3::new(1.024, 0.952, 0.938), zone_midface * 0.24);
+                tint = tint.lerp(
+                    Vec3::new(0.958, 0.972, 0.984),
+                    zone_lower * if spec.female { 0.10 } else { 0.24 },
+                );
+                // Ombra morbida retro-auricolare e all'attaccatura del cuoio capelluto/colletto.
+                let retro_ear_ao = (-(((ax - 0.074) / 0.016).powi(2))
+                    - (((y - 1.585) / 0.036).powi(2))
+                    - (((p.z + 0.018) / 0.022).powi(2)))
+                .exp();
+                tint *= 1.0 - retro_ear_ao * 0.16;
+
                 // Angolo mandibolare (gonion) e linea della mascella ben definita.
                 let gonion = (-(((y - 1.536) / 0.018).powi(2)) - (((p.z - 0.018) / 0.028).powi(2)))
                     .exp()
@@ -1868,10 +1887,15 @@ fn build_head_mesh(spec: &CharSpec) -> SkinnedMeshBuf {
                         p.y += nostril * 0.0022;
                         tint *= 1.0 - nostril * 0.68;
 
-                        // Leggero calore rosato sottocutaneo sulla punta e sulle ali del naso (SSS).
+                        // Leggero calore rosato sottocutaneo sulla punta e sulle ali del naso (SSS)
+                        // + ombra ambientale morbida subnasale proiettata dalla base del naso sul labbro superiore!
                         let tip_warm =
                             (-(((y - 1.576) / 0.009).powi(2)) - ((ax / 0.015).powi(2))).exp();
                         tint = tint.lerp(Vec3::new(1.02, 0.91, 0.89), tip_warm * 0.22);
+                        let subnasale_ao = (-(((y - 1.564) / 0.0055).powi(2))
+                            - ((ax / (0.0135 * nw)).powi(2)))
+                        .exp();
+                        tint *= 1.0 - subnasale_ao * 0.22;
                     }
                 }
 
@@ -1933,7 +1957,9 @@ fn build_head_mesh(spec: &CharSpec) -> SkinnedMeshBuf {
                         Vec3::new(0.78, 0.58, 0.56)
                     };
                     tint = tint.lerp(lip_col, vermilion * 0.82);
-                    tint *= 1.0 - lip_cleft * 0.44 - corner_tuck * 0.24;
+                    let mentolabial_ao =
+                        (-(((y - 1.531) / 0.0050).powi(2)) - ((ax / 0.016).powi(2))).exp();
+                    tint *= 1.0 - lip_cleft * 0.46 - corner_tuck * 0.28 - mentolabial_ao * 0.16;
                 }
 
                 // Ombra leggera di barba di due giorni sul protagonista maschile.
@@ -3463,8 +3489,17 @@ fn build_tunic_mesh(spec: &CharSpec) -> SkinnedMeshBuf {
             } else {
                 fold_profile
             };
-            // Sfumatura naturale d'ombra sotto il punto vita / cintura (`y ~ 1.02`) per dare profondità alle pieghe.
-            let waist_ao = 1.0 - (-((y - 1.01) * 16.0).powi(2)).exp() * 0.12;
+            // Occlusione ambientale sartoriale: punto vita sotto la cintura (`y ~ 1.01`), piega
+            // ascellare/sottospalla (`y ~ 1.38`) e patina naturale d'orlo vicino a terra (`y < 0.36`).
+            let waist_ao = 1.0
+                - (-((y - 1.01) * 16.0).powi(2)).exp() * 0.15
+                - (-((y - 1.37) * 14.0).powi(2)).exp() * 0.07;
+            let hem_patina = if spec.has_long_skirt_or_robe() {
+                1.0 - smoothstep_f(0.38, 0.22, y) * 0.12
+            } else {
+                1.0
+            };
+            let ring_sh = waist_ao * hem_patina;
             LoftRing {
                 center: Vec3::new(0.0, y, dz),
                 right: Vec3::X,
@@ -3472,7 +3507,7 @@ fn build_tunic_mesh(spec: &CharSpec) -> SkinnedMeshBuf {
                 rx,
                 rz,
                 skin: sk,
-                color: [waist_ao, waist_ao, waist_ao, 1.0],
+                color: [ring_sh, ring_sh * 0.995, ring_sh * 0.985, 1.0],
                 v_coord: (1.50 - y) * 1.6,
                 profile: prof,
             }
@@ -4766,14 +4801,19 @@ fn generate_character_textures(tex_dir: &Path) -> Result<(), String> {
             } else {
                 (wv * 0.74 + wu * 0.26) - ply_twist * wv
             };
-            let slub_x = tex_noise(u, v, 16, 160, 701) - 0.5;
-            let slub_y = tex_noise(u, v, 160, 16, 733) - 0.5;
-            let drape = (tex_noise(u, v, 8, 8, 761) - 0.5) * 0.11;
+            let slub_x = tex_noise(u, v, 14, 180, 701) - 0.5;
+            let slub_y = tex_noise(u, v, 180, 14, 733) - 0.5;
+            let drape = (tex_noise(u, v, 7, 7, 761) - 0.5) * 0.15;
+            let micro_crease =
+                (1.0 - (tex_noise(u + 0.23, v + 0.41, 22, 22, 773) * 2.0 - 1.0).abs()).powi(3)
+                    * 0.10;
             let fuzz = (tex_noise(u, v, 320, 320, 787) - 0.5) * 0.09;
-            let h = th * 0.52 + (slub_x + slub_y) * 0.17 + drape + fuzz;
+            let h = th * 0.52 + (slub_x + slub_y) * 0.20 + drape - micro_crease + fuzz;
             h_grid[y * SZ + x] = h;
-            let shade = (0.85 + 0.16 * th + (slub_x + slub_y) * 0.08 + drape * 0.65 + fuzz * 0.5)
-                .clamp(0.70, 1.0);
+            let shade = (0.84 + 0.17 * th + (slub_x + slub_y) * 0.09 + drape * 0.72
+                - micro_crease * 0.45
+                + fuzz * 0.5)
+                .clamp(0.68, 1.0);
             let b = (shade * 255.0) as u8;
             cloth.put_pixel(
                 x as u32,
@@ -4782,7 +4822,7 @@ fn generate_character_textures(tex_dir: &Path) -> Result<(), String> {
             );
         }
     }
-    write_normal_from_heights(&h_grid, SZ, 3.1, &mut cloth_nor);
+    write_normal_from_heights(&h_grid, SZ, 3.6, &mut cloth_nor);
     cloth
         .save(tex_dir.join("cloth_weave.png"))
         .map_err(|e| e.to_string())?;

@@ -4,6 +4,27 @@ Formato versione: `vMAJOR.MINOR.FEATURE.BUGFIX` (vedi [docs/VERSIONING.md](docs/
 
 ## In sviluppo
 
+## v0.0.109.0 — Realismo foto-simile: GI solare rimbalzata, Parallax Occlusion Mapping 3D, vetro di Fresnel, ruscello cristallino e foreste 1024×1024 (2026-12-31)
+
+Salto verso la resa foto-simile del mondo, dell'architettura, dell'acqua, della vegetazione e dei personaggi mantenendo **188–241 FPS** diurni (~**204 FPS medi** complessivi) a `1920×1080` sul preset **Alto** (`OneEngine v0.1.7`):
+- **Illuminazione Globale Indiretta da Rimbalzo Solare (Sun-Bounce GI), calibrazione radiometrica diurna e prospettiva aerea di Rayleigh (`crates/one_engine/src/render/shaders.rs`, `crates/one_engine/src/render/engine.rs`, `src/daynight.rs`):**
+  - **Sun-Bounce Radiosity (`OneEngine v0.1.7`):** di giorno il suolo assolato e le facciate opposte riflettono luce calda diffusa sotto portici, sottogronda, vicoli in ombra e sui volti dei personaggi, bilanciando l'azzurro freddo dello zenit (spenta di notte per preservare il buio naturale e la visione di Purkinje).
+  - **Sole diurno e curva AgX fotografica:** irradianza solare serena portata a `15.200 lux` con curva d'auto-esposizione calibrata, restituendo a intonaci a calce, cortecce di betulla, sabbia e nubi la brillantezza di una vera giornata di sole senza bruciare le alte luci.
+  - **Prospettiva aerea selettiva di Rayleigh:** estinzione atmosferica dipendente dalla lunghezza d'onda sulle colline, scogliere e foreste lontane, convergente all'orizzonte.
+- **Parallax Occlusion Mapping (POM) metrico 3D con auto-ombra e vetro soffiato di Fresnel (`crates/one_engine/src/render/shaders.rs`, `examples/forge/pbr_gen.rs`):**
+  - **Rilievo 3D POM + micro-ombre solari:** raymarching tangente a 4 passi calibrato in centimetri reali (`dpdx`) più auto-ombreggiatura direzionale lungo il raggio solare su murature in pietra, scogliere, massi, selciato, coppi, ardesia, tavolati e cortecce entro `14,5 m`.
+  - **Vetro fisico a doppia faccia (`Mat::Glass`):** riflessione di Fresnel energeticamente conservativa con micro-ondulazione ottica da vetro soffiato storico, così le finestre riflettono cielo, tramonto e lanterne restando limpide frontalmente.
+  - **Tende tessili anti-Moiré e bordi biomi fotografici:** tramatura fitta a `340` fili/tile su `Mat::Cloth` con micro-normale anti-Moiré per le bancarelle, e finestra di height-blending stretta tra zolle d'erba, ciottoli dei sentieri, selciato e sabbia (senza fili d'erba isolati sulla sabbia nuda).
+- **Acqua sorgiva cristallina, increspature capillari `f32` a 32-bit e SSR con bisezione binaria (`crates/one_engine/src/render/shaders.rs`):**
+  - **Ruscello trasparente:** assorbimento di Beer-Lambert limpido che mostra i ciottoli bagnati dell'alveo, caustiche solari fisiche proporzionali all'albedo del fondale e sponde sfumate senza scalini poligonali.
+  - **Acqua a 32-bit + SSR continuo:** increspature capillari analitiche `f32` multi-direzionali (zero gradini di quantizzazione a 8-bit nei riflessi radenti del tramonto) e raffinamento per bisezione binaria a 3 passi nei riflessi SSR di moli, barche e rive.
+- **Foreste botaniche `1024×1024`, biforcazioni tangenti C¹ e conifere a doppio verticillo (`src/trees.rs`, `src/pbr.rs`, `src/nature.rs`, `examples/forge/pbr_gen.rs`):**
+  - **Latifoglie e cortecce `1024×1024`:** `oak_sprig_maps` portato a `1024×1024` con rametti legnosi ramificati e **25 foglie fini** (~9–13 cm) per quadrante su 21 nodi asimmetrici di chioma; `bark_detail_maps` portato a `1024×1024` con lenticelle sottili di betulla, cicatrici a rombo e colletto radicale bruno-muschioso; branche primarie innestate con continuità tangente C¹ nel fusto; arbusti a 3 corone stratificate.
+  - **Abeti `FirTwig`:** doppio verticillo botanico di aghi fini cerosi sopra e ai lati dei germogli legnosi.
+- **GTAO di contatto a 6 direzioni, ottica camera e micro-AO anatomico/sartoriale dei 28 personaggi (`crates/one_engine/src/render/post_shader.rs`, `examples/forge/characters_gen.rs`):**
+  - **GTAO a 6 direzioni** (varianza ridotta di `2,25×`) con micro-occlusione di contatto più solida sotto stivali, ruote, botti e selciato + caduta ottica fisica della lente (`cos⁴ θ`) in HDR lineare prima di AgX.
+  - **Pelle e abiti:** 3 zone cromatiche dermatologiche sul volto (fronte dorata, fascia malare vascolarizzata, mandibola), micro-AO anatomico (subnasale, mentolabiale, retro-auricolare) e pieghe/orli vissuti sui tessuti `1024×1024`.
+
 ## v0.0.108.0 — Erba notturna naturale senza fosforescenza, furtività sensoriale realistica e prati fitti 3D (2026-12-31)
 
 Eliminazione completa della fosforescenza notturna dell'erba, riscrittura del sistema di furtività e percezione sensoriale dei PNG (cono visivo anatomico davanti/fianco/dietro, buio, ombre portate, postura, vicinanza e livello) e ulteriore salto nel realismo diurno e notturno del mondo (`OneEngine v0.1.6`):

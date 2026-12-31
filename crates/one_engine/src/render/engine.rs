@@ -3098,14 +3098,14 @@ pub(crate) fn render_frame(app: &mut App) {
             ([z[0], z[1], z[2]], [h[0], h[1], h[2]], [g[0], g[1], g[2]])
         } else {
             let z = Vec3::new(0.006, 0.011, 0.032)
-                .lerp(Vec3::new(0.085, 0.26, 0.72), day_t)
+                .lerp(Vec3::new(0.095, 0.30, 0.84), day_t)
                 .lerp(Vec3::new(0.14, 0.18, 0.44), dusk_t * 0.65);
             let h = Vec3::new(0.014, 0.022, 0.048)
-                .lerp(Vec3::new(0.42, 0.62, 0.88), day_t)
-                .lerp(Vec3::new(0.96, 0.46, 0.20), dusk_t * 0.85);
+                .lerp(Vec3::new(0.48, 0.69, 0.96), day_t)
+                .lerp(Vec3::new(0.98, 0.47, 0.21), dusk_t * 0.85);
             let g = Vec3::new(0.008, 0.010, 0.016)
-                .lerp(Vec3::new(0.16, 0.17, 0.14), day_t)
-                .lerp(Vec3::new(0.22, 0.13, 0.08), dusk_t * 0.55);
+                .lerp(Vec3::new(0.22, 0.21, 0.17), day_t)
+                .lerp(Vec3::new(0.26, 0.15, 0.09), dusk_t * 0.55);
             (z.to_array(), h.to_array(), g.to_array())
         };
 
@@ -4388,8 +4388,8 @@ pub(crate) fn render_frame(app: &mut App) {
             1.0
         } else {
             let scene_luma =
-                (scaled_sun_rad * sun_h.max(0.0) * 0.24 + amb_strength * 0.45).max(0.11);
-            (0.95 / scene_luma.powf(0.24)).clamp(0.76, 1.42)
+                (scaled_sun_rad * sun_h.max(0.0) * 0.19 + amb_strength * 0.44).max(0.11);
+            (0.98 / scene_luma.powf(0.22)).clamp(0.80, 1.40)
         };
         eng.smoothed_exposure += (target_exposure - eng.smoothed_exposure) * (dt * 2.4).min(1.0);
 
