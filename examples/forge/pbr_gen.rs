@@ -218,198 +218,244 @@ fn smoothstep(e0: f32, e1: f32, x: f32) -> f32 {
 fn sample_material(kind: PbrKind, u: f32, v: f32) -> Sample {
     match kind {
         PbrKind::Grass => {
-            // Prato naturale ad alta frequenza: micro-steli intrecciati, muschio umido, humus e paglia secca.
+            // Prato fotografico stratificato: 3 strati incrociati di lamine erbose, micro-trifoglio
+            // selvatico, muschio umido, humus scuro e steli secchi dorati con lucentezza rugiadosa.
             let macro_patch = fbm(u, v, 4, 4, 4, 1001);
             let moss_patch = fbm(u + 0.23, v + 0.41, 12, 12, 3, 1033);
-            let blades_a = ridged_fbm(u + v * 0.22, v, 64, 32, 3, 1061);
-            let blades_b = ridged_fbm(u, v - u * 0.28, 32, 64, 3, 1097);
-            let micro_tuft = grad_noise(u, v, 192, 192, 1123);
-            let blades = (blades_a * 0.55 + blades_b * 0.45) * 0.78 + micro_tuft * 0.22;
-            let soil_peek = smoothstep(0.38, 0.19, blades * 0.68 + macro_patch * 0.32);
+            let warp = (fbm(u, v, 16, 16, 2, 1049) - 0.5) * 0.035;
+            let blades_a = ridged_fbm(u + v * 0.24 + warp, v, 72, 32, 3, 1061);
+            let blades_b = ridged_fbm(u - warp, v - u * 0.28, 32, 72, 3, 1097);
+            let blades_c = ridged_fbm(u * 0.7 + v * 0.7, v * 0.7 - u * 0.7, 96, 48, 2, 1109);
+            let clover = smoothstep(0.74, 0.90, grad_noise(u + warp, v - warp, 96, 96, 1117))
+                * smoothstep(0.45, 0.72, moss_patch);
+            let micro_tuft = grad_noise(u, v, 256, 256, 1123);
+            let blades =
+                (blades_a * 0.42 + blades_b * 0.34 + blades_c * 0.24) * 0.80 + micro_tuft * 0.20;
+            let soil_peek = smoothstep(0.37, 0.18, blades * 0.68 + macro_patch * 0.32);
 
-            let deep_turf = Vec3::new(0.15, 0.24, 0.09);
-            let meadow_green = Vec3::new(0.25, 0.38, 0.14);
-            let dry_fescue = Vec3::new(0.40, 0.39, 0.20);
-            let humus = Vec3::new(0.21, 0.16, 0.11);
+            let deep_turf = Vec3::new(0.13, 0.22, 0.08);
+            let meadow_green = Vec3::new(0.24, 0.37, 0.13);
+            let clover_green = Vec3::new(0.20, 0.33, 0.14);
+            let dry_fescue = Vec3::new(0.42, 0.40, 0.21);
+            let humus = Vec3::new(0.19, 0.14, 0.10);
 
             let mut col = deep_turf.lerp(
                 meadow_green,
-                (blades * 0.70 + moss_patch * 0.30).clamp(0.0, 1.0),
+                (blades * 0.72 + moss_patch * 0.28).clamp(0.0, 1.0),
             );
-            col = col.lerp(dry_fescue, smoothstep(0.58, 0.88, macro_patch) * 0.34);
-            col = col.lerp(humus, soil_peek * 0.58);
-            col *= 0.92 + 0.16 * micro_tuft;
+            col = col.lerp(clover_green, clover * 0.48);
+            col = col.lerp(dry_fescue, smoothstep(0.56, 0.88, macro_patch) * 0.36);
+            col = col.lerp(humus, soil_peek * 0.62);
+            col *= 0.90 + 0.19 * micro_tuft;
 
-            let h = blades * 0.52 + moss_patch * 0.22 + micro_tuft * 0.16 + macro_patch * 0.10
-                - soil_peek * 0.20;
+            let h = blades * 0.54
+                + clover * 0.14
+                + moss_patch * 0.18
+                + micro_tuft * 0.14
+                + macro_patch * 0.08
+                - soil_peek * 0.22;
             Sample {
                 albedo: col,
                 alpha: 1.0,
                 height: h,
-                roughness: 0.80 + 0.12 * soil_peek - 0.07 * blades,
+                roughness: (0.78 + 0.14 * soil_peek - 0.10 * blades - 0.06 * clover)
+                    .clamp(0.58, 0.95),
                 metallic: 0.0,
-                cavity_ao: (0.74 + 0.26 * blades - 0.15 * soil_peek).clamp(0.46, 1.0),
+                cavity_ao: (0.70 + 0.30 * blades - 0.18 * soil_peek).clamp(0.42, 1.0),
             }
         }
         PbrKind::Sand => {
-            // Sabbia marina quarzosa fine con micro-increspature eoliche asimmetriche e granuli minerali.
-            let warp = (fbm(u, v, 5, 5, 3, 2003) - 0.5) * 0.055;
-            let phase = (v * 11.0 + warp * 12.0 + (u * TAU * 2.0).sin() * 0.22).fract();
-            // Profilo asimmetrico reale delle increspature di sabbia (pendio dolce sopravento, cresta netta sottovento).
-            let ripple = if phase < 0.72 {
-                smoothstep(0.0, 0.72, phase)
+            // Sabbia marina quarzosa fotografica: increspature eoliche/marine asimmetriche, micro-terrazze
+            // di risacca, cristalli scintillanti di quarzo/mica, granuli scuri di biotite e frammenti di conchiglia.
+            let warp = (fbm(u, v, 5, 5, 3, 2003) - 0.5) * 0.065;
+            let phase = (v * 11.0 + warp * 12.0 + (u * TAU * 2.0).sin() * 0.24).fract();
+            let ripple = if phase < 0.74 {
+                smoothstep(0.0, 0.74, phase)
             } else {
-                1.0 - smoothstep(0.72, 1.0, phase)
+                1.0 - smoothstep(0.74, 1.0, phase)
             };
-            let quartz_fine = grad_noise(u, v, 320, 320, 2029);
-            let mineral_dark = grad_noise(u, v, 256, 256, 2053);
-            let shells = (grad_noise(u, v, 160, 160, 2063) - 0.84).max(0.0) * 5.2;
+            let sub_ripple = ((v * 33.0 + warp * 24.0) * TAU).sin() * 0.5 + 0.5;
+            let quartz_fine = grad_noise(u, v, 384, 384, 2029);
+            let mica_sparkle = smoothstep(0.90, 0.985, grad_noise(u, v, 512, 512, 2039));
+            let mineral_dark = smoothstep(0.74, 0.96, grad_noise(u, v, 320, 320, 2053));
+            let shells = (grad_noise(u, v, 176, 176, 2063) - 0.83).max(0.0) * 5.4;
             let macro_dune = fbm(u, v, 6, 6, 4, 2089);
 
-            let dry_sand = Vec3::new(0.74, 0.67, 0.54);
-            let damp_trough = Vec3::new(0.61, 0.54, 0.42);
-            let shell_grain = Vec3::new(0.87, 0.84, 0.78);
+            let dry_sand = Vec3::new(0.75, 0.67, 0.53);
+            let damp_trough = Vec3::new(0.59, 0.52, 0.40);
+            let shell_grain = Vec3::new(0.89, 0.86, 0.80);
 
-            let mut col = damp_trough.lerp(dry_sand, ripple * 0.52 + macro_dune * 0.48);
-            col *= 0.93 + 0.14 * quartz_fine - 0.06 * smoothstep(0.72, 0.95, mineral_dark);
-            col = col.lerp(shell_grain, shells.clamp(0.0, 0.55));
+            let mut col = damp_trough.lerp(dry_sand, ripple * 0.54 + macro_dune * 0.46);
+            col *= 0.91 + 0.17 * quartz_fine - 0.09 * mineral_dark + 0.08 * mica_sparkle;
+            col = col.lerp(shell_grain, shells.clamp(0.0, 0.58));
 
-            let h = ripple * 0.38 + macro_dune * 0.32 + quartz_fine * 0.20 + shells * 0.10;
+            let h = ripple * 0.38
+                + sub_ripple * 0.06
+                + macro_dune * 0.28
+                + quartz_fine * 0.18
+                + shells * 0.10;
             Sample {
                 albedo: col,
                 alpha: 1.0,
                 height: h,
-                roughness: 0.74 + 0.13 * (1.0 - quartz_fine) - 0.12 * shells.min(1.0),
+                roughness: (0.76 + 0.12 * (1.0 - quartz_fine)
+                    - 0.14 * shells.min(1.0)
+                    - 0.36 * mica_sparkle)
+                    .clamp(0.32, 0.92),
                 metallic: 0.0,
-                cavity_ao: (0.88 + 0.12 * ripple).clamp(0.68, 1.0),
+                cavity_ao: (0.85 + 0.15 * ripple - 0.04 * mineral_dark).clamp(0.65, 1.0),
             }
         }
         PbrKind::Cobble => {
-            // Selciato storico europeo in sampietrini e ciottoli squadrati di porfido/granito/calcare
-            // a corsi leggermente arcuati, fughe strette di sabbia/terra e inclinazione 3D per ogni pietra.
-            let row_warp = (u * TAU * 2.0).sin() * 0.018;
-            let wu = u + (fbm(u, v, 10, 10, 2, 3001) - 0.5) * 0.022;
-            let wv = v + row_warp + (fbm(u, v, 10, 10, 2, 3019) - 0.5) * 0.020;
-            let hit = voronoi(wu, wv, 16, 15, 0.62, 3041);
+            // Selciato storico europeo fotografico in porfido, granito e gneiss: facce superiori
+            // levigate dal calpestio, spigoli scalpellati, micro-inclusioni di quarzo, fughe profonde
+            // con graniglia sabbiosa e ciuffi di muschio negli interstizi umidi.
+            let row_warp = (u * TAU * 2.0).sin() * 0.019;
+            let wu = u + (fbm(u, v, 10, 10, 3, 3001) - 0.5) * 0.026;
+            let wv = v + row_warp + (fbm(u, v, 10, 10, 3, 3019) - 0.5) * 0.024;
+            let hit = voronoi(wu, wv, 16, 15, 0.64, 3041);
 
-            // Smussatura organica degli angoli poligonali di Voronoi + micro-scheggiatura degli spigoli.
-            let corner_round = (hit.local.length() * 0.14).powi(2);
-            let chip = (fbm(u, v, 64, 64, 3, 3061) - 0.5) * 0.028;
+            let corner_round = (hit.local.length() * 0.15).powi(2);
+            let chip = (fbm(u, v, 72, 72, 3, 3061) - 0.5) * 0.032;
             let b_chipped = (hit.border - corner_round + chip).max(0.0);
-            let stone_mask = smoothstep(0.010, 0.052, b_chipped);
-            let crown = smoothstep(0.012, 0.25, b_chipped).powf(0.52);
+            let stone_mask = smoothstep(0.012, 0.056, b_chipped);
+            // Faccia superiore bombata ma spianata dall'usura secolare dei carri (`table_crown`).
+            let crown = smoothstep(0.014, 0.24, b_chipped).powf(0.46);
+            let chisel_facets = fbm(u + hit.id1, v + hit.id2, 48, 48, 2, 3067);
 
-            let tilt = hit.local.x * (hit.id1 - 0.5) * 0.22 + hit.local.y * (hit.id2 - 0.5) * 0.22;
+            let tilt = hit.local.x * (hit.id1 - 0.5) * 0.24 + hit.local.y * (hit.id2 - 0.5) * 0.24;
 
             let macro_rock = fbm(u, v, 36, 36, 4, 3079);
-            let speckle = grad_noise(u, v, 256, 256, 3109);
+            let crystal_speck = grad_noise(u, v, 320, 320, 3109);
+            let dark_mica = smoothstep(0.76, 0.94, grad_noise(u, v, 288, 288, 3119));
             let vein = smoothstep(
-                0.85,
+                0.84,
                 0.96,
                 ridged_fbm(u + hit.id1, v + hit.id2, 24, 24, 3, 3137),
             );
-            let edge_dust = smoothstep(0.14, 0.015, b_chipped) * stone_mask;
+            let pitting = smoothstep(0.84, 0.97, grad_noise(u, v, 192, 192, 3149)) * 0.18;
+            let edge_dust = smoothstep(0.13, 0.016, b_chipped) * stone_mask;
 
-            let porphyry = Vec3::new(0.44, 0.39, 0.37);
-            let grey_granite = Vec3::new(0.46, 0.46, 0.45);
-            let warm_gneiss = Vec3::new(0.50, 0.47, 0.42);
-            let dark_basalt = Vec3::new(0.37, 0.38, 0.39);
+            let porphyry = Vec3::new(0.44, 0.38, 0.36);
+            let grey_granite = Vec3::new(0.47, 0.47, 0.46);
+            let warm_gneiss = Vec3::new(0.51, 0.47, 0.42);
+            let dark_basalt = Vec3::new(0.35, 0.36, 0.38);
 
             let stone_base = if hit.id1 < 0.28 {
                 porphyry.lerp(grey_granite, hit.id2)
             } else if hit.id1 < 0.62 {
                 grey_granite.lerp(warm_gneiss, hit.id2)
             } else {
-                warm_gneiss.lerp(dark_basalt, hit.id2 * 0.72)
+                warm_gneiss.lerp(dark_basalt, hit.id2 * 0.76)
             };
 
-            let mut stone_col = stone_base * (0.88 + 0.19 * macro_rock) * (0.92 + 0.15 * speckle);
-            stone_col = stone_col.lerp(Vec3::new(0.60, 0.58, 0.54), vein * 0.20);
-            stone_col = stone_col.lerp(Vec3::new(0.46, 0.43, 0.39), edge_dust * 0.34);
+            let mut stone_col = stone_base
+                * (0.86 + 0.20 * macro_rock + 0.06 * (chisel_facets - 0.5))
+                * (0.90 + 0.18 * crystal_speck - 0.10 * dark_mica);
+            stone_col = stone_col.lerp(Vec3::new(0.64, 0.62, 0.58), vein * 0.24);
+            stone_col = stone_col.lerp(Vec3::new(0.45, 0.42, 0.38), edge_dust * 0.36);
+            stone_col *= 1.0 - pitting * 0.35;
 
-            // Letto di sabbia e terra compatta con contrasto naturale (mai righe nere attorno ai sassi!).
-            let moss_hint = smoothstep(0.66, 0.90, fbm(u, v, 10, 10, 3, 3163));
-            let grit_sand = Vec3::new(0.37, 0.34, 0.30) * (0.86 + 0.26 * speckle);
-            let joint_col = grit_sand.lerp(Vec3::new(0.30, 0.34, 0.23), moss_hint * 0.28);
+            let moss_hint = smoothstep(0.64, 0.88, fbm(u, v, 10, 10, 3, 3163));
+            let joint_gravel = smoothstep(0.70, 0.92, grad_noise(u, v, 160, 160, 3181));
+            let grit_sand =
+                Vec3::new(0.34, 0.31, 0.27) * (0.82 + 0.26 * crystal_speck + 0.18 * joint_gravel);
+            let joint_col = grit_sand.lerp(Vec3::new(0.27, 0.33, 0.20), moss_hint * 0.38);
 
             let col = joint_col.lerp(stone_col, stone_mask);
-            let h = stone_mask * (0.34 + 0.40 * crown + tilt + 0.14 * macro_rock + 0.06 * speckle)
-                + (1.0 - stone_mask) * (0.12 * speckle);
-            let worn_top = crown * (0.65 + 0.35 * hit.id3);
+            let h = stone_mask
+                * (0.32
+                    + 0.42 * crown
+                    + tilt
+                    + 0.12 * macro_rock
+                    + 0.07 * chisel_facets
+                    + 0.05 * crystal_speck
+                    - pitting)
+                + (1.0 - stone_mask) * (0.10 * crystal_speck + 0.08 * joint_gravel);
+            let worn_top = crown * (0.60 + 0.40 * hit.id3);
             Sample {
                 albedo: col,
                 alpha: 1.0,
                 height: h,
-                roughness: (1.0 - stone_mask) * 0.93
-                    + stone_mask * (0.74 - 0.24 * worn_top + 0.08 * speckle),
+                roughness: ((1.0 - stone_mask) * 0.94
+                    + stone_mask
+                        * (0.76 - 0.30 * worn_top + 0.10 * crystal_speck + 0.12 * pitting))
+                    .clamp(0.36, 0.96),
                 metallic: 0.0,
-                cavity_ao: (0.56 + 0.44 * stone_mask * (0.80 + 0.20 * crown)).clamp(0.46, 1.0),
+                cavity_ao: (0.48 + 0.52 * stone_mask * (0.76 + 0.24 * crown) - pitting * 0.25)
+                    .clamp(0.38, 1.0),
             }
         }
         PbrKind::Plaster => {
-            // Intonaco storico a calce e sabbia fine di fiume: velature minerali morbide, passate
-            // larghe di cazzuola e micro-granulometria sabbiosa (senza macchie scure ripetitive!).
-            let trowel_a = fbm(u * 1.0 + v * 0.25, v * 1.0 - u * 0.20, 5, 5, 4, 4007);
+            // Intonaco storico a calce spenta e sabbia fluviale: archi incrociati di spatola/cazzuola,
+            // velature minerali di latte di calce, micro-granuli sabbiosi affioranti dove lo scialbo
+            // è consumato dal sole e sottilissime cavillature di stagionatura.
+            let arc_u = u + (v * TAU).sin() * 0.04;
+            let arc_v = v - (u * TAU).cos() * 0.04;
+            let trowel_a = fbm(arc_u + arc_v * 0.25, arc_v - arc_u * 0.20, 5, 5, 4, 4007);
             let trowel_b = fbm(u, v, 14, 14, 3, 4027);
             let wash_cloud = fbm(u + 0.37, v + 0.19, 3, 3, 4, 4049);
+            let rain_patina = fbm(u, v * 0.35, 18, 4, 3, 4057);
             let fine_stucco = fbm(u, v, 48, 48, 3, 4073);
-            let quartz_sand = grad_noise(u, v, 256, 256, 4091);
-            let micro_grit = grad_noise(u, v, 384, 384, 4111);
+            let worn_lime = smoothstep(0.62, 0.86, fbm(u + 0.11, v + 0.29, 9, 9, 3, 4079));
+            let quartz_sand = grad_noise(u, v, 288, 288, 4091);
+            let micro_grit = grad_noise(u, v, 448, 448, 4111);
 
-            // Micro-cavillatura capillare sottilissima della calce stagionata (solo un filo d'ombra < 6%).
             let hairline_a = ridged_fbm(u, v, 8, 8, 4, 4129);
-            let hairline = smoothstep(0.965, 0.996, hairline_a) * 0.18;
+            let hairline = smoothstep(0.962, 0.995, hairline_a) * 0.22;
 
             let fresh_lime = Vec3::new(0.84, 0.81, 0.75);
-            let warm_travertine = Vec3::new(0.78, 0.74, 0.67);
-            let sun_aged = Vec3::new(0.81, 0.77, 0.70);
+            let warm_travertine = Vec3::new(0.77, 0.73, 0.66);
+            let sandy_undercoat = Vec3::new(0.74, 0.69, 0.61);
 
-            let mut col = warm_travertine.lerp(fresh_lime, wash_cloud * 0.62 + trowel_a * 0.38);
-            col = col.lerp(sun_aged, trowel_b * 0.35);
-            col *= 0.965 + 0.045 * quartz_sand + 0.025 * (fine_stucco - 0.5);
-            col *= 1.0 - hairline * 0.28;
+            let mut col = warm_travertine.lerp(fresh_lime, wash_cloud * 0.58 + trowel_a * 0.42);
+            col = col.lerp(sandy_undercoat, worn_lime * 0.32);
+            col *= 0.955
+                + 0.050 * quartz_sand * (0.6 + 0.8 * worn_lime)
+                + 0.028 * (fine_stucco - 0.5)
+                + 0.024 * (rain_patina - 0.5);
+            col *= 1.0 - hairline * 0.32;
 
-            let h = trowel_a * 0.34
-                + trowel_b * 0.22
-                + fine_stucco * 0.20
-                + quartz_sand * 0.15
+            let h = trowel_a * 0.32
+                + trowel_b * 0.20
+                + fine_stucco * 0.18
+                + (quartz_sand * (0.12 + 0.12 * worn_lime))
                 + micro_grit * 0.09
-                - hairline * 0.32;
+                - worn_lime * 0.08
+                - hairline * 0.34;
             Sample {
                 albedo: col,
                 alpha: 1.0,
                 height: h,
-                roughness: (0.83 + 0.10 * (1.0 - trowel_a) + 0.05 * quartz_sand).clamp(0.74, 0.96),
+                roughness: (0.81 + 0.10 * (1.0 - trowel_a) + 0.06 * worn_lime + 0.04 * quartz_sand)
+                    .clamp(0.72, 0.96),
                 metallic: 0.0,
-                cavity_ao: (0.96 - hairline * 0.26 - (1.0 - fine_stucco) * 0.04).clamp(0.72, 1.0),
+                cavity_ao: (0.96 - hairline * 0.30 - (1.0 - fine_stucco) * 0.05).clamp(0.68, 1.0),
             }
         }
         PbrKind::Planks => {
-            // Tavolato autentico di rovere e castagno stagionato a 8 corsi con giunti a micro-bisello
-            // sottilissimi (niente contorni neri da fumetto!), fibre longitudinali ad alta risoluzione,
-            // archetti di durame ("cattedrali"), pori vascolari e specchiature midollari.
+            // Tavolato fotografico di rovere e castagno piallato a mano a 8 corsi: biselli capillari,
+            // pori vascolari aperti del legno primaticcio, specchiature midollari sericee, chiodi
+            // ribattuti in ferro battuto alle teste delle tavole con alone tannico naturale.
             let courses = 8.0f32;
             let row_f = v * courses;
             let row = row_f.floor() as i32;
             let rv = row_f.fract();
 
-            // Ogni corso contiene 2 tavole sfalsate con giunto di testa sottile.
             let stagger = cell_f32(row, 0, 8, 1, 5003);
             let u_shifted = (u + stagger).fract() * 2.0;
             let plank_col = u_shifted.floor() as i32;
             let bu = u_shifted.fract();
 
-            // Micro-bisello capillare realistico (~0.7% dell'altezza tavola, non una riga nera spessa!).
-            let seam_y = smoothstep(0.002, 0.014, rv.min(1.0 - rv));
+            let seam_y = smoothstep(0.002, 0.015, rv.min(1.0 - rv));
             let seam_x = smoothstep(0.001, 0.007, bu.min(1.0 - bu));
             let board_mask = seam_y * seam_x;
-            let edge_wear = smoothstep(0.045, 0.004, rv.min(1.0 - rv));
+            let edge_wear = smoothstep(0.050, 0.004, rv.min(1.0 - rv));
 
             let board_id = cell_f32(row, plank_col, 8, 2, 5021);
             let hue_id = cell_f32(row + 3, plank_col + 1, 8, 2, 5039);
 
-            // Piccolo nodo naturale raro con deviazione sottile delle fibre.
-            let has_knot = if cell_f32(row, plank_col, 8, 2, 5077) > 0.78 {
+            let has_knot = if cell_f32(row, plank_col, 8, 2, 5077) > 0.76 {
                 1.0
             } else {
                 0.0
@@ -419,57 +465,71 @@ fn sample_material(kind: PbrKind, u: f32, v: f32) -> Sample {
             let dk = Vec2::new((bu - knot_u) * 5.4, (rv - knot_v) * 1.4).length();
             let knot_deflect = has_knot * (-dk * 8.0).exp() * 0.26;
 
-            // Fibre longitudinali fini del rovere (basse frequenze lungo U, altissime lungo V).
-            let long_wave = fbm(bu, rv * 0.18 + board_id, 6, 32, 3, 5099);
-            let fine_fibers = fbm(bu, rv + board_id, 14, 256, 3, 5107);
-            let vessel_pores = grad_noise(u, v, 28, 416, 5119);
-            let medullary_rays = smoothstep(0.78, 0.95, grad_noise(u, v, 96, 36, 5147));
+            // Coppia di chiodi forgiati incassati vicino alle teste della tavola (`bu ~ 0.024 / 0.976`).
+            let d_nail_a = Vec2::new((bu.min(1.0 - bu) - 0.024) * 32.0, (rv - 0.26) * 4.0).length();
+            let d_nail_b = Vec2::new((bu.min(1.0 - bu) - 0.024) * 32.0, (rv - 0.74) * 4.0).length();
+            let d_nail = d_nail_a.min(d_nail_b);
+            let nail_head = smoothstep(0.18, 0.09, d_nail) * board_mask;
+            let tannin_stain = (-d_nail * 3.2).exp() * 0.22 * board_mask;
 
-            // Anelli di accrescimento a cattedrale allungata morbidi e fotografici (senza onde marcate!).
+            let adze_wave = fbm(bu * 0.5, rv + board_id, 4, 10, 2, 5087);
+            let long_wave = fbm(bu, rv * 0.18 + board_id, 6, 32, 3, 5099);
+            let fine_fibers = fbm(bu, rv + board_id, 16, 320, 3, 5107);
+            let vessel_pores = grad_noise(u, v, 32, 480, 5119);
+            let medullary_rays = smoothstep(0.77, 0.95, grad_noise(u, v, 112, 36, 5147));
+
             let heart_u = 0.15 + 0.70 * hue_id;
             let heart_v = (hue_id - 0.5) * 1.2 + 0.5;
             let radial =
                 (((bu - heart_u) * 0.95).powi(2) * 0.16 + ((rv - heart_v) * 1.55).powi(2)).sqrt();
             let ring_phase =
-                radial * (4.2 + board_id * 2.8) + knot_deflect + (long_wave - 0.5) * 0.55;
-            let latewood = smoothstep(0.62, 0.95, (ring_phase * TAU).cos() * 0.5 + 0.5);
+                radial * (4.4 + board_id * 3.0) + knot_deflect + (long_wave - 0.5) * 0.55;
+            let latewood = smoothstep(0.60, 0.95, (ring_phase * TAU).cos() * 0.5 + 0.5);
 
-            let honey_oak = Vec3::new(0.48, 0.36, 0.24);
-            let aged_chestnut = Vec3::new(0.42, 0.30, 0.19);
-            let late_umber = Vec3::new(0.35, 0.24, 0.15);
+            let honey_oak = Vec3::new(0.48, 0.36, 0.23);
+            let aged_chestnut = Vec3::new(0.41, 0.29, 0.18);
+            let late_umber = Vec3::new(0.33, 0.22, 0.14);
 
             let base_plank =
-                honey_oak.lerp(aged_chestnut, hue_id * 0.72) * (0.93 + 0.13 * board_id);
-            let mut wood = base_plank.lerp(late_umber, latewood * 0.26);
-            wood *= 0.91 + 0.14 * fine_fibers + 0.05 * medullary_rays;
-            let pore_pit = smoothstep(0.26, 0.05, vessel_pores) * (0.45 + 0.55 * latewood);
-            wood *= 1.0 - pore_pit * 0.14;
-            wood = wood.lerp(base_plank * 1.05, edge_wear * 0.18);
+                honey_oak.lerp(aged_chestnut, hue_id * 0.74) * (0.92 + 0.15 * board_id);
+            let mut wood = base_plank.lerp(late_umber, latewood * 0.28);
+            wood *= 0.90 + 0.15 * fine_fibers + 0.06 * medullary_rays + 0.04 * (adze_wave - 0.5);
+            let pore_pit = smoothstep(0.27, 0.05, vessel_pores) * (0.42 + 0.58 * latewood);
+            wood *= 1.0 - pore_pit * 0.16 - tannin_stain;
+            wood = wood.lerp(base_plank * 1.07, edge_wear * 0.20);
             let knot_core = has_knot * smoothstep(0.085, 0.015, dk);
-            wood = wood.lerp(Vec3::new(0.24, 0.16, 0.10), knot_core * 0.62);
+            wood = wood.lerp(Vec3::new(0.22, 0.14, 0.09), knot_core * 0.66);
+            wood = wood.lerp(Vec3::new(0.24, 0.23, 0.23), nail_head * 0.88);
 
-            let crevice_col = Vec3::new(0.25, 0.17, 0.11);
+            let crevice_col = Vec3::new(0.22, 0.15, 0.09);
             let col = crevice_col.lerp(wood, board_mask);
-            let h = 0.24
+            let h = 0.22
                 + board_mask
-                    * (0.40 + 0.16 * fine_fibers + 0.10 * (1.0 - latewood) - 0.12 * pore_pit
-                        + 0.06 * long_wave);
+                    * (0.42 + 0.16 * fine_fibers + 0.10 * (1.0 - latewood) + 0.07 * adze_wave
+                        - 0.14 * pore_pit
+                        + 0.05 * long_wave
+                        - 0.08 * nail_head);
             Sample {
                 albedo: col,
                 alpha: 1.0,
                 height: h,
-                roughness: (1.0 - board_mask) * 0.92
+                roughness: ((1.0 - board_mask) * 0.92
                     + board_mask
-                        * (0.58 + 0.18 * latewood + 0.10 * pore_pit - 0.06 * medullary_rays),
-                metallic: 0.0,
-                cavity_ao: (0.58 + 0.42 * board_mask - pore_pit * 0.10).clamp(0.46, 1.0),
+                        * (0.56 + 0.18 * latewood + 0.12 * pore_pit
+                            - 0.08 * medullary_rays
+                            - 0.16 * nail_head))
+                    .clamp(0.36, 0.94),
+                metallic: nail_head * 0.72,
+                cavity_ao: (0.54 + 0.46 * board_mask - pore_pit * 0.12 - nail_head * 0.18)
+                    .clamp(0.42, 1.0),
             }
         }
         PbrKind::Stone => {
-            // Muratura storica in pietra calcarea e arenaria spaccata a corsi di altezza variabile
-            // (non una griglia regolare di mattoni!), con fughe strette incassate di malta sabbiosa.
+            // Muratura storica fotografica in pietra calcarea e arenaria spaccata a corsi irregolari:
+            // bugnato rustico centrale con bordi rifiniti a scalpello, stratificazioni sedimentarie,
+            // patine ferrose, micro-licheni crostosi e malta sabbiosa profonda con inerte visibile.
             const COURSE_EDGES: [f32; 9] = [0.0, 0.11, 0.26, 0.38, 0.55, 0.67, 0.81, 0.90, 1.0];
-            let wy = (v + (fbm(u, v, 10, 10, 2, 6007) - 0.5) * 0.010).fract();
+            let wy = (v + (fbm(u, v, 10, 10, 2, 6007) - 0.5) * 0.011).fract();
             let mut row = 0usize;
             for r in 0..8 {
                 if wy >= COURSE_EDGES[r] && wy < COURSE_EDGES[r + 1] {
@@ -482,100 +542,102 @@ fn sample_material(kind: PbrKind, u: f32, v: f32) -> Sample {
 
             let blocks_in_row = [5i32, 4, 6, 4, 5, 4, 6, 5][row];
             let stagger = cell_f32(row as i32, 0, 8, 1, 6029);
-            let wx = (u + stagger + (fbm(u, v, 14, 14, 2, 6043) - 0.5) * 0.014).fract();
+            let wx = (u + stagger + (fbm(u, v, 14, 14, 2, 6043) - 0.5) * 0.015).fract();
             let bx_f = wx * blocks_in_row as f32;
             let col_idx = bx_f.floor() as i32;
             let bu = bx_f.fract();
 
-            // Sbeccatura irregolare degli spigoli del concio e fuga stretta in malta di calce scura.
-            let edge_chip = (fbm(u, v, 64, 64, 3, 6053) - 0.5) * 0.042;
+            let edge_chip = (fbm(u, v, 72, 72, 3, 6053) - 0.5) * 0.045;
             let dist_y = (rv.min(1.0 - rv) * h_course * 7.5 + edge_chip * 0.45).max(0.0);
             let dist_x =
                 (bu.min(1.0 - bu) * (5.0 / blocks_in_row as f32) + edge_chip * 0.45).max(0.0);
-            let joint_h = smoothstep(0.010, 0.038, dist_y);
-            let joint_v = smoothstep(0.008, 0.034, dist_x);
+            let joint_h = smoothstep(0.010, 0.040, dist_y);
+            let joint_v = smoothstep(0.008, 0.036, dist_x);
             let block_mask = joint_h * joint_v;
-            let arris = smoothstep(0.015, 0.19, dist_y.min(dist_x)).powf(0.45);
+            let arris = smoothstep(0.016, 0.21, dist_y.min(dist_x)).powf(0.46);
 
             let bid = cell_f32(col_idx, row as i32, blocks_in_row, 8, 6067);
             let bid2 = cell_f32(col_idx + 5, row as i32 + 2, blocks_in_row, 8, 6079);
-            let tilt = (bu - 0.5) * (bid - 0.5) * 0.16 + (rv - 0.5) * (bid2 - 0.5) * 0.16;
+            let tilt = (bu - 0.5) * (bid - 0.5) * 0.17 + (rv - 0.5) * (bid2 - 0.5) * 0.17;
 
-            // Stratificazione sedimentaria orizzontale, fratture di spacco e granuli cristallini.
-            let cleavage = ridged_fbm(u, v, 18, 18, 4, 6089);
-            let strata = fbm(u * 0.5, v + bid, 8, 48, 3, 6101);
-            let mineral_grain = grad_noise(u, v, 256, 256, 6113);
+            let cleavage = ridged_fbm(u + bid * 0.3, v + bid2 * 0.3, 20, 20, 4, 6089);
+            let strata = fbm(u * 0.5, v + bid, 8, 56, 3, 6101);
+            let mineral_grain = grad_noise(u, v, 320, 320, 6113);
             let weather_streak = fbm(u, v * 0.4, 24, 6, 3, 6131);
+            let lichen_sage = smoothstep(0.76, 0.93, fbm(u, v, 32, 32, 3, 6143));
 
-            let pale_limestone = Vec3::new(0.57, 0.54, 0.49);
-            let warm_sandstone = Vec3::new(0.56, 0.49, 0.40);
-            let cool_dolomite = Vec3::new(0.47, 0.47, 0.46);
+            let pale_limestone = Vec3::new(0.58, 0.55, 0.49);
+            let warm_sandstone = Vec3::new(0.56, 0.49, 0.39);
+            let cool_dolomite = Vec3::new(0.46, 0.47, 0.46);
 
             let base = if bid < 0.42 {
                 pale_limestone.lerp(warm_sandstone, bid2)
             } else {
-                warm_sandstone.lerp(cool_dolomite, bid2 * 0.85)
-            } * (0.90 + 0.18 * bid);
+                warm_sandstone.lerp(cool_dolomite, bid2 * 0.86)
+            } * (0.89 + 0.20 * bid);
 
             let mut block_col = base
-                * (0.86 + 0.18 * cleavage + 0.08 * strata)
-                * (0.92 + 0.15 * mineral_grain)
-                * (0.94 + 0.10 * weather_streak);
-            // Spigoli leggermente schiariti dalla lavorazione a scalpello.
+                * (0.84 + 0.20 * cleavage + 0.09 * strata)
+                * (0.91 + 0.17 * mineral_grain)
+                * (0.93 + 0.12 * weather_streak);
             let chipped_edge = smoothstep(0.11, 0.02, dist_y.min(dist_x)) * block_mask;
-            block_col = block_col.lerp(base * 1.10, chipped_edge * 0.25);
+            block_col = block_col.lerp(base * 1.11, chipped_edge * 0.26);
+            block_col = block_col.lerp(Vec3::new(0.50, 0.52, 0.42), lichen_sage * 0.30);
 
-            // Malta storica di calce e sabbia incassata in ombra (mai più chiara della pietra attorno!).
-            let mortar = Vec3::new(0.40, 0.38, 0.34) * (0.82 + 0.30 * mineral_grain);
+            let mortar_agg = smoothstep(0.72, 0.94, grad_noise(u, v, 192, 192, 6151));
+            let mortar =
+                Vec3::new(0.38, 0.36, 0.32) * (0.80 + 0.28 * mineral_grain + 0.16 * mortar_agg);
 
             let col = mortar.lerp(block_col, block_mask);
             let h = block_mask
-                * (0.34
-                    + 0.34 * arris
+                * (0.33
+                    + 0.36 * arris
                     + tilt
-                    + 0.18 * cleavage
+                    + 0.19 * cleavage
                     + 0.08 * strata
                     + 0.06 * mineral_grain)
-                + (1.0 - block_mask) * (0.10 * mineral_grain);
+                + (1.0 - block_mask) * (0.09 * mineral_grain + 0.06 * mortar_agg);
             Sample {
                 albedo: col,
                 alpha: 1.0,
                 height: h,
-                roughness: (1.0 - block_mask) * 0.94
-                    + block_mask * (0.74 + 0.14 * (1.0 - cleavage) + 0.05 * mineral_grain),
+                roughness: ((1.0 - block_mask) * 0.94
+                    + block_mask * (0.72 + 0.15 * (1.0 - cleavage) + 0.06 * mineral_grain))
+                    .clamp(0.56, 0.96),
                 metallic: 0.0,
-                cavity_ao: (0.48 + 0.52 * block_mask * (0.82 + 0.18 * arris)).clamp(0.40, 1.0),
+                cavity_ao: (0.44 + 0.56 * block_mask * (0.80 + 0.20 * arris)).clamp(0.36, 1.0),
             }
         }
         PbrKind::Tiles => {
-            // Coppi storici in cotto fatto a mano (10 file longitudinali × 6 corsi embricati):
-            // alternanza realistica tra canale concavo inferiore e coppo convesso superiore con gradino netto.
+            // Coppi storici in cotto fatto a mano (10 file × 6 corsi): chamotte sabbiosa nell'argilla,
+            // sfumature di cottura a legna, muschio/lichene sul labbro inferiore d'imbocco e ombre profonde.
             let cols = 10.0f32;
             let rows = 6.0f32;
             let cu_f = u * cols;
             let col_i = cu_f.floor() as i32;
             let cu = cu_f.fract();
-            let rv_f = v * rows + (fbm(u, v, 16, 16, 2, 7001) - 0.5) * 0.04;
+            let rv_f = v * rows + (fbm(u, v, 16, 16, 2, 7001) - 0.5) * 0.042;
             let row_i = rv_f.floor() as i32;
             let rv = rv_f.fract();
 
-            // Coppo convesso centrale (`0.16..0.84`) appoggiato sui canali concavi laterali.
             let cap_mask = smoothstep(0.11, 0.21, cu) * smoothstep(0.89, 0.79, cu);
             let cap_u = ((cu - 0.16) / 0.68).clamp(0.0, 1.0);
-            let cap_arch = (cap_u * PI).sin().powf(0.68);
-            let pan_trough = 1.0 - (((cu + 0.5).fract() - 0.5).abs() * 2.0).powf(1.4) * 0.35;
-            let lip_step = smoothstep(0.015, 0.095, rv);
+            let cap_arch = (cap_u * PI).sin().powf(0.66);
+            let pan_trough = 1.0 - (((cu + 0.5).fract() - 0.5).abs() * 2.0).powf(1.4) * 0.36;
+            let lip_step = smoothstep(0.015, 0.098, rv);
 
             let tid = cell_f32(col_i, row_i, 10, 6, 7013);
             let tid_pan = cell_f32(col_i + 3, row_i, 10, 6, 7019);
             let clay_body = fbm(u, v, 24, 24, 4, 7027);
-            let ceramic_grit = grad_noise(u, v, 256, 256, 7043);
+            let hand_striation = fbm(u * 2.0, v * 0.35 + tid, 48, 12, 2, 7039);
+            let ceramic_grit = grad_noise(u, v, 320, 320, 7043);
             let soot_wash = fbm(u, v * 0.5, 12, 8, 3, 7057);
-            let lichen = smoothstep(0.74, 0.92, fbm(u, v, 28, 28, 3, 7079));
+            let lichen = smoothstep(0.72, 0.91, fbm(u, v, 32, 32, 3, 7079))
+                * (0.55 + 0.45 * (1.0 - lip_step));
 
             let sienna_fired = Vec3::new(0.58, 0.31, 0.19);
-            let weathered_ochre = Vec3::new(0.63, 0.39, 0.24);
-            let dark_kiln = Vec3::new(0.45, 0.24, 0.16);
+            let weathered_ochre = Vec3::new(0.64, 0.40, 0.24);
+            let dark_kiln = Vec3::new(0.44, 0.23, 0.15);
 
             let pick_clay = |k: f32| -> Vec3 {
                 if k < 0.45 {
@@ -585,26 +647,30 @@ fn sample_material(kind: PbrKind, u: f32, v: f32) -> Sample {
                 }
             };
             let mut tile_col = pick_clay(tid_pan).lerp(pick_clay(tid), cap_mask);
-            tile_col *= 0.88 + 0.20 * clay_body + 0.08 * (ceramic_grit - 0.5);
-            // Deposito naturale di polvere/fuliggine nei canali concavi tra i coppi e sotto il labbro d'imbocco.
-            let valley_shade = 0.72 + 0.28 * (cap_mask * cap_arch);
-            tile_col *= valley_shade * (0.80 + 0.20 * lip_step) * (0.90 + 0.16 * soot_wash);
-            tile_col = tile_col.lerp(Vec3::new(0.48, 0.49, 0.34), lichen * 0.36);
+            tile_col *=
+                0.86 + 0.20 * clay_body + 0.06 * hand_striation + 0.09 * (ceramic_grit - 0.5);
+            let valley_shade = 0.70 + 0.30 * (cap_mask * cap_arch);
+            tile_col *= valley_shade * (0.78 + 0.22 * lip_step) * (0.90 + 0.16 * soot_wash);
+            tile_col = tile_col.lerp(Vec3::new(0.46, 0.49, 0.32), lichen * 0.42);
 
-            let profile_h = pan_trough * 0.22 + cap_mask * (0.28 + 0.38 * cap_arch);
-            let h = profile_h * (0.82 + 0.18 * lip_step) + lip_step * 0.14 + ceramic_grit * 0.06;
+            let profile_h = pan_trough * 0.22 + cap_mask * (0.28 + 0.40 * cap_arch);
+            let h = profile_h * (0.80 + 0.20 * lip_step)
+                + lip_step * 0.15
+                + hand_striation * 0.04
+                + ceramic_grit * 0.06;
             Sample {
                 albedo: tile_col,
                 alpha: 1.0,
                 height: h,
-                roughness: (0.72 + 0.14 * (1.0 - cap_mask) + 0.08 * ceramic_grit + 0.06 * lichen)
-                    .clamp(0.60, 0.95),
+                roughness: (0.68 + 0.15 * (1.0 - cap_mask) + 0.09 * ceramic_grit + 0.08 * lichen)
+                    .clamp(0.56, 0.95),
                 metallic: 0.0,
-                cavity_ao: (0.50 + 0.34 * cap_mask * cap_arch + 0.16 * lip_step).clamp(0.42, 1.0),
+                cavity_ao: (0.46 + 0.36 * cap_mask * cap_arch + 0.18 * lip_step).clamp(0.38, 1.0),
             }
         }
         PbrKind::Slate => {
-            // Scandole d'ardesia spaccata a scaglia fine (8 corsi sfalsati) con sfaldature foliate e riflesso micaceo.
+            // Scandole d'ardesia metamorfica spaccata a mano: gradini laminari di sfaldatura su ogni
+            // lastra, bordi inferiori scheggiati, riflesso sericeo micaceo e lieve viraggio ferroso.
             let rows = 8.0f32;
             let rv_f = v * rows;
             let row_i = rv_f.floor() as i32;
@@ -616,146 +682,170 @@ fn sample_material(kind: PbrKind, u: f32, v: f32) -> Sample {
             let cu = cu_f.fract();
 
             let sid = cell_f32(col_i, row_i, 6, 8, 8009);
-            let jagged = (fbm(u, v, 48, 48, 3, 8039) - 0.5) * 0.055;
-            let overlap = smoothstep(0.010, 0.058, (rv + jagged).max(0.0));
-            let side_gap = smoothstep(0.005, 0.022, cu.min(1.0 - cu));
-            let foliation = fbm(u * 0.5, v * 2.0 + sid, 32, 64, 4, 8069);
-            let micro_mica = grad_noise(u, v, 256, 256, 8087);
+            let sid2 = cell_f32(col_i + 2, row_i + 3, 6, 8, 8017);
+            let jagged = (fbm(u, v, 56, 56, 3, 8039) - 0.5) * 0.062;
+            let overlap = smoothstep(0.010, 0.060, (rv + jagged).max(0.0));
+            let side_gap = smoothstep(0.005, 0.024, cu.min(1.0 - cu));
+            let foliation_raw = fbm(u * 0.5, v * 2.0 + sid, 32, 64, 4, 8069);
+            // Terrazze laminari discrete tipiche della sfaldatura dell'ardesia naturale!
+            let laminar_steps = (foliation_raw * 4.5).floor() / 4.5 * 0.45 + foliation_raw * 0.55;
+            let micro_mica = grad_noise(u, v, 320, 320, 8087);
 
-            let deep_slate = Vec3::new(0.23, 0.25, 0.28);
-            let weathered_slate = Vec3::new(0.34, 0.36, 0.39);
-            let mut col = deep_slate.lerp(
+            let deep_slate = Vec3::new(0.22, 0.24, 0.27);
+            let plum_slate = Vec3::new(0.28, 0.27, 0.29);
+            let weathered_slate = Vec3::new(0.35, 0.37, 0.40);
+            let base_s = deep_slate.lerp(plum_slate, sid2 * 0.45).lerp(
                 weathered_slate,
-                (sid * 0.50 + foliation * 0.50).clamp(0.0, 1.0),
-            ) * (0.93 + 0.14 * micro_mica);
+                (sid * 0.48 + laminar_steps * 0.52).clamp(0.0, 1.0),
+            );
+            let mut col = base_s * (0.91 + 0.16 * micro_mica);
+            let chipped_lip = smoothstep(0.09, 0.015, (rv + jagged).max(0.0)) * overlap;
+            col = col.lerp(weathered_slate * 1.14, chipped_lip * 0.28);
             let mask = overlap * side_gap;
-            col *= 0.62 + 0.38 * mask;
+            col *= 0.58 + 0.42 * mask;
 
-            let h = mask * (0.42 + 0.26 * (1.0 - rv) + 0.24 * foliation + 0.08 * micro_mica);
+            let h = mask * (0.40 + 0.26 * (1.0 - rv) + 0.26 * laminar_steps + 0.08 * micro_mica);
             Sample {
                 albedo: col,
                 alpha: 1.0,
                 height: h,
-                roughness: (0.46 + 0.22 * foliation + 0.22 * (1.0 - mask)).clamp(0.38, 0.92),
-                metallic: 0.03,
-                cavity_ao: (0.50 + 0.50 * mask).clamp(0.42, 1.0),
+                roughness: (0.42 + 0.24 * laminar_steps + 0.26 * (1.0 - mask)).clamp(0.34, 0.92),
+                metallic: 0.04,
+                cavity_ao: (0.46 + 0.54 * mask).clamp(0.38, 1.0),
             }
         }
         PbrKind::Thatch => {
-            // Canna palustre e paglia di segale battuta a strati fitti ad altissima densità di steli.
-            let warp = (fbm(u, v * 0.4, 14, 6, 3, 9001) - 0.5) * 0.032;
-            let stalks_fine = ridged_fbm(u + warp, v * 0.20, 192, 12, 3, 9029);
-            let stalks_med = ridged_fbm(u - warp * 0.6 + 0.17, v * 0.25, 96, 10, 3, 9059);
-            let course_step = 0.76 + 0.24 * smoothstep(0.0, 0.22, (v * 5.0).fract());
+            // Paglia di segale e canna palustre battuta a fasci: steli tubolari cavi con nodi,
+            // ombre profonde tra i fasci sovrapposti e ossidazione argentea dello strato esterno.
+            let warp = (fbm(u, v * 0.4, 14, 6, 3, 9001) - 0.5) * 0.036;
+            let stalks_fine = ridged_fbm(u + warp, v * 0.18, 224, 12, 3, 9029);
+            let stalks_med = ridged_fbm(u - warp * 0.6 + 0.17, v * 0.24, 112, 10, 3, 9059);
+            let culm_nodes = smoothstep(0.88, 0.97, grad_noise(u + warp, v, 96, 48, 9067));
+            let course_step = 0.72 + 0.28 * smoothstep(0.0, 0.24, (v * 5.0).fract());
             let weather_patch = fbm(u, v, 8, 6, 4, 9091);
-            let straw = (stalks_fine * 0.58 + stalks_med * 0.42).clamp(0.0, 1.0);
+            let straw = (stalks_fine * 0.60 + stalks_med * 0.40).clamp(0.0, 1.0);
 
-            let fresh_straw = Vec3::new(0.58, 0.48, 0.30);
-            let silver_reed = Vec3::new(0.43, 0.38, 0.28);
-            let stalk_cavity = Vec3::new(0.21, 0.17, 0.11);
+            let fresh_straw = Vec3::new(0.59, 0.48, 0.29);
+            let silver_reed = Vec3::new(0.42, 0.38, 0.28);
+            let stalk_cavity = Vec3::new(0.18, 0.14, 0.09);
 
-            let base_reed = silver_reed.lerp(fresh_straw, weather_patch);
-            let col = stalk_cavity.lerp(base_reed, (0.26 + 0.74 * straw) * course_step);
+            let base_reed = silver_reed
+                .lerp(fresh_straw, weather_patch)
+                .lerp(Vec3::new(0.34, 0.26, 0.16), culm_nodes * 0.45);
+            let col = stalk_cavity.lerp(base_reed, (0.24 + 0.76 * straw) * course_step);
 
-            let h = straw * 0.60 + weather_patch * 0.22 + course_step * 0.18;
+            let h = straw * 0.62 + culm_nodes * 0.08 + weather_patch * 0.16 + course_step * 0.18;
             Sample {
                 albedo: col,
                 alpha: 1.0,
                 height: h,
-                roughness: 0.84 + 0.11 * (1.0 - straw),
+                roughness: (0.80 + 0.14 * (1.0 - straw)).clamp(0.68, 0.96),
                 metallic: 0.0,
-                cavity_ao: (0.48 + 0.52 * straw * course_step).clamp(0.38, 1.0),
+                cavity_ao: (0.42 + 0.58 * straw * course_step).clamp(0.34, 1.0),
             }
         }
         PbrKind::Cloth => {
-            // Tela storica in lino/canapa filata a mano: armatura fine ad alta densità (160 fili),
-            // fiammature irregolari del filato e morbide pieghe naturali.
-            let threads = 160.0f32;
+            // Tela storica in lino/canapa filata a mano: torsione elicoidale dei singoli fili,
+            // fiammature organiche e drappeggio naturale.
+            let threads = 176.0f32;
             let wu = (u * threads * TAU).cos() * 0.5 + 0.5;
             let wv = (v * threads * TAU).cos() * 0.5 + 0.5;
+            let yarn_twist = ((u * threads * 3.0 + v * threads * 3.0) * TAU).sin() * 0.09;
             let checker =
                 ((u * threads).floor() as i32 + (v * threads).floor() as i32).rem_euclid(2);
             let weave = if checker == 0 {
-                wu * 0.68 + wv * 0.32
+                wu * 0.72 + wv * 0.28 + yarn_twist * wu
             } else {
-                wv * 0.68 + wu * 0.32
+                wv * 0.72 + wu * 0.28 - yarn_twist * wv
             };
-            let slub_u = fbm(u * 0.2, v, 8, 96, 3, 10007);
-            let slub_v = fbm(u, v * 0.2, 96, 8, 3, 10037);
+            let slub_u = fbm(u * 0.2, v, 8, 112, 3, 10007);
+            let slub_v = fbm(u, v * 0.2, 112, 8, 3, 10037);
             let soft_drape = fbm(u, v, 5, 5, 3, 10061);
 
-            let raw_linen = Vec3::new(0.83, 0.79, 0.72);
-            let warm_flax = Vec3::new(0.75, 0.70, 0.62);
+            let raw_linen = Vec3::new(0.84, 0.80, 0.73);
+            let warm_flax = Vec3::new(0.74, 0.69, 0.61);
             let yarn = (slub_u + slub_v) * 0.5;
             let col = warm_flax.lerp(raw_linen, yarn)
-                * (0.86 + 0.18 * weave)
-                * (0.95 + 0.09 * soft_drape);
+                * (0.84 + 0.20 * weave)
+                * (0.94 + 0.11 * soft_drape);
 
-            let h = weave * 0.50 + yarn * 0.28 + soft_drape * 0.22;
+            let h = weave * 0.52 + yarn * 0.26 + soft_drape * 0.22;
             Sample {
                 albedo: col,
                 alpha: 1.0,
                 height: h,
-                roughness: 0.87 + 0.09 * (1.0 - weave),
+                roughness: (0.85 + 0.10 * (1.0 - weave)).clamp(0.76, 0.96),
                 metallic: 0.0,
-                cavity_ao: (0.76 + 0.24 * weave).clamp(0.62, 1.0),
+                cavity_ao: (0.72 + 0.28 * weave).clamp(0.58, 1.0),
             }
         }
         PbrKind::Iron => {
-            // Ferro battuto e acciaio forgiato a caldo con calamina brunita, micro-righe di lima e patina d'ossido.
-            let hammer_facets = fbm(u, v, 16, 16, 3, 11003);
-            let file_marks = fbm(u, v * 0.15, 128, 16, 3, 11027);
-            let micro_grain = grad_noise(u, v, 256, 256, 11047);
-            let scale_pits = smoothstep(0.72, 0.94, grad_noise(u, v, 160, 160, 11057));
-            let oxide_patina = smoothstep(0.64, 0.86, fbm(u, v, 10, 10, 4, 11087));
+            // Ferro battuto e acciaio forgiato a caldo: sfaccettature di martellatura sull'incudine,
+            // micro-graffi incrociati di limatura, scaglie di calamina e patina d'ossido oleato.
+            let hammer_facets = fbm(u, v, 14, 14, 3, 11003);
+            let file_marks_a = fbm(u, v * 0.12, 160, 16, 3, 11027);
+            let file_marks_b = fbm(u * 0.25 + v * 0.15, v * 0.25 - u * 0.15, 192, 24, 2, 11039);
+            let file_marks = file_marks_a * 0.68 + file_marks_b * 0.32;
+            let micro_grain = grad_noise(u, v, 320, 320, 11047);
+            let scale_pits = smoothstep(0.73, 0.94, grad_noise(u, v, 176, 176, 11057));
+            let oxide_patina = smoothstep(0.62, 0.86, fbm(u, v, 10, 10, 4, 11087));
 
-            // `pbr.rs` moltiplica `Mat::Iron` per `[0.32, 0.31, 0.32]`: teniamo la riflettanza base calibrata per l'acciaio forgiato.
             let wrought_steel =
-                Vec3::new(0.80, 0.82, 0.85) * (0.88 + 0.16 * file_marks + 0.06 * micro_grain);
-            let dark_oxide = Vec3::new(0.58, 0.40, 0.28);
+                Vec3::new(0.81, 0.83, 0.86) * (0.86 + 0.18 * file_marks + 0.07 * micro_grain);
+            let dark_oxide = Vec3::new(0.56, 0.38, 0.26);
             let col =
-                wrought_steel.lerp(dark_oxide, oxide_patina * 0.42) * (1.0 - scale_pits * 0.22);
+                wrought_steel.lerp(dark_oxide, oxide_patina * 0.44) * (1.0 - scale_pits * 0.24);
 
             let h = hammer_facets * 0.44 + file_marks * 0.26 + micro_grain * 0.12
-                - scale_pits * 0.28
-                + oxide_patina * 0.10;
+                - scale_pits * 0.30
+                + oxide_patina * 0.08;
             Sample {
                 albedo: col,
                 alpha: 1.0,
                 height: h,
-                roughness: (0.36
-                    + 0.18 * (1.0 - file_marks)
-                    + 0.34 * oxide_patina
-                    + 0.16 * scale_pits)
-                    .clamp(0.26, 0.90),
-                metallic: (0.91 - 0.58 * oxide_patina - 0.20 * scale_pits).clamp(0.20, 0.95),
-                cavity_ao: (0.93 - scale_pits * 0.32).clamp(0.58, 1.0),
+                roughness: (0.32
+                    + 0.20 * (1.0 - file_marks)
+                    + 0.36 * oxide_patina
+                    + 0.18 * scale_pits)
+                    .clamp(0.24, 0.90),
+                metallic: (0.92 - 0.58 * oxide_patina - 0.22 * scale_pits).clamp(0.20, 0.96),
+                cavity_ao: (0.92 - scale_pits * 0.36).clamp(0.54, 1.0),
             }
         }
         PbrKind::Pebbles => {
-            // Greto fluviale fotorealistico con ciottoli levigati a tre pezzature, inclinazione 3D e sabbia umida.
-            let big = voronoi(u, v, 14, 14, 0.84, 12007);
-            let med = voronoi(u + 0.19, v + 0.33, 26, 26, 0.86, 12041);
-            let fine_gravel = grad_noise(u, v, 192, 192, 12073);
-            let mineral_speck = grad_noise(u, v, 320, 320, 12097);
+            // Greto fluviale fotografico: ciottoli levigati dall'acqua con venature di quarzo,
+            // graniglia intermedia e limo umido lucido negli interstizi.
+            let wu = u + (fbm(u, v, 12, 12, 2, 12001) - 0.5) * 0.018;
+            let wv = v + (fbm(u, v, 12, 12, 2, 12003) - 0.5) * 0.018;
+            let big = voronoi(wu, wv, 14, 14, 0.84, 12007);
+            let med = voronoi(wu + 0.19, wv + 0.33, 26, 26, 0.86, 12041);
+            let fine_gravel = grad_noise(u, v, 224, 224, 12073);
+            let mineral_speck = grad_noise(u, v, 384, 384, 12097);
 
-            let big_h = smoothstep(0.03, 0.32, big.border).powf(0.52)
-                * if big.id2 > 0.24 { 1.0 } else { 0.0 };
-            let med_h = smoothstep(0.025, 0.30, med.border).powf(0.52) * 0.66;
+            let big_h = smoothstep(0.03, 0.32, big.border).powf(0.50)
+                * if big.id2 > 0.22 { 1.0 } else { 0.0 };
+            let med_h = smoothstep(0.025, 0.30, med.border).powf(0.50) * 0.68;
 
             let wet_silt =
-                Vec3::new(0.28, 0.25, 0.21) * (0.80 + 0.28 * fine_gravel + 0.10 * mineral_speck);
-            let pick_pebble = |k: f32, k2: f32| -> Vec3 {
+                Vec3::new(0.26, 0.23, 0.19) * (0.78 + 0.30 * fine_gravel + 0.12 * mineral_speck);
+            let pick_pebble = |k: f32, k2: f32, loc: Vec2| -> Vec3 {
                 let a = if k < 0.28 {
-                    Vec3::new(0.56, 0.53, 0.48)
-                } else if k < 0.58 {
-                    Vec3::new(0.38, 0.40, 0.42)
+                    Vec3::new(0.57, 0.53, 0.48)
+                } else if k < 0.56 {
+                    Vec3::new(0.36, 0.39, 0.42)
                 } else if k < 0.82 {
-                    Vec3::new(0.52, 0.44, 0.35)
+                    Vec3::new(0.53, 0.44, 0.34)
                 } else {
-                    Vec3::new(0.67, 0.65, 0.61)
+                    Vec3::new(0.69, 0.66, 0.62)
                 };
-                a * (0.88 + 0.22 * k2)
+                // Venatura minerale naturale che attraversa alcuni ciottoli di fiume.
+                let band_pos = (loc.x * (k - 0.5) * 9.0 + loc.y * (k2 - 0.5) * 9.0).abs();
+                let quartz_band = if k2 > 0.62 {
+                    (-((band_pos - 0.35) * 10.0).powi(2)).exp()
+                } else {
+                    0.0
+                };
+                (a * (0.86 + 0.24 * k2)).lerp(Vec3::new(0.78, 0.76, 0.72), quartz_band * 0.45)
             };
 
             let (h_stone, tilt, stone_col) = if big_h >= med_h {
@@ -763,14 +853,14 @@ fn sample_material(kind: PbrKind, u: f32, v: f32) -> Sample {
                 (
                     big_h,
                     t,
-                    pick_pebble(big.id1, big.id3) * (0.90 + 0.18 * mineral_speck),
+                    pick_pebble(big.id1, big.id3, big.local) * (0.89 + 0.19 * mineral_speck),
                 )
             } else {
                 let t = med.local.x * (med.id1 - 0.5) * 0.18 + med.local.y * (med.id3 - 0.5) * 0.18;
                 (
                     med_h,
                     t,
-                    pick_pebble(med.id1, med.id2) * (0.88 + 0.18 * mineral_speck),
+                    pick_pebble(med.id1, med.id2, med.local) * (0.87 + 0.19 * mineral_speck),
                 )
             };
             let mask = smoothstep(0.05, 0.20, h_stone);
@@ -778,41 +868,48 @@ fn sample_material(kind: PbrKind, u: f32, v: f32) -> Sample {
             Sample {
                 albedo: col,
                 alpha: 1.0,
-                height: mask * (h_stone * 0.76 + tilt) + fine_gravel * 0.16 + mineral_speck * 0.08,
-                roughness: (1.0 - mask) * 0.86 + mask * (0.44 + 0.24 * (1.0 - h_stone)),
+                height: mask * (h_stone * 0.78 + tilt) + fine_gravel * 0.15 + mineral_speck * 0.07,
+                roughness: ((1.0 - mask) * 0.58 + mask * (0.38 + 0.28 * (1.0 - h_stone)))
+                    .clamp(0.32, 0.88),
                 metallic: 0.0,
-                cavity_ao: (0.46 + 0.54 * mask * (0.74 + 0.26 * h_stone)).clamp(0.38, 1.0),
+                cavity_ao: (0.42 + 0.58 * mask * (0.72 + 0.28 * h_stone)).clamp(0.34, 1.0),
             }
         }
         PbrKind::FirBark => {
-            // Corteccia naturale di abete rosso / conifera matura a placche squamose longitudinali,
-            // fibre legnose sfogliate e fessure profonde (niente poligoni geometrici piatti!).
-            let warp_u = (fbm(u, v, 8, 8, 3, 13001) - 0.5) * 0.042;
-            let hit = voronoi(u + warp_u, v, 16, 6, 0.74, 13033);
-            let rag = (fbm(u, v, 48, 24, 3, 13049) - 0.5) * 0.06;
-            let plate = smoothstep(0.025, 0.16, (hit.border + rag).max(0.0));
-            let fibers = ridged_fbm(u, v, 96, 16, 3, 13063);
-            let flake = fbm(u, v, 32, 32, 4, 13081);
-            let lichen = smoothstep(0.72, 0.90, fbm(u, v, 20, 20, 3, 13099));
+            // Corteccia fotografica di abete rosso maturo: placche suberose stratificate a scaglie
+            // terrazzate, floema cannella-rossastro nelle fessure fresche e rosette di lichene.
+            let warp_u = (fbm(u, v, 8, 8, 3, 13001) - 0.5) * 0.048;
+            let hit = voronoi(u + warp_u, v, 16, 6, 0.76, 13033);
+            let rag = (fbm(u, v, 56, 28, 3, 13049) - 0.5) * 0.068;
+            let plate = smoothstep(0.022, 0.165, (hit.border + rag).max(0.0));
+            let fibers = ridged_fbm(u, v, 112, 16, 3, 13063);
+            let flake_raw = fbm(u, v, 32, 32, 4, 13081);
+            // Terrazzamento a scaglie sfogliate tipico della corteccia delle conifere!
+            let flake_steps = (flake_raw * 4.0).floor() / 4.0 * 0.50 + flake_raw * 0.50;
+            let lichen = smoothstep(0.73, 0.90, fbm(u, v, 22, 22, 3, 13099)) * plate;
 
-            let fissure = Vec3::new(0.15, 0.10, 0.08) * (0.85 + 0.30 * fibers);
-            let bark_warm = Vec3::new(0.36, 0.25, 0.19);
-            let bark_ash = Vec3::new(0.41, 0.36, 0.32);
+            let deep_fissure = Vec3::new(0.14, 0.08, 0.06);
+            let cinnamon_phloem = Vec3::new(0.34, 0.18, 0.11);
+            let fissure = deep_fissure
+                .lerp(cinnamon_phloem, smoothstep(0.0, 0.04, hit.border + rag))
+                * (0.82 + 0.34 * fibers);
+            let bark_warm = Vec3::new(0.35, 0.24, 0.18);
+            let bark_ash = Vec3::new(0.42, 0.37, 0.33);
             let plate_col = bark_warm
-                .lerp(bark_ash, hit.id1 * 0.55 + flake * 0.45)
-                .lerp(Vec3::new(0.42, 0.46, 0.34), lichen * 0.38)
-                * (0.84 + 0.22 * flake + 0.10 * fibers);
+                .lerp(bark_ash, hit.id1 * 0.52 + flake_steps * 0.48)
+                .lerp(Vec3::new(0.45, 0.50, 0.37), lichen * 0.44)
+                * (0.82 + 0.24 * flake_steps + 0.10 * fibers);
 
             let col = fissure.lerp(plate_col, plate);
-            let h = plate * (0.42 + 0.28 * flake + 0.16 * fibers + 0.14 * hit.id2)
+            let h = plate * (0.42 + 0.30 * flake_steps + 0.14 * fibers + 0.14 * hit.id2)
                 + (1.0 - plate) * 0.08 * fibers;
             Sample {
                 albedo: col,
                 alpha: 1.0,
                 height: h,
-                roughness: 0.86 + 0.10 * (1.0 - plate),
+                roughness: (0.84 + 0.11 * (1.0 - plate)).clamp(0.74, 0.96),
                 metallic: 0.0,
-                cavity_ao: (0.38 + 0.62 * plate).clamp(0.32, 1.0),
+                cavity_ao: (0.34 + 0.66 * plate).clamp(0.28, 1.0),
             }
         }
         PbrKind::FirTwig => sample_fir_twig_atlas(u, v),
@@ -969,7 +1066,7 @@ fn save_jpeg(path: &Path, img: &RgbaImage) -> Result<(), String> {
     }
     let file = File::create(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let mut writer = BufWriter::new(file);
-    let mut enc = JpegEncoder::new_with_quality(&mut writer, 94);
+    let mut enc = JpegEncoder::new_with_quality(&mut writer, 97);
     enc.encode(&rgb, w, h, image::ExtendedColorType::Rgb8)
         .map_err(|e| format!("{}: {e}", path.display()))
 }
@@ -1076,12 +1173,12 @@ pub fn generate_all_pbr(root: &Path) -> Result<(), String> {
             }
 
             let normal_strength = match kind {
-                PbrKind::Cobble | PbrKind::Stone | PbrKind::Tiles => 7.6,
-                PbrKind::FirBark | PbrKind::Pebbles => 6.4,
-                PbrKind::Planks | PbrKind::Slate | PbrKind::Thatch => 5.2,
-                PbrKind::Grass | PbrKind::FirTwig | PbrKind::Cloth => 4.2,
-                PbrKind::Sand | PbrKind::Iron => 3.4,
-                PbrKind::Plaster => 2.7,
+                PbrKind::Cobble | PbrKind::Stone | PbrKind::Tiles => 8.4,
+                PbrKind::FirBark | PbrKind::Pebbles => 7.2,
+                PbrKind::Planks | PbrKind::Slate | PbrKind::Thatch => 5.8,
+                PbrKind::Grass | PbrKind::FirTwig | PbrKind::Cloth => 4.6,
+                PbrKind::Sand | PbrKind::Iron => 3.8,
+                PbrKind::Plaster => 3.1,
             };
 
             let mut nor_img = RgbaImage::new(FULL_SIZE, FULL_SIZE);
@@ -1116,15 +1213,40 @@ pub fn generate_all_pbr(root: &Path) -> Result<(), String> {
                         ]),
                     );
 
+                    // Occlusione ambientale d'orizzonte multi-raggio (`r = 1, 5, 14 px`) per fughe e
+                    // cavità realmente tridimensionali + lucidatura speculare delle micro-creste!
                     let s = &samples[y * n + x];
-                    let lap = (h(xm, y) + h(xp, y) + h(x, ym) + h(x, yp)) * 0.25 - s.height;
-                    let ao = (s.cavity_ao - lap * 1.8).clamp(0.24, 1.0);
+                    let hc = s.height;
+                    let lap1 = (h(xm, y) + h(xp, y) + h(x, ym) + h(x, yp)) * 0.25 - hc;
+                    let mut occ_mid = 0.0f32;
+                    let mut occ_wide = 0.0f32;
+                    for &(dx, dy) in &[
+                        (1i32, 0i32),
+                        (-1, 0),
+                        (0, 1),
+                        (0, -1),
+                        (1, 1),
+                        (-1, 1),
+                        (1, -1),
+                        (-1, -1),
+                    ] {
+                        let x5 = (x as i32 + dx * 5).rem_euclid(n as i32) as usize;
+                        let y5 = (y as i32 + dy * 5).rem_euclid(n as i32) as usize;
+                        let x14 = (x as i32 + dx * 14).rem_euclid(n as i32) as usize;
+                        let y14 = (y as i32 + dy * 14).rem_euclid(n as i32) as usize;
+                        occ_mid += (h(x5, y5) - hc).max(0.0);
+                        occ_wide += (h(x14, y14) - hc).max(0.0);
+                    }
+                    let horizon_ao = (occ_mid * 0.14 + occ_wide * 0.08).min(0.42);
+                    let ao = (s.cavity_ao - lap1 * 1.6 - horizon_ao).clamp(0.20, 1.0);
+                    let ridge_polish = (-lap1).max(0.0) * 0.22;
+                    let rough = (s.roughness - ridge_polish + horizon_ao * 0.10).clamp(0.05, 1.0);
                     arm_img.put_pixel(
                         x as u32,
                         y as u32,
                         Rgba([
                             (ao * 255.0) as u8,
-                            (s.roughness.clamp(0.05, 1.0) * 255.0) as u8,
+                            (rough * 255.0) as u8,
                             (s.metallic.clamp(0.0, 1.0) * 255.0) as u8,
                             255,
                         ]),

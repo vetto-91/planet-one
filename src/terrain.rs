@@ -1820,77 +1820,231 @@ fn build_sand_mesh(terrain: &Mesh, weights: &[f32]) -> Mesh {
     mesh
 }
 
-/// Mesh 3D del mare (`y = 0` locale): suddivisione fine vicino alla costa (`2×2` celle) e media
-/// al largo (`6×6` celle) + fascia costiera esterna suddivisa così le 4 onde trochoidali di
-/// Gerstner 3D (`WATER_3D_WGSL`) flettano morbidamente i vertici senza scalini poligonali.
+/// Mesh 3D del mare (`y = 0` locale): quadtree isotropo a vertici condivisi senza giunzioni a T
+/// (`1 m` sulla costa con margine sommerso sotto la sabbia della battigia, `2 m` nella fascia
+/// intermedia, `4 m` in mare aperto fino a `half + 256 m` e raccordo fermo all'orizzonte `±4000 m`),
+/// con attributi di shoaling e passo locale in `ATTRIBUTE_COLOR` per `WATER_3D_WGSL`.
 fn build_sea_mesh(field: &Field, ocean: &[bool]) -> Mesh {
+    use std::collections::HashMap;
+
     let n = field.n;
-    let blocks = (n - 1) / 2;
-    let mut pos: Vec<[f32; 3]> = Vec::new();
-    let mut idx: Vec<u32> = Vec::new();
-    let push_quad =
-        |pos: &mut Vec<[f32; 3]>, idx: &mut Vec<u32>, x0: f32, z0: f32, x1: f32, z1: f32| {
-            let b = pos.len() as u32;
-            pos.extend([[x0, 0.0, z0], [x1, 0.0, z0], [x1, 0.0, z1], [x0, 0.0, z1]]);
-            idx.extend([b, b + 2, b + 1, b, b + 3, b + 2]);
-        };
-    let mut subdiv_rect = |x0: f32, z0: f32, x1: f32, z1: f32, max_quad_m: f32| {
-        let nx = (((x1 - x0) / max_quad_m).ceil() as usize).max(1);
-        let nz = (((z1 - z0) / max_quad_m).ceil() as usize).max(1);
-        for iz in 0..nz {
-            let za = z0 + (z1 - z0) * (iz as f32 / nz as f32);
-            let zb = z0 + (z1 - z0) * ((iz + 1) as f32 / nz as f32);
-            for ix in 0..nx {
-                let xa = x0 + (x1 - x0) * (ix as f32 / nx as f32);
-                let xb = x0 + (x1 - x0) * ((ix + 1) as f32 / nx as f32);
-                push_quad(&mut pos, &mut idx, xa, za, xb, zb);
-            }
-        }
-    };
-    let w = |i: usize| -size() / 2.0 + i as f32 * 2.0 * step();
     let st = step();
     let half = size() / 2.0;
-    let max_shore = (24.0 / st).ceil() as u16;
+    let mid_ring = half + 256.0;
+    let big = 4000.0;
+    let max_shore = (96.0 / st).ceil() as u16;
     let shore_cells = ocean_shore_cells(n, ocean, max_shore);
-    let is_shallow = |gx: usize, gz: usize| {
-        let idx_c = gz * n + gx;
-        shore_cells[idx_c] != u16::MAX || (SEA_LEVEL - field.h[idx_c]) < 12.0
-    };
-    for bz in 0..blocks {
-        let mut run: Option<usize> = None;
-        for bx in 0..=blocks {
-            let sea = bx < blocks
-                && (0..3).any(|dz| (0..3).any(|dx| ocean[(2 * bz + dz) * n + 2 * bx + dx]));
-            let split =
-                sea && (0..3).any(|dz| (0..3).any(|dx| is_shallow(2 * bx + dx, 2 * bz + dz)));
-            if split {
-                if let Some(r0) = run.take() {
-                    subdiv_rect(w(r0), w(bz), w(bx), w(bz + 1), 6.0);
-                }
-                subdiv_rect(w(bx), w(bz), w(bx + 1), w(bz + 1), 999.0);
-            } else {
-                match (sea, run) {
-                    (true, None) => run = Some(bx),
-                    (false, Some(r0)) => {
-                        subdiv_rect(w(r0), w(bz), w(bx), w(bz + 1), 6.0);
-                        run = None;
+    let inland_cells = (7.0 / st).ceil() as u16;
+
+    // Griglia macro isotropa da 4×4 m su `[-mid_ring, +mid_ring]²` (multiplo esatto di 4 m sia
+    // sull'Isola `384 m` sia sul Continente `768 m`). Livelli: 255 = terra emersa interna,
+    // 0 = 4 m, 1 = 2 m, 2 = 1 m.
+    let macro_m = 4.0f32;
+    let mc_n = ((2.0 * mid_ring) / macro_m).round() as usize;
+    let mut levels = vec![255u8; mc_n * mc_n];
+
+    for mz in 0..mc_n {
+        let z0 = -mid_ring + mz as f32 * macro_m;
+        let z1 = z0 + macro_m;
+        for mx in 0..mc_n {
+            let x0 = -mid_ring + mx as f32 * macro_m;
+            let x1 = x0 + macro_m;
+            let outside = x0 < -half || x1 > half || z0 < -half || z1 > half;
+            if outside {
+                // Fascia appena fuori dal bordo della heightmap: 2 m vicino alla griglia, 4 m oltre.
+                let dist_out = (x0.abs().max(x1.abs()).max(z0.abs()).max(z1.abs()) - half).max(0.0);
+                levels[mz * mc_n + mx] = if dist_out <= 24.0 { 1 } else { 0 };
+                continue;
+            }
+
+            let gx0 = (((x0 + half) / st).floor() as i32 - 1).clamp(0, n as i32 - 1) as usize;
+            let gx1 = (((x1 + half) / st).ceil() as i32 + 1).clamp(0, n as i32 - 1) as usize;
+            let gz0 = (((z0 + half) / st).floor() as i32 - 1).clamp(0, n as i32 - 1) as usize;
+            let gz1 = (((z1 + half) / st).ceil() as i32 + 1).clamp(0, n as i32 - 1) as usize;
+
+            let mut active = false;
+            let mut min_shore_m = 999.0f32;
+            let mut min_depth_m = 999.0f32;
+            for gz in gz0..=gz1 {
+                for gx in gx0..=gx1 {
+                    let idx_c = gz * n + gx;
+                    let sc = shore_cells[idx_c];
+                    let h_c = field.h[idx_c];
+                    // Estende la mesh del mare fino a ~7 m / +1.35 m SOTTO il pendio sabbioso
+                    // della battigia così la cresta delle onde non espone mai il bordo a gradini
+                    // della griglia, restando tagliata al pixel dal depth buffer del terreno!
+                    if ocean[idx_c] || (sc <= inland_cells && h_c <= SEA_LEVEL + 1.35) {
+                        active = true;
                     }
-                    _ => {}
+                    if sc != u16::MAX {
+                        min_shore_m = min_shore_m.min(sc as f32 * st);
+                    }
+                    if ocean[idx_c] {
+                        min_depth_m = min_depth_m.min((SEA_LEVEL - h_c).max(0.0));
+                    }
+                }
+            }
+
+            if active {
+                levels[mz * mc_n + mx] = if min_shore_m < 36.0 || min_depth_m < 12.0 {
+                    2
+                } else if min_shore_m < 92.0 {
+                    1
+                } else {
+                    0
+                };
+            }
+        }
+    }
+
+    // Gradazione 2:1 tra celle adiacenti (`|lvl_a - lvl_b| <= 1`): un vicino di una cella da 1 m
+    // diventa almeno da 2 m, permettendo la cucitura esatta dei punti medi senza giunzioni a T.
+    for target in [2u8, 1u8] {
+        let prev = levels.clone();
+        for mz in 0..mc_n {
+            for mx in 0..mc_n {
+                let cur = prev[mz * mc_n + mx];
+                if cur == 255 || cur >= target {
+                    continue;
+                }
+                let has_finer =
+                    [(-1i32, 0i32), (1, 0), (0, -1), (0, 1)]
+                        .into_iter()
+                        .any(|(dx, dy)| {
+                            let nx = mx as i32 + dx;
+                            let nz = mz as i32 + dy;
+                            nx >= 0
+                                && nz >= 0
+                                && (nx as usize) < mc_n
+                                && (nz as usize) < mc_n
+                                && prev[nz as usize * mc_n + nx as usize] == target
+                        });
+                if has_finer {
+                    levels[mz * mc_n + mx] = target - 1;
                 }
             }
         }
     }
-    let (h, mid_ring, big) = (size() / 2.0, size() / 2.0 + 180.0, 4000.0);
-    // Anello intermedio suddiviso (onde 3D visibili fino a 180 m oltre il bordo della griglia).
-    subdiv_rect(-mid_ring, -mid_ring, mid_ring, -h, 12.0);
-    subdiv_rect(-mid_ring, h, mid_ring, mid_ring, 12.0);
-    subdiv_rect(-mid_ring, -h, -h, h, 12.0);
-    subdiv_rect(h, -h, mid_ring, h, 12.0);
-    // Orizzonte oceanico lontano (oltre il fade di spostamento delle onde).
-    subdiv_rect(-big, -big, big, -mid_ring, 5000.0);
-    subdiv_rect(-big, mid_ring, big, big, 5000.0);
-    subdiv_rect(-big, -mid_ring, -mid_ring, mid_ring, 5000.0);
-    subdiv_rect(mid_ring, -mid_ring, big, mid_ring, 5000.0);
+
+    let mut pos: Vec<[f32; 3]> = Vec::new();
+    let mut cell_max_m: Vec<f32> = Vec::new();
+    let mut idx: Vec<u32> = Vec::new();
+    let mut v_map: HashMap<(i32, i32), u32> = HashMap::with_capacity(72_000);
+
+    let mut get_v = |x: f32, z: f32, quad_m: f32| -> u32 {
+        // Reticolo esatto a passo di 0.5 m (include centri dei quad da 1 m, 2 m e 4 m).
+        let kx = (x * 2.0).round() as i32;
+        let kz = (z * 2.0).round() as i32;
+        if let Some(&vi) = v_map.get(&(kx, kz)) {
+            let slot = &mut cell_max_m[vi as usize];
+            if quad_m > *slot {
+                *slot = quad_m;
+            }
+            vi
+        } else {
+            let vi = pos.len() as u32;
+            pos.push([kx as f32 * 0.5, 0.0, kz as f32 * 0.5]);
+            cell_max_m.push(quad_m);
+            v_map.insert((kx, kz), vi);
+            vi
+        }
+    };
+
+    let neighbor_lvl = |mx: i32, mz: i32| -> u8 {
+        if mx < 0 || mz < 0 || mx >= mc_n as i32 || mz >= mc_n as i32 {
+            0
+        } else {
+            let l = levels[mz as usize * mc_n + mx as usize];
+            if l == 255 { 0 } else { l }
+        }
+    };
+
+    for mz in 0..mc_n {
+        for mx in 0..mc_n {
+            let lvl = levels[mz * mc_n + mx];
+            if lvl == 255 {
+                continue;
+            }
+            let sub = 1usize << lvl; // 1 (4m), 2 (2m), 4 (1m)
+            let qm = macro_m / sub as f32;
+            let bx0 = -mid_ring + mx as f32 * macro_m;
+            let bz0 = -mid_ring + mz as f32 * macro_m;
+
+            let split_w = lvl < 2 && neighbor_lvl(mx as i32 - 1, mz as i32) > lvl;
+            let split_e = lvl < 2 && neighbor_lvl(mx as i32 + 1, mz as i32) > lvl;
+            let split_s = lvl < 2 && neighbor_lvl(mx as i32, mz as i32 - 1) > lvl;
+            let split_n = lvl < 2 && neighbor_lvl(mx as i32, mz as i32 + 1) > lvl;
+
+            for sz in 0..sub {
+                let z0 = bz0 + sz as f32 * qm;
+                let z1 = z0 + qm;
+                for sx in 0..sub {
+                    let x0 = bx0 + sx as f32 * qm;
+                    let x1 = x0 + qm;
+
+                    let sw = sx == 0 && split_w;
+                    let se = sx + 1 == sub && split_e;
+                    let ss = sz == 0 && split_s;
+                    let sn = sz + 1 == sub && split_n;
+
+                    let v00 = get_v(x0, z0, qm);
+                    let v10 = get_v(x1, z0, qm);
+                    let v11 = get_v(x1, z1, qm);
+                    let v01 = get_v(x0, z1, qm);
+
+                    if !sw && !se && !ss && !sn {
+                        idx.extend_from_slice(&[v00, v11, v10, v00, v01, v11]);
+                    } else {
+                        // Ventaglio triangolare centrato che cuce i punti medi condivisi coi quad più fini.
+                        let vc = get_v((x0 + x1) * 0.5, (z0 + z1) * 0.5, qm);
+                        // Bordo Sud (z0: x0 -> x1), normale +Y (avvolgimento CCW visto dall'alto: vc, next, curr)
+                        if ss {
+                            let vm = get_v((x0 + x1) * 0.5, z0, qm);
+                            idx.extend_from_slice(&[vc, vm, v00, vc, v10, vm]);
+                        } else {
+                            idx.extend_from_slice(&[vc, v10, v00]);
+                        }
+                        // Bordo Est (x1: z0 -> z1)
+                        if se {
+                            let vm = get_v(x1, (z0 + z1) * 0.5, qm);
+                            idx.extend_from_slice(&[vc, vm, v10, vc, v11, vm]);
+                        } else {
+                            idx.extend_from_slice(&[vc, v11, v10]);
+                        }
+                        // Bordo Nord (z1: x1 -> x0)
+                        if sn {
+                            let vm = get_v((x0 + x1) * 0.5, z1, qm);
+                            idx.extend_from_slice(&[vc, vm, v11, vc, v01, vm]);
+                        } else {
+                            idx.extend_from_slice(&[vc, v01, v11]);
+                        }
+                        // Bordo Ovest (x0: z1 -> z0)
+                        if sw {
+                            let vm = get_v(x0, (z0 + z1) * 0.5, qm);
+                            idx.extend_from_slice(&[vc, vm, v01, vc, v00, vm]);
+                        } else {
+                            idx.extend_from_slice(&[vc, v00, v01]);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Orizzonte oceanico lontano (`mid_ring..4000 m`): lungo `±mid_ring` lo spostamento dei vertici
+    // è azzerato gradualmente da `cell_max_m`, quindi non c'è nessuna fessura o settore visibile.
+    for &(x0, z0, x1, z1) in &[
+        (-big, -big, big, -mid_ring),
+        (-big, mid_ring, big, big),
+        (-big, -mid_ring, -mid_ring, mid_ring),
+        (mid_ring, -mid_ring, big, mid_ring),
+    ] {
+        let b = pos.len() as u32;
+        pos.extend([[x0, 0.0, z0], [x1, 0.0, z0], [x1, 0.0, z1], [x0, 0.0, z1]]);
+        cell_max_m.extend([500.0; 4]);
+        idx.extend_from_slice(&[b, b + 2, b + 1, b, b + 3, b + 2]);
+    }
+
     // Un vertice non usato da nessun triangolo porta il centro del riquadro della mesh alla quota
     // del centro degli strati del terreno (sabbia, strade, sentieri, neve). L'ordine dei
     // trasparenti parte da quel centro: con il mare piatto a -1 m, guardando in basso la sabbia
@@ -1901,41 +2055,54 @@ fn build_sea_mesh(field: &Field, ocean: &[bool]) -> Mesh {
         .iter()
         .fold((f32::MAX, f32::MIN), |(a, b), y| (a.min(*y), b.max(*y)));
     pos.push([0.0, lo + hi - 2.0 * SEA_LEVEL, 0.0]);
+    cell_max_m.push(999.0);
     let count = pos.len();
     let mut mesh = Mesh::new(
         PrimitiveTopology::TriangleList,
         one_engine::asset::RenderAssetUsages::default(),
     );
-    // UV in metri (una piastrella di onde ogni `SEA_WAVE_TILE_M`) e tangenti per la mappa delle
-    // normali. Finché il mare prendeva le normali del fondale (ADR 0061) la piastrella da 16 m non
-    // si vedeva; con le onde vere da 16 m il sole faceva macchie larghe e sfocate.
     let uv: Vec<[f32; 2]> = pos
         .iter()
         .map(|p| [p[0] / SEA_WAVE_TILE_M, p[2] / SEA_WAVE_TILE_M])
         .collect();
-    // UV secondarie `(profondità_norm, distanza_riva_norm)` per il colore Beer-Lambert e i frangenti.
-    let uv_b: Vec<[f32; 2]> = pos
-        .iter()
-        .map(|p| {
-            let edge = p[0].abs().max(p[2].abs());
-            if edge > half - 0.01 {
-                return [1.0, 1.0];
-            }
-            let border = smooth(half - 9.0, half - 0.5, edge);
-            let depth = (SEA_LEVEL - field_height(field, Vec2::new(p[0], p[2]))).max(0.0);
-            let ix = ((p[0] + half) / st).round().clamp(0.0, (n - 1) as f32) as usize;
-            let iz = ((p[2] + half) / st).round().clamp(0.0, (n - 1) as f32) as usize;
-            let c = shore_cells[iz * n + ix];
-            let shore_d = if c == u16::MAX { 16.0 } else { c as f32 * st };
-            let dn = (depth / 9.5).clamp(0.0, 1.0);
-            let sn = (shore_d / 15.0).clamp(0.0, 1.0);
-            [dn + (1.0 - dn) * border, sn + (1.0 - sn) * border]
-        })
-        .collect();
+    let mut uv_b: Vec<[f32; 2]> = Vec::with_capacity(count);
+    let mut v_col: Vec<[f32; 4]> = Vec::with_capacity(count);
+    for (i, p) in pos.iter().enumerate() {
+        let edge = p[0].abs().max(p[2].abs());
+        // Negli ultimi 24 m prima di `±mid_ring` alziamo `eff_cell_m` fino a 64 m così i vertici sul
+        // perimetro `±mid_ring` hanno spostamento Gerstner esattamente nullo (zero crepe con l'orizzonte!).
+        let ring_t = smooth(mid_ring - 24.0, mid_ring - 1.0, edge);
+        let eff_cell_m = cell_max_m[i].max(ring_t * 64.0);
+
+        if edge > half - 0.01 {
+            uv_b.push([1.0, 1.0]);
+            v_col.push([1.0, eff_cell_m, 0.0, 1.0]);
+            continue;
+        }
+        let border = smooth(half - 10.0, half - 0.5, edge);
+        let raw_depth = SEA_LEVEL - field_height(field, Vec2::new(p[0], p[2]));
+        let depth = raw_depth.max(0.0);
+        let ix = ((p[0] + half) / st).round().clamp(0.0, (n - 1) as f32) as usize;
+        let iz = ((p[2] + half) / st).round().clamp(0.0, (n - 1) as f32) as usize;
+        let c = shore_cells[iz * n + ix];
+        let shore_d = if c == u16::MAX { 24.0 } else { c as f32 * st };
+        let dn = (depth / 9.5).clamp(0.0, 1.0);
+        let sn = (shore_d / 15.0).clamp(0.0, 1.0);
+        uv_b.push([dn + (1.0 - dn) * border, sn + (1.0 - sn) * border]);
+
+        // `shoal` smorza gradualmente l'ampiezza 3D dei vertici d'onda nell'acqua bassa (< 2.4 m)
+        // trasformandola in un dolce risacca (`swash`) senza spigoli triangolari sulla sabbia!
+        let shoal_local = smooth(0.08, 2.40, raw_depth) * smooth(0.4, 8.5, shore_d);
+        let shoal = shoal_local + (1.0 - shoal_local) * border;
+        let swash = smooth(-0.55, 0.20, raw_depth) * (1.0 - shoal);
+        v_col.push([shoal, eff_cell_m, swash, 1.0]);
+    }
+
     mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, pos);
     mesh.insert_attribute(Mesh::ATTRIBUTE_NORMAL, vec![[0.0, 1.0, 0.0]; count]);
     mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, uv);
     mesh.insert_attribute(Mesh::ATTRIBUTE_UV_1, uv_b);
+    mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, v_col);
     mesh.insert_attribute(
         Mesh::ATTRIBUTE_TANGENT,
         vec![[1.0f32, 0.0, 0.0, 1.0]; count],

@@ -49,6 +49,10 @@ struct JointDef {
     rotation: Quat,
 }
 
+/// Larghezza anatomica dell'articolazione gleno-omerale della spalla dal piano mediano (`±0.200 m`,
+/// ampiezza bi-omerale `40 cm`), usata sia dallo scheletro sia da tutte le maniche/braccia/mani.
+const ARM_PIVOT_X: f32 = 0.200;
+
 fn build_skeleton() -> Vec<JointDef> {
     let down = Quat::from_rotation_z(PI);
     vec![
@@ -98,13 +102,13 @@ fn build_skeleton() -> Vec<JointDef> {
         JointDef {
             name: "clavicle_l",
             parent: Some(B_SPINE3),
-            translation: Vec3::new(0.05, 0.14, 0.0),
+            translation: Vec3::new(0.055, 0.14, 0.0),
             rotation: Quat::IDENTITY,
         },
         JointDef {
             name: "upperarm_l",
             parent: Some(B_CLAV_L),
-            translation: Vec3::new(0.135, -0.015, 0.0),
+            translation: Vec3::new(ARM_PIVOT_X - 0.055, -0.015, 0.0),
             rotation: down,
         },
         JointDef {
@@ -129,13 +133,13 @@ fn build_skeleton() -> Vec<JointDef> {
         JointDef {
             name: "clavicle_r",
             parent: Some(B_SPINE3),
-            translation: Vec3::new(-0.05, 0.14, 0.0),
+            translation: Vec3::new(-0.055, 0.14, 0.0),
             rotation: Quat::IDENTITY,
         },
         JointDef {
             name: "upperarm_r",
             parent: Some(B_CLAV_R),
-            translation: Vec3::new(-0.135, -0.015, 0.0),
+            translation: Vec3::new(-(ARM_PIVOT_X - 0.055), -0.015, 0.0),
             rotation: down,
         },
         JointDef {
@@ -690,12 +694,55 @@ fn plain_profile(_a: f32) -> (f32, f32, f32) {
 }
 
 fn fold_profile(a: f32) -> (f32, f32, f32) {
-    let f = 1.0 + 0.032 * (a * 7.0).sin() + 0.018 * (a * 11.0 + 0.8).cos();
+    let f = 1.0 + 0.018 * (a * 6.0).sin() + 0.010 * (a * 11.0 + 0.8).cos();
     (f, f, 0.0)
 }
 
+/// Sezione anatomica umana del torace maschile (pettorali ampi con lieve solco sternale,
+/// scapole/dorsali posteriori con solco vertebrale, fianchi asciutti, zero ondulazioni a barile).
+fn male_chest_profile(a: f32) -> (f32, f32, f32) {
+    let s = a.sin();
+    let c = a.cos();
+    let front = c.max(0.0);
+    let back = (-c).max(0.0);
+    // Due piani pettorali simmetrici separati dallo sterno (`s ~ 0`).
+    let pecs = front.powi(2) * (0.048 * (1.0 - (-((s * 3.8).powi(2))).exp() * 0.65));
+    // Solco vertebrale centrale sulla schiena + ampiezza scapolare laterale.
+    let spine_groove = back.powi(4) * (-((s * 5.0).powi(2))).exp() * 0.045;
+    let lats = (s.abs() * back).powf(1.3) * 0.035;
+    (1.0 + lats, 1.0 + pecs - spine_groove, pecs * 0.004)
+}
+
+/// Sezione anatomica umana del busto femminile sotto la stoffa (profilo bilaterale naturale del seno,
+/// schiena anatomica con solco vertebrale e fianchi sfiancati).
+fn female_chest_profile(a: f32) -> (f32, f32, f32) {
+    let s = a.sin();
+    let c = a.cos();
+    let front = c.max(0.0);
+    let back = (-c).max(0.0);
+    let bust_lobes = front.powi(2)
+        * ((-(((s.abs() - 0.44) * 3.6).powi(2))).exp() * 0.115
+            + (1.0 - (-((s * 4.2).powi(2))).exp() * 0.42) * 0.025);
+    let spine_groove = back.powi(4) * (-((s * 5.2).powi(2))).exp() * 0.048;
+    (1.0, 1.0 + bust_lobes - spine_groove, bust_lobes * 0.006)
+}
+
+/// Sezione anatomica del bacino/anche con curva glutea posteriore naturale e pieghe morbide della stoffa.
+fn hip_drape_profile(a: f32) -> (f32, f32, f32) {
+    let c = a.cos();
+    let s = a.sin();
+    let back = (-c).max(0.0);
+    let glute = back.powi(2) * (1.0 - (-((s * 4.0).powi(2))).exp() * 0.35) * 0.065;
+    let soft_fold = 0.020 * (a * 7.0).sin() + 0.011 * (a * 12.0 + 0.6).cos();
+    (
+        1.0 + soft_fold * 0.7,
+        1.0 + glute + soft_fold,
+        -glute * 0.004,
+    )
+}
+
 fn skirt_pleat_profile(a: f32) -> (f32, f32, f32) {
-    let f = 1.0 + 0.048 * (a * 10.0).sin() + 0.022 * (a * 16.0 + 0.5).cos();
+    let f = 1.0 + 0.036 * (a * 9.0).sin() + 0.018 * (a * 15.0 + 0.5).cos();
     (f, f, 0.0)
 }
 
@@ -710,8 +757,8 @@ fn collar_v_profile(a: f32) -> (f32, f32, f32) {
 fn front_apron_profile(a: f32) -> (f32, f32, f32) {
     let c = a.cos();
     if c >= -0.08 {
-        let pleat = 1.0 + 0.048 * (a * 10.0).sin() + 0.022 * (a * 16.0 + 0.5).cos();
-        (pleat * 1.03, pleat * 1.05, 0.012)
+        let pleat = 1.0 + 0.036 * (a * 9.0).sin() + 0.018 * (a * 15.0 + 0.5).cos();
+        (pleat * 1.028, pleat * 1.045, 0.011)
     } else {
         (0.32, 0.16, 0.02)
     }
@@ -982,250 +1029,497 @@ const HEAD_CENTER_Y: f32 = 1.612;
 /// Abbassamento rispetto alla vecchia quota `1.675`, applicato a tutte le geometrie craniche/capelli/elmo.
 const HEAD_DY: f32 = HEAD_CENTER_Y - 1.675; // -0.063 m
 
-/// Coordinate oculari condivise fra orbita, bulbo oculare, palpebre 3D e ciglia.
+/// Coordinate oculari condivise fra apertura palpebrale continua, bulbo oculare, sopracciglia e ciglia.
 fn eye_coords(spec: &CharSpec) -> (f32, f32, f32, f32) {
     let fem = if spec.female { 1.0f32 } else { 0.0f32 };
-    let eye_x = 0.0320 - 0.0012 * fem;
-    let eye_y = HEAD_CENTER_Y + 0.005;
-    let eye_z = 0.0880 - 0.0020 * fem;
+    let eye_x = 0.0315 - 0.0012 * fem;
+    let eye_y = HEAD_CENTER_Y + 0.004; // 1.616 m
+    let eye_z = 0.0835 - 0.0018 * fem;
     let eye_r = 0.0124;
     (eye_x, eye_y, eye_z, eye_r)
 }
 
+/// Interpolazione Hermite lineare-morbida su una tabella ordinata `(y_k, val_k)`.
+fn sample_profile_curve(pts: &[(f32, f32)], y: f32) -> f32 {
+    if y <= pts[0].0 {
+        return pts[0].1;
+    }
+    let last = pts.len() - 1;
+    if y >= pts[last].0 {
+        return pts[last].1;
+    }
+    for i in 0..last {
+        let (y0, v0) = pts[i];
+        let (y1, v1) = pts[i + 1];
+        if y <= y1 {
+            let t = ((y - y0) / (y1 - y0).max(1e-5)).clamp(0.0, 1.0);
+            let s = t * t * (3.0 - 2.0 * t);
+            return v0 + (v1 - v0) * s;
+        }
+    }
+    pts[last].1
+}
+
+/// Pesi scheletrici continui dal torace superiore (`B_SPINE3`) lungo il collo (`B_NECK`) fino al cranio (`B_HEAD`).
+fn head_neck_skin_at(y: f32, z: f32) -> SkinWeight {
+    // Il mento anteriore (`z > 0.055, y >= 1.505`) appartiene quasi interamente alla mandibola (`B_HEAD`)
+    // così ruotando la testa il mento non si deforma come gomma!
+    let jaw_boost = smoothstep_f(0.040, 0.075, z) * smoothstep_f(1.498, 1.522, y) * 0.025;
+    let ye = y + jaw_boost;
+    if ye < 1.468 {
+        let t = ((ye - 1.434) / 0.034).clamp(0.0, 1.0);
+        SkinWeight::two(B_SPINE3, 1.0 - t * 0.55, B_NECK, t * 0.55)
+    } else if ye < 1.515 {
+        let t = ((ye - 1.468) / 0.047).clamp(0.0, 1.0);
+        SkinWeight::two(B_SPINE3, (1.0 - t) * 0.45, B_NECK, 0.55 + t * 0.45)
+    } else if ye < 1.548 {
+        let t = ((ye - 1.515) / 0.033).clamp(0.0, 1.0);
+        SkinWeight::two(B_NECK, 1.0 - t * 0.92, B_HEAD, t * 0.92)
+    } else {
+        SkinWeight::one(B_HEAD)
+    }
+}
+
+/// Busto anatomico umano UNICO e CONTINUO (`88×96` vertici saldati senza cuciture dalla base del
+/// collo `y = 1.436 m` fino alla sommità del cranio `y = 1.730 m`):
+/// - collo con sternocleidomastoidei, fossetta giugulare e angolo cervico-mentale reale sotto la mandibola;
+/// - cranio ovoide (più largo sui parietali posteriori, tempie incavate, piani ossei facciali reali);
+/// - naso integrato nella stessa superficie continua (radice, dorso, punta cartilaginea, solco alare,
+///   pinne nasali, columella e cavità delle narici ombreggiate, zero tubi separati incollati!);
+/// - vere aperture palpebrali a mandorla incavate con bordo interno ripiegato sul bulbo oculare 3D
+///   (`part_Eyes`), piega sopratarsale, caruncola lacrimale e solco sottopalpebrale;
+/// - filtro labiale, arco di Cupido, labbra 3D con commessura orale rientrante e solco mentolabiale;
+/// - orecchie 3D anatomiche con elice, antelice, conca, trago e lobo.
 fn build_head_mesh(spec: &CharSpec) -> SkinnedMeshBuf {
     let mut m = SkinnedMeshBuf::default();
     let fem = if spec.female { 1.0f32 } else { 0.0f32 };
     let fp = &spec.face;
-    let head_c = Vec3::new(0.0, HEAD_CENTER_Y, 0.011);
-    let head_rad = Vec3::new(
-        0.084 - 0.003 * fem,
-        0.107 - 0.003 * fem,
-        0.096 - 0.003 * fem,
-    );
-    let (eye_x, eye_y, _eye_z, _eye_r) = eye_coords(spec);
+    let bw = fp.build_width;
+    let (eye_x, eye_y, eye_z, eye_r) = eye_coords(spec);
 
-    // Cranio ad alta densità (34×38) con ovale mandibolare umano pieno (niente mento a punta!),
-    // orbite oculari a mandorla sulla linea mediana del capo, zigomi, labbra e filtro labiale.
-    m.add_ellipsoid_tinted(
-        head_c,
-        head_rad,
-        Quat::IDENTITY,
-        SkinWeight::two(B_HEAD, 0.94, B_NECK, 0.06),
-        34,
-        38,
-        |mut p| {
-            let ny = p.y / head_rad.y;
-            let nz = p.z / head_rad.z;
-            let nx = p.x / head_rad.x;
+    let y_bot = 1.436f32;
+    let y_top = 1.730f32;
+
+    // Profili anatomici sagittali e coronali del capo umano (in metri).
+    let neck_r = (0.052 - 0.0055 * fem) * bw;
+    let jaw_hw = (0.066 - 0.0045 * fem) * fp.jaw_width;
+    let cheek_hw = (0.0735 - 0.0025 * fem) * (0.95 + 0.05 * fp.cheek_full);
+    let cranium_hw = 0.0805 - 0.0028 * fem;
+
+    let front_z_tbl: [(f32, f32); 13] = [
+        (1.436, neck_r * 1.18 + 0.004),
+        (1.468, neck_r * 1.02 + 0.005),
+        (1.496, neck_r * 1.00 + 0.010),
+        // Sottomento morbido -> sinfisi mentoniera anatomica
+        (1.508, 0.078 + fp.chin_fwd * 0.75 - 0.002 * fem),
+        (1.519, 0.090 + fp.chin_fwd - 0.002 * fem),
+        (1.530, 0.088 + fp.chin_fwd * 0.35 - 0.002 * fem), // solco mentolabiale
+        (1.546, 0.094 - 0.002 * fem),                      // piano mascellare / bocca
+        (1.572, 0.093 - 0.002 * fem),                      // base nasale / maxilla
+        (1.602, 0.090 - 0.002 * fem),                      // zigomi / infraorbitale
+        (1.632, 0.093 + 0.003 * (fp.brow_ridge - 1.0) - 0.002 * fem), // glabella / arcata
+        (1.672, 0.088 - 0.002 * fem),                      // bozze frontali
+        (1.706, 0.062),
+        (1.730, 0.003),
+    ];
+    let back_z_tbl: [(f32, f32); 10] = [
+        (1.436, -(neck_r * 1.30)),
+        (1.475, -(neck_r * 1.06)),
+        (1.515, -0.056), // fossetta nucale sotto l'occipite
+        (1.555, -0.079),
+        (1.600, -0.098 + 0.003 * fem),
+        (1.635, -0.101 + 0.003 * fem), // occipite umano pieno
+        (1.675, -0.092 + 0.002 * fem),
+        (1.708, -0.062),
+        (1.724, -0.028),
+        (1.730, 0.003),
+    ];
+    let width_x_tbl: [(f32, f32); 13] = [
+        (1.436, neck_r * 1.54), // attacco dei trapezi alla base del collo
+        (1.468, neck_r * 1.10),
+        (1.496, neck_r * 1.02),
+        (1.509, jaw_hw * 0.56), // ovale naturale morbido del mento inferiore (niente scalino col collo!)
+        (1.524, jaw_hw * 0.78),
+        (1.544, jaw_hw * 0.94), // angolo mandibolare (gonion) naturale
+        (1.572, cheek_hw * 0.96),
+        (1.598, cheek_hw * 1.01),   // arcata zigomatica
+        (1.628, cranium_hw * 0.95), // lieve rientranza temporale
+        (1.652, cranium_hw * 1.00), // bozze parietali
+        (1.688, cranium_hw * 0.89),
+        (1.716, cranium_hw * 0.54),
+        (1.730, 0.0035),
+    ];
+
+    const ROWS: usize = 88;
+    const COLS: usize = 96;
+    let stride = COLS + 1;
+    let base_v = m.pos.len();
+    let mut open_eye_depth = vec![0.0f32; (ROWS + 1) * stride];
+
+    for r in 0..=ROWS {
+        let vf = r as f32 / ROWS as f32;
+        // Concentra leggermente le righe nella fascia occhi-naso-bocca (`vf ~ 0.30..0.72`).
+        let y_warp = vf + 0.045 * (vf * TAU).sin() * (-((vf - 0.52) * 3.0).powi(2)).exp();
+        let y = (y_bot + y_warp.clamp(0.0, 1.0) * (y_top - y_bot)).min(y_top);
+
+        let z_front = sample_profile_curve(&front_z_tbl, y);
+        let z_back = sample_profile_curve(&back_z_tbl, y);
+        let z_mid = 0.5 * (z_front + z_back);
+        let z_half = (0.5 * (z_front - z_back)).max(0.003);
+        let rx_base = sample_profile_curve(&width_x_tbl, y);
+
+        // Fattore "maschera facciale" (attivo sopra il collo e sotto la sommità cranica).
+        let head_band = smoothstep_f(1.500, 1.522, y) * smoothstep_f(1.724, 1.692, y);
+
+        for c in 0..=COLS {
+            let uf = c as f32 / COLS as f32;
+            // Cucitura UV sul retro della nuca (`uf = 0, 1 -> theta = ±PI`), densità massima sul viso (`uf = 0.5 -> theta = 0`)!
+            let su = uf * 2.0 - 1.0;
+            let au = su.abs();
+            let theta = su.signum() * PI * (0.36 * au + 0.64 * au * au);
+            let (st, ct) = theta.sin_cos();
+
+            // Superellisse anatomica leggera: piani ossei morbidi sul viso senza squadrature dure sulla mandibola.
+            let face_planar = head_band * smoothstep_f(1.535, 1.575, y) * ct.max(0.0);
+            let pow_e = 1.0 - 0.065 * face_planar;
+            let sx = st.signum() * st.abs().powf(pow_e);
+            let sz = ct.signum() * ct.abs().powf(pow_e);
+            let parietal_widen = 1.0 + head_band * (-((ct + 0.35) * 2.4).powi(2)).exp() * 0.055
+                - head_band * (-((ct - 0.55) * 2.8).powi(2)).exp() * 0.035;
+
+            let mut p = Vec3::new(sx * rx_base * parietal_widen, y, z_mid + sz * z_half);
             let mut tint = Vec3::ONE;
 
-            if ny > 0.04 && ny < 0.45 && nz > -0.15 {
-                let temple =
-                    (-((ny - 0.20) * 5.2).powi(2) - ((nx.abs() - 0.86) * 4.5).powi(2)).exp();
-                p.x -= nx.signum() * temple * 0.0040;
+            // --- 1. Anatomia del collo: sternocleidomastoidei e fossetta giugulare ---
+            if y < 1.525 {
+                let neck_w = smoothstep_f(1.525, 1.495, y);
+                // Fossetta soprasternale/giugulare alla base anteriore della gola.
+                let hollow = (-((p.x / 0.015).powi(2)) - (((y - 1.446) / 0.020).powi(2))).exp()
+                    * ct.max(0.0);
+                p.z -= hollow * 0.0055 * neck_w;
+                tint *= 1.0 - hollow * 0.08 * neck_w;
+
+                // Fasci muscolari sternocleidomastoidei (da mediale-basso a mastoideo-laterale).
+                let scm_t = ((y - 1.440) / 0.080).clamp(0.0, 1.0);
+                let scm_x = 0.012 + scm_t * 0.034;
+                let scm = (-(((p.x.abs() - scm_x) / 0.011).powi(2))).exp()
+                    * smoothstep_f(-0.1, 0.55, ct)
+                    * neck_w;
+                p.z += scm * (0.0028 - 0.0008 * fem);
+                p.x += p.x.signum() * scm * 0.0018;
+
+                // Lieve pomo d'Adamo maschile.
+                if !spec.female && ct > 0.4 {
+                    let larynx = (-((p.x / 0.009).powi(2)) - (((y - 1.484) / 0.011).powi(2))).exp();
+                    p.z += larynx * 0.0026;
+                }
+                // Morbida occlusione naturale sotto il mento.
+                let submental_ao = smoothstep_f(1.515, 1.492, y) * ct.max(0.0);
+                tint *= 1.0 - submental_ao * 0.09;
             }
 
-            // L'ellissoide già restringe `p.x` con `cos(phi)` verso il mento: applichiamo solo una
-            // modellazione anatomica lieve + sostegno dell'angolo mandibolare (gonion) così il viso
-            // ha un ovale umano solido e naturale!
-            if ny < 0.04 {
-                let jaw_t = ((0.04 - ny) / 1.04).clamp(0.0, 1.0);
-                let base_narrow = (0.09 + 0.06 * fem) / fp.jaw_width;
-                p.x *= 1.0 - jaw_t.powf(1.25) * base_narrow;
-                let gonion = (-((ny + 0.38) * 4.8).powi(2) - (nz - 0.08).powi(2) * 4.5).exp();
-                p.x += nx.signum() * gonion * (0.0065 - 0.0020 * fem) * fp.jaw_width;
+            // --- 2. Scultura continua del volto umano (`ct > -0.05`) ---
+            if y > 1.498 && ct > -0.10 {
+                let ax = p.x.abs();
+                let sx_sign = if p.x >= 0.0 { 1.0f32 } else { -1.0f32 };
+                let front_mask = smoothstep_f(-0.08, 0.28, ct);
 
-                if nz > 0.15 {
-                    let chin = (-((nx.abs() * 2.3).powi(2)) - ((ny + 0.82) * 3.8).powi(2)).exp();
-                    p.z += chin * fp.chin_fwd;
-                    let mentolabial =
-                        (-((nx.abs() * 2.8).powi(2)) - ((ny + 0.62) * 14.0).powi(2)).exp();
-                    p.z -= mentolabial * 0.0030;
+                // Angolo mandibolare (gonion) e linea della mascella ben definita.
+                let gonion = (-(((y - 1.536) / 0.018).powi(2)) - (((p.z - 0.018) / 0.028).powi(2)))
+                    .exp()
+                    * smoothstep_f(0.035, 0.058, ax);
+                p.x += sx_sign * gonion * (0.0052 - 0.0018 * fem) * fp.jaw_width;
+
+                // Zigomo (eminenza malare + arco zigomatico) e lieve incavo sub-malare delle guance.
+                let malar = (-(((y - 1.598) / 0.020).powi(2)) - (((ax - 0.048) / 0.020).powi(2)))
+                    .exp()
+                    * front_mask;
+                p.x += sx_sign * malar * 0.0045 * fp.cheek_full;
+                p.z += malar * 0.0058 * fp.cheek_full;
+                tint = tint.lerp(Vec3::new(1.03, 0.90, 0.88), malar * (0.20 + 0.12 * fem));
+
+                let buccal_hollow =
+                    (-(((y - 1.556) / 0.022).powi(2)) - (((ax - 0.048) / 0.017).powi(2))).exp()
+                        * front_mask;
+                p.x -= sx_sign * buccal_hollow * (0.0028 - 0.0010 * (fp.cheek_full - 1.0));
+
+                // Tempie leggermente piatte/incavate dietro il bordo orbitale laterale.
+                let temple = (-(((y - 1.630) / 0.022).powi(2)) - (((ax - 0.064) / 0.016).powi(2)))
+                    .exp()
+                    * smoothstep_f(0.0, 0.6, ct);
+                p.x -= sx_sign * temple * 0.0038;
+
+                // Arcata sopraccigliare (frontale sopraorbitale) e lieve depressione della glabella.
+                let brow_arch = (-(((y - (eye_y + 0.018)) / 0.0095).powi(2))
+                    - (((ax - 0.028) / 0.026).powi(2)))
+                .exp()
+                    * front_mask;
+                let glabella_dip =
+                    (-((ax / 0.009).powi(2)) - (((y - (eye_y + 0.017)) / 0.009).powi(2))).exp()
+                        * front_mask;
+                p.z += brow_arch * (0.0058 * fp.brow_ridge) - glabella_dip * 0.0018;
+
+                // --- 3. Orbite oculari e VERE APERTURE PALPEBRALI A MANDORLA ---
+                let dx_e = ax - eye_x;
+                let dy_e = y - eye_y;
+                let orb_r2 = (dx_e / 0.022).powi(2) + (dy_e / 0.014).powi(2);
+                let socket = (-orb_r2).exp() * front_mask;
+                // Incavo osseo orbitale di base.
+                p.z -= socket * 0.0105;
+                tint = tint.lerp(Vec3::new(0.93, 0.85, 0.83), socket * 0.16);
+
+                // Geometria esatta delle palpebre superiore e inferiore appoggiate sul bulbo 3D (`part_Eyes`).
+                let half_eye_w = 0.0144f32;
+                let u_eye = dx_e / half_eye_w; // -1 = canto mediale (lacrimale), +1 = canto laterale
+                if u_eye.abs() < 1.32 && dy_e.abs() < 0.018 && ct > 0.35 {
+                    let u_cl = u_eye.clamp(-1.0, 1.0);
+                    let almond = (1.0 - u_cl * u_cl).max(0.0);
+                    // Inclinazione cantale umana naturale (+0.7 mm verso l'esterno) e palpebra superiore
+                    // che sfiora il bordo superiore dell'iride per uno sguardo calmo e vivo (mai sbarrato!).
+                    let canthal_tilt = 0.00050 * u_cl;
+                    let y_up = canthal_tilt + 0.0041 * almond.powf(0.66);
+                    let y_lo = canthal_tilt - 0.0035 * almond.powf(0.74);
+
+                    // Quota Z della superficie sferica del bulbo oculare + spessore palpebrale (1.3 mm).
+                    let bx = dx_e.clamp(-eye_r * 0.92, eye_r * 0.92);
+                    let by = dy_e.clamp(-eye_r * 0.88, eye_r * 0.88);
+                    let bz_sphere = (eye_r * eye_r - bx * bx - by * by).max(0.00001).sqrt();
+                    let lid_surface_z = eye_z + bz_sphere + 0.0013;
+
+                    // Morbido adagiamento delle palpebre sulla curvatura convessa del globo oculare.
+                    let lid_wrap = (-((u_eye / 1.06).powi(4)) - ((dy_e / 0.0115).powi(4))).exp();
+                    p.z = p.z + (lid_surface_z - p.z) * lid_wrap * 0.88;
+
+                    // Piega sopratarsale (solco della palpebra superiore) 4.2 mm sopra il margine ciliare.
+                    let crease_d = dy_e - (y_up + 0.0036);
+                    let upper_crease = (-((crease_d / 0.0017).powi(2))).exp()
+                        * smoothstep_f(1.12, 0.72, u_eye.abs());
+                    p.z -= upper_crease * 0.0022;
+                    tint *= 1.0 - upper_crease * 0.20;
+
+                    // Bordo tarsale pieno della palpebra superiore e inferiore appena fuori dalla rima.
+                    let up_rim = (-(((dy_e - (y_up + 0.0011)) / 0.0013).powi(2))).exp()
+                        * smoothstep_f(1.06, 0.80, u_eye.abs());
+                    let lo_rim = (-(((dy_e - (y_lo - 0.0010)) / 0.0013).powi(2))).exp()
+                        * smoothstep_f(1.06, 0.80, u_eye.abs());
+                    p.z += up_rim * 0.0012 + lo_rim * 0.0009;
+
+                    // Solco sottopalpebrale / lacrimale (tear-trough) morbido.
+                    let tear_trough = (-(((dy_e - (y_lo - 0.0046)) / 0.0022).powi(2))).exp()
+                        * smoothstep_f(0.95, -0.35, u_eye)
+                        * smoothstep_f(1.15, 0.75, u_eye.abs());
+                    p.z -= tear_trough * (0.0008 + 0.0010 * fp.maturity);
+                    tint = tint.lerp(
+                        Vec3::new(0.88, 0.78, 0.77),
+                        tear_trough * (0.12 + 0.14 * fp.maturity),
+                    );
+
+                    // Apertura interna della rima palpebrale: piega il bordo verso l'interno (`-Z`) fino
+                    // a sfiorare il globo oculare 3D e segna i vertici interni per il ritaglio pulito!
+                    if u_eye.abs() < 0.98 && dy_e < y_up && dy_e > y_lo {
+                        let d_margin = (y_up - dy_e).min(dy_e - y_lo);
+                        let tuck = smoothstep_f(0.0, 0.0015, d_margin);
+                        let inner_z = eye_z + bz_sphere - 0.0010;
+                        p.z = p.z + (inner_z - p.z) * (0.55 + 0.45 * tuck);
+                        // Caruncola lacrimale rosata all'angolo mediale (`u_eye < -0.72`).
+                        let caruncle = smoothstep_f(-0.68, -0.92, u_eye);
+                        tint = tint.lerp(Vec3::new(0.84, 0.56, 0.55), 0.35 + 0.45 * caruncle);
+                        open_eye_depth[r * stride + c] = d_margin * (1.0 - u_eye.abs());
+                    }
                 }
-                if ny < -0.58 {
-                    tint *= 0.93;
+
+                // --- 4. NASO UMANO INTEGRATO NELLA SUPERFICIE CONTINUA ---
+                let np = fp.nose_proj;
+                let nw = (1.0 - 0.09 * fem) * fp.nose_width;
+                if y > 1.556 && y < 1.632 && ax < 0.032 && ct > 0.42 {
+                    // `nt`: 0.0 alla radice (nasion `y = 1.622`) -> 1.0 alla punta (`y = 1.576`).
+                    let nt = ((1.622 - y) / (1.622 - 1.576)).clamp(-0.22, 1.45);
+                    if nt > -0.20 && nt < 1.38 {
+                        // Sporgenza del dorso e della punta cartilaginea + rientro morbido della columella sotto la punta.
+                        let dorsum = if nt <= 1.0 {
+                            let s = nt.max(0.0);
+                            // Radice incavata sotto la glabella, lieve osso nasale e punta arrotondata.
+                            let bridge_bump =
+                                (-(((s - 0.38) / 0.22).powi(2))).exp() * (0.0014 - 0.0008 * fem);
+                            let tip_swell = (-(((s - 0.96) / 0.18).powi(2))).exp() * 0.0036;
+                            (0.0035 + 0.0185 * s.powf(0.86) + bridge_bump + tip_swell)
+                                * smoothstep_f(-0.18, 0.05, nt)
+                        } else {
+                            // Sotto la punta (`1.576 -> 1.564`): piano subnasale / columella.
+                            let sub = ((nt - 1.0) / 0.34).clamp(0.0, 1.0);
+                            0.0245 * (1.0 - sub * sub * (3.0 - 2.0 * sub))
+                        };
+
+                        // Larghezza piramidale del dorso e della punta del naso.
+                        let half_w = (0.0074 - 0.0012 * (1.0 - (nt - 0.35).abs()).max(0.0)
+                            + 0.0034 * (-(((nt - 0.98) / 0.22).powi(2))).exp())
+                            * nw;
+                        let lat = (-((ax / half_w.max(0.003)).powi(2) * 0.88)).exp();
+                        p.z += dorsum * np * lat;
+
+                        // Pinne nasali (ali del naso) arrotondate + solco alare netto che le stacca dalla guancia!
+                        let wing_y = y - 1.574;
+                        let wing_cx = 0.0112 * nw;
+                        let wing_r2 =
+                            ((ax - wing_cx) / (0.0062 * nw)).powi(2) + (wing_y / 0.0068).powi(2);
+                        let wing = (-wing_r2).exp();
+                        p.z += wing * 0.0068 * np;
+                        p.x += sx_sign * wing * 0.0024 * nw;
+
+                        let alar_crease = (-(((ax - 0.0162 * nw) / 0.0026).powi(2))
+                            - (((y - 1.576) / 0.0075).powi(2)))
+                        .exp();
+                        p.z -= alar_crease * 0.0022;
+                        tint *= 1.0 - alar_crease * 0.16;
+
+                        // Cavità delle narici incavate sotto le pinne, separate dalla columella centrale!
+                        let nostril_r2 = ((ax - 0.0072 * nw) / (0.0036 * nw)).powi(2)
+                            + ((y - 1.5695) / 0.0030).powi(2);
+                        let nostril = (-nostril_r2).exp();
+                        p.z -= nostril * 0.0042;
+                        p.y += nostril * 0.0022;
+                        tint *= 1.0 - nostril * 0.68;
+
+                        // Leggero calore rosato sottocutaneo sulla punta e sulle ali del naso (SSS).
+                        let tip_warm =
+                            (-(((y - 1.576) / 0.009).powi(2)) - ((ax / 0.015).powi(2))).exp();
+                        tint = tint.lerp(Vec3::new(1.02, 0.91, 0.89), tip_warm * 0.22);
+                    }
+                }
+
+                // --- 5. SOLCO NASOLABIALE, FILTRO, LABBRA 3D E MENTO ---
+                // Solco nasolabiale realistico dall'ala del naso oltre l'angolo della bocca.
+                if y > 1.525 && y < 1.580 {
+                    let nl_t = ((1.576 - y) / 0.044).clamp(0.0, 1.0);
+                    let nl_x = (0.0155 * nw) + nl_t * 0.0145;
+                    let nasolabial = (-(((ax - nl_x) / 0.0038).powi(2))).exp()
+                        * smoothstep_f(1.526, 1.540, y)
+                        * smoothstep_f(1.580, 1.570, y);
+                    p.z -= nasolabial * (0.0012 + 0.0020 * fp.maturity);
+                    tint *= 1.0 - nasolabial * (0.05 + 0.08 * fp.maturity);
+                }
+
+                // Filtro labiale (fossetta centrale + due creste filtrali verso l'arco di Cupido).
+                if y > 1.548 && y < 1.570 && ax < 0.016 && ct > 0.5 {
+                    let ph_y = (-(((y - 1.559) / 0.0075).powi(2))).exp();
+                    let ph_groove = (-((ax / 0.0036).powi(2))).exp() * ph_y;
+                    let ph_ridge = (-(((ax - 0.0048) / 0.0024).powi(2))).exp() * ph_y;
+                    p.z += ph_ridge * 0.0013 - ph_groove * 0.0014;
+                }
+
+                // Bocca e labbra umane 3D (`stomion` a `y = 1.5455 m`, larghezza `±0.0230 m`).
+                let mouth_hw = 0.0230 - 0.0012 * fem;
+                if y > 1.526 && y < 1.562 && ax < 0.034 && ct > 0.45 {
+                    let mx = (ax / mouth_hw).clamp(0.0, 1.4);
+                    let m_env = (1.0 - (mx * 0.96).powi(2)).max(0.0);
+                    // Arco di Cupido sul bordo superiore del vermiglio + tubercolo centrale.
+                    let cupid_drop = (-((ax / 0.0032).powi(2))).exp() * 0.0013;
+                    let up_center_y = 1.5495 - cupid_drop;
+                    let lo_center_y = 1.5408;
+                    let seam_y = 1.5453 - 0.0006 * mx * mx;
+
+                    let upper_lip =
+                        (-(((y - up_center_y) / 0.0040).powi(2))).exp() * m_env.powf(0.65);
+                    let tubercle =
+                        (-((ax / 0.0055).powi(2)) - (((y - 1.5475) / 0.0032).powi(2))).exp();
+                    let lower_lip = (-(((y - lo_center_y) / 0.0045).powi(2))).exp()
+                        * m_env.powf(0.75)
+                        * (1.0 - (-((ax / 0.0035).powi(2))).exp() * 0.10);
+                    let lip_cleft =
+                        (-(((y - seam_y) / 0.0015).powi(2))).exp() * smoothstep_f(1.08, 0.82, mx);
+                    let corner_tuck = (-(((ax - mouth_hw) / 0.0042).powi(2))
+                        - (((y - seam_y) / 0.0036).powi(2)))
+                    .exp();
+
+                    p.z += upper_lip * (0.0068 + 0.0010 * fem)
+                        + tubercle * 0.0014
+                        + lower_lip * (0.0074 + 0.0012 * fem)
+                        - lip_cleft * 0.0044
+                        - corner_tuck * 0.0032;
+
+                    let vermilion = (upper_lip * 1.12 + lower_lip * 1.08).clamp(0.0, 1.0)
+                        * smoothstep_f(1.05, 0.82, mx);
+                    let lip_col = if spec.female {
+                        Vec3::new(0.80, 0.50, 0.49)
+                    } else {
+                        Vec3::new(0.78, 0.58, 0.56)
+                    };
+                    tint = tint.lerp(lip_col, vermilion * 0.82);
+                    tint *= 1.0 - lip_cleft * 0.44 - corner_tuck * 0.24;
+                }
+
+                // Ombra leggera di barba di due giorni sul protagonista maschile.
+                if matches!(spec.name, "giocatore") && y < 1.564 && y > 1.504 {
+                    let beard_zone = smoothstep_f(1.564, 1.540, y)
+                        * smoothstep_f(0.10, 0.55, ct)
+                        * (1.0
+                            - (-((ax / 0.021).powi(2)) - (((y - 1.545) / 0.008).powi(2))).exp()
+                                * 0.85);
+                    tint = tint.lerp(Vec3::new(0.75, 0.73, 0.72), beard_zone * 0.34);
                 }
             }
 
-            if nz > 0.20 {
-                let cheek =
-                    (-((ny + 0.13) * 4.6).powi(2) - ((nx.abs() - 0.56) * 3.4).powi(2)).exp();
-                p.x += nx.signum() * cheek * 0.0065 * fp.cheek_full;
-                p.z += cheek * 0.0055 * fp.cheek_full;
-                tint = tint.lerp(Vec3::new(1.03, 0.90, 0.88), cheek * (0.24 + 0.14 * fem));
-
-                let world_x_abs = p.x.abs();
-                let world_y = head_c.y + p.y;
-                let dx_eye = (world_x_abs - eye_x) / 0.0195;
-                let dy_eye = (world_y - eye_y) / 0.0105;
-                let socket = (-(dx_eye * dx_eye + dy_eye * dy_eye)).exp();
-                p.z -= socket * 0.0195;
-                tint = tint.lerp(Vec3::new(0.94, 0.87, 0.85), socket * 0.16);
-
-                let brow = (-((ny - 0.18) * 9.0).powi(2) - ((nx.abs() - 0.34) * 2.6).powi(2)).exp();
-                p.z += brow * 0.0078 * fp.brow_ridge;
-
-                let nasolabial = (-((nx.abs() - (0.20 + (-ny - 0.14).max(0.0) * 0.46)) * 15.0)
-                    .powi(2)
-                    - ((ny + 0.32) * 5.2).powi(2))
-                .exp();
-                p.z -= nasolabial * (0.0014 + 0.0022 * fp.maturity);
-                tint *= 1.0 - nasolabial * (0.04 + 0.06 * fp.maturity);
-
-                let cupid = 1.0 - (-((nx * 13.0).powi(2))).exp() * 0.22;
-                let upper_lip = (-((ny + 0.43) * 19.0).powi(2) - (nx * 3.2).powi(2)).exp() * cupid;
-                let lower_lip = (-((ny + 0.51) * 17.0).powi(2) - (nx * 3.5).powi(2)).exp();
-                let lip_seam = (-((ny + 0.47) * 50.0).powi(2) - (nx * 3.0).powi(2)).exp();
-                let corner_dimple =
-                    (-((nx.abs() - 0.33) * 22.0).powi(2) - ((ny + 0.47) * 24.0).powi(2)).exp();
-                p.z += upper_lip * (0.0074 + 0.001 * fem) + lower_lip * (0.0080 + 0.0012 * fem)
-                    - lip_seam * 0.0046
-                    - corner_dimple * 0.0030;
-
-                let lip_mask =
-                    (upper_lip * 1.08 + lower_lip).clamp(0.0, 1.0) * smoothstep_f(0.45, 0.78, nz);
-                let lip_col = if spec.female {
-                    Vec3::new(0.82, 0.52, 0.51)
-                } else {
-                    Vec3::new(0.80, 0.60, 0.58)
-                };
-                tint = tint.lerp(lip_col, lip_mask * 0.80);
-                tint *= 1.0 - (lip_seam * 0.36 + corner_dimple * 0.20) * smoothstep_f(0.5, 0.8, nz);
-
-                if matches!(spec.name, "giocatore") && ny < -0.24 {
-                    let beard_zone = smoothstep_f(-0.24, -0.46, ny) * smoothstep_f(0.15, 0.55, nz);
-                    tint = tint.lerp(Vec3::new(0.74, 0.72, 0.71), beard_zone * 0.36);
-                }
-            }
-            (p, [tint.x, tint.y, tint.z, 1.0])
-        },
-    );
-
-    // Palpebre 3D sottili e affusolate a mandorla (senza tubi gonfi!) con ombra naturale nella piega palpebrale.
-    let (ex, ey, ez, er) = eye_coords(spec);
-    for side in [-1.0f32, 1.0] {
-        let mut upper_rings = Vec::with_capacity(7);
-        let mut lower_rings = Vec::with_capacity(7);
-        for i in 0..7 {
-            let t = i as f32 / 6.0;
-            let s = t * 2.0 - 1.0;
-            let arch = (1.0 - s * s).max(0.0).sqrt();
-            let lx = side * (ex + s * 0.0146);
-
-            let uy = ey - 0.0007 * s + 0.0042 * arch;
-            let uz = ez + er * (0.34 + 0.69 * arch);
-            upper_rings.push(LoftRing {
-                center: Vec3::new(lx, uy + 0.0012, uz - 0.0010),
-                right: Vec3::Y,
-                forward: Vec3::Z,
-                rx: 0.0015 + 0.0007 * arch,
-                rz: 0.0022 + 0.0009 * arch,
-                skin: SkinWeight::one(B_HEAD),
-                color: [0.89, 0.80, 0.78, 1.0],
-                v_coord: t,
-                profile: plain_profile,
-            });
-
-            let ly = ey - 0.0005 * s - 0.0040 * arch;
-            let lz = ez + er * (0.32 + 0.66 * arch);
-            lower_rings.push(LoftRing {
-                center: Vec3::new(lx, ly - 0.0010, lz - 0.0012),
-                right: Vec3::Y,
-                forward: Vec3::Z,
-                rx: 0.0012 + 0.0005 * arch,
-                rz: 0.0018 + 0.0008 * arch,
-                skin: SkinWeight::one(B_HEAD),
-                color: [0.93, 0.86, 0.84, 1.0],
-                v_coord: t,
-                profile: plain_profile,
-            });
+            let sk = head_neck_skin_at(p.y, p.z);
+            m.pos.push(p.to_array());
+            m.nor.push([0.0, 0.0, 1.0]);
+            m.uv.push([uf * 2.0, (1.0 - vf) * 2.0]);
+            m.col.push([tint.x, tint.y, tint.z, 1.0]);
+            m.joints.push(sk.j);
+            m.weights.push(sk.w);
         }
-        m.add_loft(&upper_rings, 8, true, true, 0.5);
-        m.add_loft(&lower_rings, 8, true, true, 0.5);
     }
 
-    // Naso 3D anatomico posizionato tra la linea degli occhi (`ey`) e il labbro superiore.
-    let np = fp.nose_proj;
-    let nw = (1.0 - 0.10 * fem) * fp.nose_width;
-    let nose_rings = [
-        LoftRing {
-            center: Vec3::new(0.0, HEAD_CENTER_Y + 0.012, 0.094),
-            right: Vec3::X,
-            forward: Vec3::Z,
-            rx: 0.0095 * nw,
-            rz: 0.009 * np,
-            skin: SkinWeight::one(B_HEAD),
-            color: [0.99, 0.96, 0.95, 1.0],
-            v_coord: 0.15,
-            profile: plain_profile,
-        },
-        LoftRing {
-            center: Vec3::new(0.0, HEAD_CENTER_Y - 0.006, 0.105 * np),
-            right: Vec3::X,
-            forward: Vec3::Z,
-            rx: 0.0108 * nw,
-            rz: 0.014 * np,
-            skin: SkinWeight::one(B_HEAD),
-            color: [1.0, 0.96, 0.94, 1.0],
-            v_coord: 0.45,
-            profile: plain_profile,
-        },
-        LoftRing {
-            center: Vec3::new(0.0, HEAD_CENTER_Y - 0.023, (0.111 - 0.003 * fem) * np),
-            right: Vec3::X,
-            forward: Vec3::Z,
-            rx: 0.0142 * nw,
-            rz: 0.0155 * np,
-            skin: SkinWeight::one(B_HEAD),
-            color: [0.99, 0.92, 0.90, 1.0],
-            v_coord: 0.78,
-            profile: plain_profile,
-        },
-        LoftRing {
-            center: Vec3::new(0.0, HEAD_CENTER_Y - 0.030, 0.098 * np),
-            right: Vec3::X,
-            forward: Vec3::Z,
-            rx: 0.0125 * nw,
-            rz: 0.010,
-            skin: SkinWeight::one(B_HEAD),
-            color: [0.86, 0.78, 0.76, 1.0],
-            v_coord: 1.0,
-            profile: plain_profile,
-        },
-    ];
-    m.add_loft(&nose_rings, 12, true, true, 0.8);
-    for side in [-1.0f32, 1.0] {
-        m.add_ellipsoid_tinted(
-            Vec3::new(side * 0.0118 * nw, HEAD_CENTER_Y - 0.025, 0.099 * np),
-            Vec3::new(0.0070 * nw, 0.0060, 0.0082),
-            Quat::from_rotation_z(-side * 0.25),
-            SkinWeight::one(B_HEAD),
-            8,
-            10,
-            |p| {
-                let under = (-p.y / 0.0060).clamp(0.0, 1.0);
-                let sh = 1.0 - under * 0.34;
-                (p, [0.96 * sh, 0.88 * sh, 0.86 * sh, 1.0])
-            },
-        );
+    // Triangolazione della superficie continua testa+collo, omettendo SOLO i triangoli interni
+    // alla fessura palpebrale aperta così il bulbo oculare 3D lucido (`part_Eyes`) appare incassato
+    // dietro vere palpebre continue senza tubi incollati!
+    for r in 0..ROWS {
+        for c in 0..COLS {
+            let i0 = base_v + r * stride + c;
+            let i1 = i0 + 1;
+            let u0 = i0 + stride;
+            let u1 = u0 + 1;
+            let min_open = open_eye_depth[i0 - base_v]
+                .min(open_eye_depth[i1 - base_v])
+                .min(open_eye_depth[u0 - base_v])
+                .min(open_eye_depth[u1 - base_v]);
+            if min_open > 0.00055 {
+                continue;
+            }
+            m.idx.extend_from_slice(&[
+                i0 as u32, i1 as u32, u1 as u32, i0 as u32, u1 as u32, u0 as u32,
+            ]);
+        }
     }
+    m.recompute_range_normals(base_v, COLS, ROWS + 1);
 
-    // Orecchie 3D allineate tra sopracciglio e punta del naso.
+    // Orecchie 3D anatomiche (elice ripiegato, antelice, conca incavata, trago e lobo morbido)
+    // allineate tra il sopracciglio (`1.633`) e la base del naso (`1.572`), aderenti a ~15°.
     for side in [-1.0f32, 1.0] {
         m.add_ellipsoid_tinted(
-            Vec3::new(side * (0.083 - 0.003 * fem), HEAD_CENTER_Y - 0.004, 0.005),
-            Vec3::new(0.0105, 0.0255, 0.0170),
-            Quat::from_rotation_y(side * 0.28) * Quat::from_rotation_x(-0.10),
+            Vec3::new(side * (0.0785 - 0.0028 * fem), 1.603, -0.004),
+            Vec3::new(0.0095, 0.0285, 0.0165),
+            Quat::from_rotation_y(side * 0.24) * Quat::from_rotation_x(-0.10),
             SkinWeight::one(B_HEAD),
-            12,
-            14,
+            16,
+            20,
             |mut p| {
+                let ny = p.y / 0.0285;
+                let nz = p.z / 0.0165;
                 let outer = p.x * side > 0.0;
-                let bowl = (-((p.y / 0.015).powi(2)) - ((p.z / 0.010).powi(2))).exp();
+                // Sagoma umana dell'orecchio: più ampia in alto sull'elice, più stretta verso il lobo inferiore.
+                p.z *= 0.88 + 0.16 * smoothstep_f(-0.8, 0.5, ny);
+                let r_ear = (ny * ny * 0.85 + nz * nz).sqrt();
+                let concha = (-((ny + 0.05) * 2.5).powi(2) - ((nz + 0.10) * 2.6).powi(2)).exp();
+                let helix_rim =
+                    (-(((r_ear - 0.82) / 0.16).powi(2))).exp() * smoothstep_f(-0.55, -0.15, ny);
                 if outer {
-                    p.x -= side * bowl * 0.0058;
+                    p.x += side * (helix_rim * 0.0024 - concha * 0.0058);
                 }
-                let shade = if outer { 1.0 - bowl * 0.20 } else { 0.94 };
+                let shade = if outer {
+                    1.0 - concha * 0.26 + helix_rim * 0.04
+                } else {
+                    0.93
+                };
                 (p, [0.99 * shade, 0.90 * shade, 0.88 * shade, 1.0])
             },
         );
@@ -1272,15 +1566,36 @@ fn build_eyes_mesh(spec: &CharSpec) -> SkinnedMeshBuf {
 fn build_eyebrows_mesh(spec: &CharSpec) -> SkinnedMeshBuf {
     let mut m = SkinnedMeshBuf::default();
     let fem = if spec.female { 1.0f32 } else { 0.0f32 };
-    let thick = if spec.female { 0.0033 } else { 0.0049 };
+    let thick = if spec.female { 0.0029 } else { 0.0043 };
     let (ex, ey, ez, er) = eye_coords(spec);
+    let brow_fwd = 0.0025 * (spec.face.brow_ridge - 1.0);
 
     for side in [-1.0f32, 1.0] {
         let brow_pts = [
-            (0.014, ey + 0.014, 0.097 - 0.002 * fem, thick * 0.88),
-            (0.026, ey + 0.0185, 0.098 - 0.002 * fem, thick * 1.00),
-            (0.038, ey + 0.019, 0.095 - 0.002 * fem, thick * 0.86),
-            (0.050, ey + 0.014, 0.086 - 0.002 * fem, thick * 0.45),
+            (
+                0.013,
+                ey + 0.0145,
+                0.0955 + brow_fwd - 0.002 * fem,
+                thick * 0.84,
+            ),
+            (
+                0.025,
+                ey + 0.0185,
+                0.0965 + brow_fwd - 0.002 * fem,
+                thick * 1.00,
+            ),
+            (
+                0.039,
+                ey + 0.0188,
+                0.0930 + brow_fwd - 0.002 * fem,
+                thick * 0.84,
+            ),
+            (
+                0.051,
+                ey + 0.0138,
+                0.0835 + brow_fwd - 0.002 * fem,
+                thick * 0.42,
+            ),
         ];
         let rings: Vec<LoftRing> = brow_pts
             .iter()
@@ -1290,26 +1605,30 @@ fn build_eyebrows_mesh(spec: &CharSpec) -> SkinnedMeshBuf {
                 right: Vec3::Y,
                 forward: Vec3::Z,
                 rx: r,
-                rz: 0.0040,
+                rz: 0.0034,
                 skin: SkinWeight::one(B_HEAD),
-                color: [0.82, 0.80, 0.80, 1.0],
+                color: [0.80, 0.78, 0.78, 1.0],
                 v_coord: i as f32 / 3.0,
                 profile: plain_profile,
             })
             .collect();
         m.add_loft(&rings, 6, true, true, 0.8);
 
-        let lash_r = if spec.female { 0.0012 } else { 0.0008 };
-        let lash_fwd = if spec.female { 0.0013 } else { 0.0007 };
-        let mut lash_rings = Vec::with_capacity(7);
-        for i in 0..7 {
-            let t = i as f32 / 6.0;
-            let s = t * 2.0 - 1.0;
-            let arch = (1.0 - s * s).max(0.0).sqrt();
-            let taper = 0.45 + 0.55 * arch;
-            let lx = side * (ex + s * 0.0142);
-            let ly = ey - 0.0007 * s + 0.0042 * arch;
-            let lz = ez + er * (0.35 + 0.70 * arch) + lash_fwd * arch;
+        // Ciglia superiori contenute entro i canti dell'occhio (`0.0120 m`) e rastremate a zero agli estremi.
+        let lash_r = if spec.female { 0.00105 } else { 0.00068 };
+        let lash_fwd = if spec.female { 0.0012 } else { 0.0006 };
+        let mut lash_rings = Vec::with_capacity(9);
+        for i in 0..9 {
+            let t = i as f32 / 8.0;
+            let u_cl = (t * 2.0 - 1.0) * 0.88;
+            let almond = (1.0 - u_cl * u_cl).max(0.0);
+            let taper = (1.0 - (t * 2.0 - 1.0).powi(2)).max(0.08).powf(0.65);
+            let dx = u_cl * 0.0138;
+            let dy = 0.00050 * u_cl + 0.0041 * almond.powf(0.66);
+            let bz = (er * er - dx * dx - dy * dy).max(0.00001).sqrt();
+            let lx = side * (ex + dx);
+            let ly = ey + dy + 0.0002;
+            let lz = ez + bz + 0.0010 + lash_fwd * almond.sqrt();
             lash_rings.push(LoftRing {
                 center: Vec3::new(lx, ly, lz),
                 right: Vec3::Y,
@@ -1317,7 +1636,7 @@ fn build_eyebrows_mesh(spec: &CharSpec) -> SkinnedMeshBuf {
                 rx: lash_r * taper,
                 rz: (lash_r * 1.35) * taper,
                 skin: SkinWeight::one(B_HEAD),
-                color: [0.22, 0.18, 0.17, 1.0],
+                color: [0.18, 0.14, 0.13, 1.0],
                 v_coord: t,
                 profile: plain_profile,
             });
@@ -1366,10 +1685,10 @@ fn build_hair_mesh(spec: &CharSpec) -> SkinnedMeshBuf {
 fn build_hair_mesh_unshifted(spec: &CharSpec) -> SkinnedMeshBuf {
     let mut m = SkinnedMeshBuf::default();
     if matches!(spec.hair_style, HairStyle::RogueHood) {
-        // Il cappuccio in stoffa del ladro vive su `garment_accent`; qui scolpiamo solo il pizzetto e le basette!
+        // Il cappuccio in stoffa del ladro vive su `garment_accent`; qui scolpiamo solo il pizzetto sul mento!
         m.add_ellipsoid(
-            Vec3::new(0.0, 1.594, 0.094),
-            Vec3::new(0.020, 0.024, 0.018),
+            Vec3::new(0.0, 1.580, 0.098),
+            Vec3::new(0.018, 0.019, 0.015),
             Quat::IDENTITY,
             SkinWeight::one(B_HEAD),
             [0.9, 0.9, 0.9, 1.0],
@@ -1380,11 +1699,11 @@ fn build_hair_mesh_unshifted(spec: &CharSpec) -> SkinnedMeshBuf {
         return m;
     }
     if matches!(spec.hair_style, HairStyle::GuardHelm) {
-        // Baffi curati e basette corte sotto l'elmo d'acciaio della guardia.
+        // Baffi curati sopra il labbro superiore (`y_world = 1.556`) sotto l'elmo della guardia.
         for side in [-1.0f32, 1.0] {
             m.add_ellipsoid(
-                Vec3::new(side * 0.018, 1.637, 0.099),
-                Vec3::new(0.022, 0.0075, 0.011),
+                Vec3::new(side * 0.013, 1.619, 0.097),
+                Vec3::new(0.015, 0.0052, 0.0085),
                 Quat::from_rotation_z(-side * 0.24),
                 SkinWeight::one(B_HEAD),
                 [0.95, 0.95, 0.95, 1.0],
@@ -1392,23 +1711,15 @@ fn build_hair_mesh_unshifted(spec: &CharSpec) -> SkinnedMeshBuf {
                 10,
                 |p| p,
             );
-            m.add_ellipsoid(
-                Vec3::new(side * 0.078, 1.668, 0.024),
-                Vec3::new(0.008, 0.024, 0.014),
-                Quat::IDENTITY,
-                SkinWeight::one(B_HEAD),
-                [0.90, 0.90, 0.90, 1.0],
-                6,
-                8,
-                |p| p,
-            );
         }
         return m;
     }
 
     let fem = if spec.female { 1.0f32 } else { 0.0f32 };
-    let head_c = Vec3::new(0.0, 1.683, 0.006);
-    let r_base = Vec3::new(0.091 - 0.003 * fem, 0.118, 0.104);
+    // Calotta centrata sull'occipite reale (`z = -0.008`, `rz = 0.118`) così avvolge completamente
+    // nuca e parietali con volume naturale di capelli senza MAI far spuntare la cute cranica dietro!
+    let head_c = Vec3::new(0.0, 1.682, -0.008);
+    let r_base = Vec3::new(0.096 - 0.003 * fem, 0.122, 0.118);
 
     // Calotta organica scolpita a solchi di ciocche con scriminatura naturale (mai un casco liscio!).
     let part_x = if spec.female { -0.18 } else { -0.26 };
@@ -1417,29 +1728,29 @@ fn build_hair_mesh_unshifted(spec: &CharSpec) -> SkinnedMeshBuf {
         r_base,
         Quat::IDENTITY,
         SkinWeight::one(B_HEAD),
-        22,
-        28,
+        24,
+        32,
         |mut p| {
             let ny = p.y / r_base.y;
             let nz = p.z / r_base.z;
             let nx = p.x / r_base.x;
             let part_groove = (-((nx - part_x) * 9.0).powi(2)).exp() * smoothstep_f(0.35, 0.85, ny);
             let locks =
-                1.0 + 0.038 * (nx * 15.0 + ny * 5.0).sin() + 0.022 * (nz * 13.0 - ny * 7.0).cos()
-                    - part_groove * 0.045;
+                1.0 + 0.032 * (nx * 15.0 + ny * 5.0).sin() + 0.018 * (nz * 13.0 - ny * 7.0).cos()
+                    - part_groove * 0.038;
             p.x *= locks;
             p.z *= locks;
-            p.y *= 1.0 - part_groove * 0.035;
+            p.y *= 1.0 - part_groove * 0.030;
 
-            // Lascia completamente liberi fronte, tempie anteriori, occhi e zigomi.
-            if nz > 0.14 && ny < 0.48 {
+            // Lascia completamente liberi fronte, tempie anteriori, occhi e zigomi (`world_z > 0.018`).
+            if nz > 0.22 && ny < 0.50 {
                 let face_mask =
-                    ((nz - 0.14) / 0.86).clamp(0.0, 1.0) * ((0.48 - ny) / 0.68).clamp(0.0, 1.0);
-                p.z -= face_mask * 0.072;
+                    ((nz - 0.22) / 0.78).clamp(0.0, 1.0) * ((0.50 - ny) / 0.68).clamp(0.0, 1.0);
+                p.z -= face_mask * 0.078;
                 p.x *= 1.0 - face_mask * 0.28;
             }
-            if ny < -0.58 && nz > -0.12 {
-                p.y = -0.58 * r_base.y;
+            if ny < -0.60 && nz > -0.05 {
+                p.y = -0.60 * r_base.y;
             }
             let root_ao = 0.86 + 0.14 * smoothstep_f(-0.4, 0.6, ny) - part_groove * 0.18;
             (p, [root_ao, root_ao, root_ao, 1.0])
@@ -1515,36 +1826,36 @@ fn build_hair_mesh_unshifted(spec: &CharSpec) -> SkinnedMeshBuf {
                     0.96,
                 );
             }
-            // Treccia principale articolata lungo nuca e schiena con volumi intrecciati.
+            // Treccia principale articolata lungo nuca e schiena fuori dalla calotta occipitale.
             add_hair_lock(
                 &mut m,
                 &[
                     (
-                        Vec3::new(0.0, 1.635, -0.096),
+                        Vec3::new(0.0, 1.635, -0.114),
                         0.030,
                         0.025,
                         SkinWeight::one(B_HEAD),
                     ),
                     (
-                        Vec3::new(0.0, 1.565, -0.110),
+                        Vec3::new(0.0, 1.565, -0.124),
                         0.025,
                         0.022,
                         SkinWeight::two(B_HEAD, 0.6, B_NECK, 0.4),
                     ),
                     (
-                        Vec3::new(0.004, 1.485, -0.120),
+                        Vec3::new(0.004, 1.485, -0.130),
                         0.021,
                         0.018,
                         SkinWeight::two(B_NECK, 0.45, B_SPINE3, 0.55),
                     ),
                     (
-                        Vec3::new(-0.003, 1.405, -0.125),
+                        Vec3::new(-0.003, 1.405, -0.133),
                         0.016,
                         0.015,
                         SkinWeight::one(B_SPINE3),
                     ),
                     (
-                        Vec3::new(0.0, 1.340, -0.122),
+                        Vec3::new(0.0, 1.340, -0.128),
                         0.009,
                         0.009,
                         SkinWeight::one(B_SPINE3),
@@ -1586,44 +1897,53 @@ fn build_hair_mesh_unshifted(spec: &CharSpec) -> SkinnedMeshBuf {
         | HairStyle::VillagerCroppedBeard => {
             let full = matches!(spec.hair_style, HairStyle::WayfarerBeard);
             let cropped = matches!(spec.hair_style, HairStyle::VillagerCroppedBeard);
-            // Barba anatomica continua dalle basette lungo i rami della mandibola e sul mento anteriore,
-            // incavata solo attorno alle labbra così non fluttua mai staccata sotto il mento!
+            let b_cy = if full { 1.576 } else { 1.588 };
+            let b_cz = if full { 0.050 } else { 0.049 };
+            let b_rz = if full {
+                0.060
+            } else if cropped {
+                0.055
+            } else {
+                0.057
+            };
+            // Barba anatomica scolpita a filo della mandibola e del mento (copre anche il mento
+            // anteriore sotto il labbro inferiore senza lasciare buchi, aprendosi solo sulle labbra!).
             m.add_ellipsoid_tinted(
-                Vec3::new(0.0, if full { 1.592 } else { 1.610 }, 0.056),
+                Vec3::new(0.0, b_cy, b_cz),
                 Vec3::new(
-                    0.072,
+                    (if cropped { 0.062 } else { 0.066 }) * spec.face.jaw_width,
                     if full {
-                        0.074
+                        0.066
                     } else if cropped {
-                        0.052
+                        0.044
                     } else {
-                        0.060
+                        0.052
                     },
-                    0.064,
+                    b_rz,
                 ),
-                Quat::from_rotation_x(0.08),
-                SkinWeight::two(B_HEAD, 0.90, B_NECK, 0.10),
-                16,
-                24,
+                Quat::from_rotation_x(0.05),
+                SkinWeight::two(B_HEAD, 0.92, B_NECK, 0.08),
+                18,
+                26,
                 |mut p| {
-                    let locks = 1.0 + 0.045 * (p.x * 95.0).sin() * (p.y * 60.0).cos();
+                    let locks = 1.0 + 0.028 * (p.x * 95.0).sin() * (p.y * 65.0).cos();
                     p.x *= locks;
                     p.z *= locks;
-                    // Apertura pulita attorno alla bocca, lasciando però intatte le basette laterali e il pizzetto sul mento!
+                    let mouth_dy = (1.613 - b_cy) - p.y;
                     let mouth_open =
-                        (-((p.x / 0.025).powi(2)) - (((p.y - 0.022) / 0.018).powi(2))).exp();
+                        (-((p.x / 0.024).powi(2)) - ((mouth_dy / 0.0105).powi(2))).exp();
                     if p.z > 0.0 {
-                        p.z -= mouth_open * 0.032;
+                        p.z -= mouth_open * 0.036;
                     }
-                    let sh = 0.88 + 0.12 * (p.z / 0.064).clamp(0.0, 1.0);
+                    let sh = 0.88 + 0.12 * (p.z / b_rz).clamp(0.0, 1.0);
                     (p, [sh, sh, sh, 1.0])
                 },
             );
             for side in [-1.0f32, 1.0] {
                 m.add_ellipsoid(
-                    Vec3::new(side * 0.017, 1.636, 0.102),
-                    Vec3::new(0.023, 0.0075, 0.012),
-                    Quat::from_rotation_z(-side * 0.26),
+                    Vec3::new(side * 0.013, 1.619, 0.097),
+                    Vec3::new(0.016, 0.0052, 0.0085),
+                    Quat::from_rotation_z(-side * 0.25),
                     SkinWeight::one(B_HEAD),
                     [0.94, 0.94, 0.94, 1.0],
                     8,
@@ -1795,7 +2115,7 @@ fn build_hair_mesh_unshifted(spec: &CharSpec) -> SkinnedMeshBuf {
                 );
             }
             m.add_ellipsoid(
-                Vec3::new(0.0, 1.646, -0.108),
+                Vec3::new(0.0, 1.648, -0.126),
                 Vec3::new(0.048, 0.045, 0.042),
                 Quat::IDENTITY,
                 SkinWeight::one(B_HEAD),
@@ -1816,103 +2136,66 @@ fn build_hair_mesh_unshifted(spec: &CharSpec) -> SkinnedMeshBuf {
     m
 }
 
-/// Pelle del corpo: collo anatomico con fossetta clavicolare, eventuali avambracci scoperti
-/// (per fabbro/oste/fornaia con maniche rimboccate) e mani a 5 dita articolate.
+/// Pelle degli arti superiori: avambracci anatomici muscolosi (per chi porta le maniche rimboccate)
+/// e mani umane rilassate semi-pronate (~26°) con eminenza tenar e 5 dita progressivamente flesse.
+/// (Il collo è già fuso senza cuciture con il volto in `build_head_mesh`).
 fn build_body_skin_mesh(spec: &CharSpec) -> SkinnedMeshBuf {
     let mut m = SkinnedMeshBuf::default();
     let fem = if spec.female { 1.0f32 } else { 0.0f32 };
     let bw = spec.face.build_width;
-    let neck_r = (0.053 - 0.0065 * fem) * bw;
 
-    let neck_rings = [
-        LoftRing {
-            center: Vec3::new(0.0, 1.435, 0.004),
-            right: Vec3::X,
-            forward: Vec3::Z,
-            rx: neck_r * 1.76,
-            rz: neck_r * 1.44,
-            skin: SkinWeight::one(B_SPINE3),
-            color: [0.95, 0.93, 0.92, 1.0],
-            v_coord: 0.0,
-            profile: plain_profile,
-        },
-        LoftRing {
-            center: Vec3::new(0.0, 1.474, 0.005),
-            right: Vec3::X,
-            forward: Vec3::Z,
-            rx: neck_r * 1.26,
-            rz: neck_r * 1.16,
-            skin: SkinWeight::two(B_SPINE3, 0.50, B_NECK, 0.50),
-            color: [0.98, 0.97, 0.96, 1.0],
-            v_coord: 0.38,
-            profile: plain_profile,
-        },
-        LoftRing {
-            center: Vec3::new(0.0, 1.512, 0.007),
-            right: Vec3::X,
-            forward: Vec3::Z,
-            rx: neck_r * 1.06,
-            rz: neck_r * 1.04,
-            skin: SkinWeight::two(B_NECK, 0.75, B_HEAD, 0.25),
-            color: [1.0, 1.0, 1.0, 1.0],
-            v_coord: 0.72,
-            profile: plain_profile,
-        },
-        LoftRing {
-            center: Vec3::new(0.0, 1.548, 0.010),
-            right: Vec3::X,
-            forward: Vec3::Z,
-            rx: neck_r * 1.02,
-            rz: neck_r * 1.02,
-            skin: SkinWeight::one(B_HEAD),
-            color: [0.94, 0.92, 0.91, 1.0],
-            v_coord: 1.0,
-            profile: plain_profile,
-        },
-    ];
-    m.add_loft(&neck_rings, 16, false, false, 1.0);
-
-    // Avambracci anatomici scoperti per chi lavora con le maniche di lino rimboccate al gomito!
+    // Avambracci anatomici scoperti per chi lavora con le maniche di lino rimboccate al gomito:
+    // ventre muscolare del brachioradiale sotto il gomito e polso umano ovale (non cilindrico!).
     let arm_scale = (1.0 - 0.11 * fem) * bw;
     if spec.has_bare_forearms() {
         for (side, b_uarm, b_larm, b_hand) in [
             (1.0f32, B_UARM_L, B_LARM_L, B_HAND_L),
             (-1.0f32, B_UARM_R, B_LARM_R, B_HAND_R),
         ] {
-            let ax = side * 0.185;
+            let ax = side * ARM_PIVOT_X;
+            let wrist_right = Quat::from_rotation_y(-side * 0.45) * Vec3::X;
+            let wrist_fwd = Quat::from_rotation_y(-side * 0.45) * Vec3::Z;
             let forearm = [
                 (
-                    1.002,
-                    0.030 * arm_scale,
-                    0.033 * arm_scale,
-                    SkinWeight::two(b_larm, 0.7, b_hand, 0.3),
+                    1.000,
+                    0.025 * arm_scale,
+                    0.032 * arm_scale,
+                    wrist_right,
+                    wrist_fwd,
+                    SkinWeight::two(b_larm, 0.72, b_hand, 0.28),
                 ),
                 (
-                    1.070,
-                    0.035 * arm_scale,
-                    0.037 * arm_scale,
+                    1.065,
+                    0.032 * arm_scale,
+                    0.036 * arm_scale,
+                    Vec3::X,
+                    Vec3::Z,
                     SkinWeight::one(b_larm),
                 ),
                 (
                     1.135,
-                    0.042 * arm_scale,
+                    0.041 * arm_scale,
                     0.043 * arm_scale,
+                    Vec3::X,
+                    Vec3::Z,
                     SkinWeight::one(b_larm),
                 ),
                 (
-                    1.185,
-                    0.041 * arm_scale,
+                    1.188,
+                    0.039 * arm_scale,
                     0.042 * arm_scale,
-                    SkinWeight::two(b_uarm, 0.3, b_larm, 0.7),
+                    Vec3::X,
+                    Vec3::Z,
+                    SkinWeight::two(b_uarm, 0.30, b_larm, 0.70),
                 ),
             ];
             let rings: Vec<LoftRing> = forearm
                 .iter()
                 .enumerate()
-                .map(|(i, &(y, rx, rz, sk))| LoftRing {
+                .map(|(i, &(y, rx, rz, r_ax, f_ax, sk))| LoftRing {
                     center: Vec3::new(ax, y, 0.0),
-                    right: Vec3::X,
-                    forward: Vec3::Z,
+                    right: r_ax,
+                    forward: f_ax,
                     rx,
                     rz,
                     skin: sk,
@@ -1921,94 +2204,123 @@ fn build_body_skin_mesh(spec: &CharSpec) -> SkinnedMeshBuf {
                     profile: plain_profile,
                 })
                 .collect();
-            m.add_loft(&rings, 14, false, true, 1.0);
+            m.add_loft(&rings, 16, false, true, 1.0);
         }
     }
 
-    // Mani sinistra (+X) e destra (-X): palmo metacarpale scolpito + 4 dita singole + pollice opponibile.
+    // Mani sinistra (+X) e destra (-X): orientamento umano semi-pronato naturale (~26°, dorso della
+    // mano rivolto di tre quarti verso l'esterno-avanti, palmo rivolto verso la coscia) e curvatura
+    // progressiva naturale delle 4 dita (dall'indice al mignolo) + pollice rilassato!
     for (side, b_larm, b_hand, b_mid) in [
         (1.0f32, B_LARM_L, B_HAND_L, B_MID_L),
         (-1.0f32, B_LARM_R, B_HAND_R, B_MID_R),
     ] {
-        let ax = side * 0.185;
+        let ax = side * ARM_PIVOT_X;
         let scale = 1.0 - 0.09 * fem;
+        // Rotazione di pronazione naturale attorno all'asse longitudinale Y dell'avambraccio:
+        // `palm_in` punta verso il corpo/indietro, `palm_across` scorre dall'indice (+Z/+X) al mignolo (-Z).
+        let pron = Quat::from_rotation_y(-side * 0.44);
+        let p_thick = pron * Vec3::X; // asse dorso-palmare (`+side` = dorso esterno, `-side` = incavo del palmo)
+        let p_across = pron * Vec3::Z; // asse radio-ulnare (da lato pollice/indice `+` a mignolo `-`)
+
         let palm_rings = [
             LoftRing {
                 center: Vec3::new(ax, 1.005, 0.0),
-                right: Vec3::X,
-                forward: Vec3::Z,
-                rx: 0.030 * scale,
-                rz: 0.033 * scale,
+                right: p_thick,
+                forward: p_across,
+                rx: 0.024 * scale,
+                rz: 0.031 * scale,
                 skin: SkinWeight::two(b_larm, 0.65, b_hand, 0.35),
                 color: [1.0, 1.0, 1.0, 1.0],
                 v_coord: 0.0,
                 profile: plain_profile,
             },
             LoftRing {
-                center: Vec3::new(ax, 0.956, 0.003),
-                right: Vec3::X,
-                forward: Vec3::Z,
-                rx: 0.020 * scale,
-                rz: 0.042 * scale,
+                center: Vec3::new(ax, 0.958, 0.0) + p_across * (0.002 * scale),
+                right: p_thick,
+                forward: p_across,
+                rx: 0.0175 * scale,
+                rz: 0.040 * scale,
                 skin: SkinWeight::one(b_hand),
                 color: [1.0, 0.99, 0.98, 1.0],
-                v_coord: 0.45,
+                v_coord: 0.48,
                 profile: plain_profile,
             },
             LoftRing {
-                center: Vec3::new(ax, 0.910, 0.005),
-                right: Vec3::X,
-                forward: Vec3::Z,
-                rx: 0.0185 * scale,
-                rz: 0.043 * scale,
+                center: Vec3::new(ax, 0.913, 0.0) + p_across * (0.003 * scale)
+                    - p_thick * (side * 0.002 * scale),
+                right: p_thick,
+                forward: p_across,
+                rx: 0.0155 * scale,
+                rz: 0.041 * scale,
                 skin: SkinWeight::one(b_hand),
                 color: [0.99, 0.95, 0.94, 1.0],
-                v_coord: 0.85,
+                v_coord: 0.88,
                 profile: plain_profile,
             },
         ];
-        m.add_loft(&palm_rings, 12, true, true, 1.0);
+        m.add_loft(&palm_rings, 14, true, true, 1.0);
 
-        for (z_off, f_len, f_rad) in [
-            (0.029f32, 0.068f32, 0.0084f32),
-            (0.010, 0.076, 0.0088),
-            (-0.010, 0.071, 0.0083),
-            (-0.028, 0.056, 0.0072),
+        // 4 dita a 3 falangi con flessione progressiva naturale a riposo (indice più disteso, mignolo più raccolto).
+        for (across_off, f_len, f_rad, curl) in [
+            (0.028f32, 0.067f32, 0.0079f32, 0.012f32),
+            (0.009, 0.075, 0.0083, 0.016),
+            (-0.010, 0.070, 0.0078, 0.019),
+            (-0.027, 0.055, 0.0068, 0.022),
         ] {
-            let z0 = (0.005 + z_off) * scale;
+            let base_c = Vec3::new(ax, 0.915, 0.0) + p_across * ((0.003 + across_off) * scale)
+                - p_thick * (side * 0.002 * scale);
             let len = f_len * scale;
             let r0 = f_rad * scale;
+            let inward = -p_thick * side;
             let f_rings = [
                 LoftRing {
-                    center: Vec3::new(ax, 0.914, z0),
-                    right: Vec3::X,
-                    forward: Vec3::Z,
-                    rx: r0 * 0.96,
+                    center: base_c,
+                    right: p_thick,
+                    forward: p_across,
+                    rx: r0 * 0.94,
                     rz: r0,
-                    skin: SkinWeight::two(b_hand, 0.75, b_mid, 0.25),
+                    skin: SkinWeight::two(b_hand, 0.78, b_mid, 0.22),
                     color: [0.99, 0.95, 0.94, 1.0],
                     v_coord: 0.0,
                     profile: plain_profile,
                 },
                 LoftRing {
-                    center: Vec3::new(ax - side * 0.004, 0.914 - len * 0.48, z0 + 0.002),
-                    right: Vec3::X,
-                    forward: Vec3::Z,
-                    rx: r0 * 0.84,
-                    rz: r0 * 0.86,
-                    skin: SkinWeight::two(b_hand, 0.25, b_mid, 0.75),
-                    color: [0.98, 0.93, 0.91, 1.0],
-                    v_coord: 0.5,
+                    center: base_c
+                        + Vec3::new(0.0, -len * 0.36, 0.0)
+                        + inward * (curl * 0.28 * scale),
+                    right: p_thick,
+                    forward: p_across,
+                    rx: r0 * 0.86,
+                    rz: r0 * 0.90,
+                    skin: SkinWeight::two(b_hand, 0.40, b_mid, 0.60),
+                    color: [0.98, 0.94, 0.92, 1.0],
+                    v_coord: 0.36,
                     profile: plain_profile,
                 },
                 LoftRing {
-                    center: Vec3::new(ax - side * 0.010, 0.914 - len, z0 + 0.004),
-                    right: Vec3::X,
-                    forward: Vec3::Z,
-                    rx: r0 * 0.64,
-                    rz: r0 * 0.66,
+                    center: base_c
+                        + Vec3::new(0.0, -len * 0.70, 0.0)
+                        + inward * (curl * 0.68 * scale),
+                    right: p_thick,
+                    forward: p_across,
+                    rx: r0 * 0.76,
+                    rz: r0 * 0.80,
                     skin: SkinWeight::one(b_mid),
-                    color: [0.96, 0.90, 0.88, 1.0],
+                    color: [0.97, 0.92, 0.90, 1.0],
+                    v_coord: 0.70,
+                    profile: plain_profile,
+                },
+                LoftRing {
+                    center: base_c
+                        + Vec3::new(0.0, -len * 0.98, 0.0)
+                        + inward * (curl * 1.08 * scale),
+                    right: p_thick,
+                    forward: p_across,
+                    rx: r0 * 0.60,
+                    rz: r0 * 0.64,
+                    skin: SkinWeight::one(b_mid),
+                    color: [0.96, 0.89, 0.87, 1.0],
                     v_coord: 1.0,
                     profile: plain_profile,
                 },
@@ -2016,34 +2328,44 @@ fn build_body_skin_mesh(spec: &CharSpec) -> SkinnedMeshBuf {
             m.add_loft(&f_rings, 8, true, true, 0.6);
         }
 
+        // Eminenza tenar e pollice opponibile rilassato davanti all'indice.
+        let inward = -p_thick * side;
+        let th_base =
+            Vec3::new(ax, 0.962, 0.0) + p_across * (0.026 * scale) + inward * (0.005 * scale);
         let th_rings = [
             LoftRing {
-                center: Vec3::new(ax - side * 0.006, 0.958, 0.028 * scale),
-                right: Vec3::X,
-                forward: Vec3::Z,
-                rx: 0.0115 * scale,
-                rz: 0.0125 * scale,
+                center: th_base,
+                right: p_thick,
+                forward: p_across,
+                rx: 0.0125 * scale,
+                rz: 0.0135 * scale,
                 skin: SkinWeight::one(b_hand),
                 color: [0.99, 0.96, 0.95, 1.0],
                 v_coord: 0.0,
                 profile: plain_profile,
             },
             LoftRing {
-                center: Vec3::new(ax - side * 0.014, 0.930, 0.046 * scale),
-                right: Vec3::X,
-                forward: Vec3::Z,
+                center: th_base
+                    + Vec3::new(0.0, -0.028 * scale, 0.0)
+                    + p_across * (0.016 * scale)
+                    + inward * (0.007 * scale),
+                right: p_thick,
+                forward: p_across,
                 rx: 0.0098 * scale,
-                rz: 0.0102 * scale,
+                rz: 0.0104 * scale,
                 skin: SkinWeight::one(b_hand),
                 color: [0.98, 0.93, 0.91, 1.0],
                 v_coord: 0.55,
                 profile: plain_profile,
             },
             LoftRing {
-                center: Vec3::new(ax - side * 0.018, 0.905, 0.055 * scale),
-                right: Vec3::X,
-                forward: Vec3::Z,
-                rx: 0.0076 * scale,
+                center: th_base
+                    + Vec3::new(0.0, -0.054 * scale, 0.0)
+                    + p_across * (0.022 * scale)
+                    + inward * (0.011 * scale),
+                right: p_thick,
+                forward: p_across,
+                rx: 0.0075 * scale,
                 rz: 0.0080 * scale,
                 skin: SkinWeight::two(b_hand, 0.65, b_mid, 0.35),
                 color: [0.96, 0.90, 0.88, 1.0],
@@ -2114,7 +2436,7 @@ fn build_linen_mesh(spec: &CharSpec) -> SkinnedMeshBuf {
         (1.0f32, B_CLAV_L, B_UARM_L, B_LARM_L),
         (-1.0f32, B_CLAV_R, B_UARM_R, B_LARM_R),
     ] {
-        let ax = side * 0.185;
+        let ax = side * ARM_PIVOT_X;
         if spec.has_bare_forearms() {
             // Manica in lino dalla spalla interna (`0.58 * ax`) fino al gomito con risvolto rimboccato!
             let rolled = [
@@ -2295,10 +2617,10 @@ fn build_tunic_mesh(spec: &CharSpec) -> SkinnedMeshBuf {
     let mut slices: Vec<(f32, f32, f32, f32)> = Vec::new();
     if spec.has_long_skirt_or_robe() {
         slices.extend_from_slice(&[
-            (0.245, 0.245, 0.206, 0.000),
-            (0.450, 0.222, 0.186, 0.000),
-            (0.670, 0.202, 0.165, 0.000),
-            (0.860, (0.182 - 0.004 * fem) * bw, 0.146, 0.000),
+            (0.245, 0.232, 0.198, 0.000),
+            (0.450, 0.210, 0.178, 0.000),
+            (0.670, 0.188, 0.158, 0.000),
+            (0.860, (0.170 - 0.004 * fem) * bw, 0.140, -0.002),
         ]);
     } else {
         // Casacca / farsetto a falde sopra le brache (più corto per panciotto d'oste/fabbro, a mezza coscia per avventurieri).
@@ -2313,40 +2635,51 @@ fn build_tunic_mesh(spec: &CharSpec) -> SkinnedMeshBuf {
         slices.extend_from_slice(&[
             (
                 hem_y,
-                (0.194 - 0.010 * fem) * bw,
-                0.146 - 0.004 * fem,
-                0.000,
+                (0.184 - 0.010 * fem) * bw,
+                0.140 - 0.004 * fem,
+                -0.001,
             ),
-            (0.88, (0.178 - 0.010 * fem) * bw, 0.136 - 0.005 * fem, 0.001),
+            (
+                0.88,
+                (0.168 - 0.008 * fem) * bw,
+                0.132 - 0.004 * fem,
+                -0.002,
+            ),
         ]);
     }
 
-    // Silhouette anatomica realistica del tronco: punto vita sfiancato (`y = 1.05`), cassa toracica/seno
-    // naturale (`y = 1.24..1.32`) e spalle ampie che si raccordano senza scalini alle maniche!
+    // Silhouette anatomica umana del tronco: punto vita sfiancato (`y = 1.05`), pettorali/seno e
+    // scapole con solco vertebrale (`y = 1.20..1.35`) e spalle ampie raccordate alle maniche!
     slices.extend_from_slice(&[
-        (0.97, (0.158 - 0.016 * fem) * bw, 0.120 - 0.008 * fem, 0.003),
-        (1.06, (0.146 - 0.022 * fem) * bw, 0.112 - 0.011 * fem, 0.005),
-        (1.18, (0.162 - 0.018 * fem) * bw, 0.124 + 0.008 * fem, 0.010),
-        (1.29, (0.176 - 0.020 * fem) * bw, 0.132 + 0.013 * fem, 0.013),
+        (0.97, (0.152 - 0.016 * fem) * bw, 0.118 - 0.008 * fem, 0.002),
+        (1.06, (0.142 - 0.022 * fem) * bw, 0.110 - 0.011 * fem, 0.004),
+        (1.18, (0.160 - 0.018 * fem) * bw, 0.122 + 0.004 * fem, 0.008),
+        (1.29, (0.176 - 0.018 * fem) * bw, 0.130 + 0.006 * fem, 0.011),
         (
-            1.385,
-            (0.184 - 0.020 * fem) * bw,
+            1.388,
+            (0.192 - 0.020 * fem) * bw,
             0.122 - 0.004 * fem,
-            0.007,
+            0.006,
         ),
         (
-            1.438,
-            (0.154 - 0.016 * fem) * bw,
+            1.440,
+            (0.160 - 0.016 * fem) * bw,
             0.104 - 0.005 * fem,
             0.004,
         ),
         (
-            1.472,
+            1.474,
             (0.096 - 0.009 * fem) * bw,
             0.085 - 0.005 * fem,
             0.003,
         ),
     ]);
+
+    let chest_prof: fn(f32) -> (f32, f32, f32) = if spec.female {
+        female_chest_profile
+    } else {
+        male_chest_profile
+    };
 
     let rings: Vec<LoftRing> = slices
         .iter()
@@ -2362,6 +2695,10 @@ fn build_tunic_mesh(spec: &CharSpec) -> SkinnedMeshBuf {
             };
             let prof: fn(f32) -> (f32, f32, f32) = if y < 0.72 && spec.has_long_skirt_or_robe() {
                 skirt_pleat_profile
+            } else if y < 0.98 {
+                hip_drape_profile
+            } else if (1.16..=1.40).contains(&y) {
+                chest_prof
             } else {
                 fold_profile
             };
@@ -2380,7 +2717,7 @@ fn build_tunic_mesh(spec: &CharSpec) -> SkinnedMeshBuf {
             }
         })
         .collect();
-    m.add_loft(&rings, 26, true, true, 2.2);
+    m.add_loft(&rings, 28, true, true, 2.2);
 
     // Maniche esterne nella stoffa della tunica SOLO per i costumi a manica lunga
     // (panciotto d'oste, fabbro, fornaia, arciera e guardia mostrano le maniche della camicia/gambeson in lino!).
@@ -2395,7 +2732,7 @@ fn build_tunic_mesh(spec: &CharSpec) -> SkinnedMeshBuf {
         (1.0f32, B_CLAV_L, B_UARM_L, B_LARM_L),
         (-1.0f32, B_CLAV_R, B_UARM_R, B_LARM_R),
     ] {
-        let ax = side * 0.185;
+        let ax = side * ARM_PIVOT_X;
         if has_outer_sleeves {
             // Radice profonda nella spalla (`0.54 * ax`) così deltoide e torace si fondono senza l'effetto "palloncino"!
             let sleeve = [
@@ -2484,24 +2821,29 @@ fn build_accent_cloth_mesh(spec: &CharSpec) -> SkinnedMeshBuf {
 
     match spec.outfit {
         OutfitStyle::AdventurerBrigandine => {
+            let yoke_prof: fn(f32) -> (f32, f32, f32) = if spec.female {
+                female_chest_profile
+            } else {
+                male_chest_profile
+            };
             let yoke = [
                 LoftRing {
-                    center: Vec3::new(0.0, 1.335, 0.011),
+                    center: Vec3::new(0.0, 1.335, 0.012),
                     right: Vec3::X,
                     forward: Vec3::Z,
-                    rx: (0.190 - 0.020 * fem) * bw,
-                    rz: 0.144 + 0.010 * fem,
+                    rx: (0.194 - 0.018 * fem) * bw,
+                    rz: 0.148 + 0.008 * fem,
                     skin: SkinWeight::one(B_SPINE3),
                     color: [0.95, 0.94, 0.93, 1.0],
                     v_coord: 0.0,
-                    profile: fold_profile,
+                    profile: yoke_prof,
                 },
                 LoftRing {
                     center: Vec3::new(0.0, 1.422, 0.006),
                     right: Vec3::X,
                     forward: Vec3::Z,
-                    rx: (0.194 - 0.018 * fem) * bw,
-                    rz: 0.126,
+                    rx: (0.198 - 0.018 * fem) * bw,
+                    rz: 0.130,
                     skin: SkinWeight::one(B_SPINE3),
                     color: [1.0, 1.0, 1.0, 1.0],
                     v_coord: 0.45,
@@ -2519,7 +2861,7 @@ fn build_accent_cloth_mesh(spec: &CharSpec) -> SkinnedMeshBuf {
                     profile: collar_v_profile,
                 },
             ];
-            m.add_loft(&yoke, 26, false, false, 2.0);
+            m.add_loft(&yoke, 28, false, false, 2.0);
         }
         OutfitStyle::WayfarerCloak => {
             let cloak = [
@@ -2669,16 +3011,16 @@ fn build_accent_cloth_mesh(spec: &CharSpec) -> SkinnedMeshBuf {
             let apron_slices = [
                 (
                     bot_y,
-                    if spec.female { 0.236 } else { 0.198 },
-                    if spec.female { 0.204 } else { 0.160 },
+                    if spec.female { 0.222 } else { 0.188 },
+                    if spec.female { 0.194 } else { 0.154 },
                 ),
                 (
                     0.68,
-                    if spec.female { 0.210 } else { 0.192 },
-                    if spec.female { 0.172 } else { 0.156 },
+                    if spec.female { 0.196 } else { 0.182 },
+                    if spec.female { 0.166 } else { 0.150 },
                 ),
-                (0.86, 0.188 - 0.004 * fem, 0.154),
-                (1.015, 0.156 - 0.018 * fem, 0.124 - 0.008 * fem),
+                (0.86, 0.176 - 0.004 * fem, 0.148),
+                (1.015, 0.150 - 0.018 * fem, 0.122 - 0.008 * fem),
             ];
             let rings: Vec<LoftRing> = apron_slices
                 .iter()
@@ -2709,11 +3051,11 @@ fn build_accent_cloth_mesh(spec: &CharSpec) -> SkinnedMeshBuf {
         }
         OutfitStyle::ArtisanApron => {
             let bib_slices = [
-                (0.56, 0.204 * bw, 0.164, 0.002),
-                (0.84, 0.196 * bw, 0.154, 0.002),
-                (1.02, 0.168 * bw, 0.130, 0.005),
-                (1.20, 0.138 * bw, 0.140, 0.012),
-                (1.34, 0.118 * bw, 0.146, 0.014),
+                (0.56, 0.192 * bw, 0.156, 0.002),
+                (0.84, 0.184 * bw, 0.146, 0.002),
+                (1.02, 0.162 * bw, 0.126, 0.005),
+                (1.20, 0.136 * bw, 0.138, 0.012),
+                (1.34, 0.116 * bw, 0.144, 0.014),
             ];
             let rings: Vec<LoftRing> = bib_slices
                 .iter()
@@ -2739,68 +3081,73 @@ fn build_accent_cloth_mesh(spec: &CharSpec) -> SkinnedMeshBuf {
             m.add_loft(&rings, 26, true, true, 1.4);
         }
         OutfitStyle::RangerDoublet | OutfitStyle::CoastalTunic => {
-            // Pellegrina corta / fascia da spalla costiera o da cacciatrice.
+            // Pellegrina corta / fascia da spalla costiera o da cacciatrice (segue il profilo pettorale/seno con margine netto!).
+            let wrap_prof: fn(f32) -> (f32, f32, f32) = if spec.female {
+                female_chest_profile
+            } else {
+                male_chest_profile
+            };
             let wrap = [
                 LoftRing {
-                    center: Vec3::new(0.0, 1.32, -0.006),
+                    center: Vec3::new(0.0, 1.32, 0.009),
                     right: Vec3::X,
                     forward: Vec3::Z,
-                    rx: (0.218 - 0.016 * fem) * bw,
-                    rz: 0.148,
+                    rx: (0.214 - 0.016 * fem) * bw,
+                    rz: 0.146 + 0.006 * fem,
                     skin: SkinWeight::one(B_SPINE3),
                     color: [0.95, 0.94, 0.93, 1.0],
                     v_coord: 0.0,
-                    profile: fold_profile,
+                    profile: wrap_prof,
                 },
                 LoftRing {
-                    center: Vec3::new(0.0, 1.43, -0.002),
+                    center: Vec3::new(0.0, 1.43, 0.004),
                     right: Vec3::X,
                     forward: Vec3::Z,
-                    rx: (0.200 - 0.016 * fem) * bw,
-                    rz: 0.130,
+                    rx: (0.198 - 0.016 * fem) * bw,
+                    rz: 0.128,
                     skin: SkinWeight::one(B_SPINE3),
                     color: [1.0, 1.0, 1.0, 1.0],
                     v_coord: 0.55,
                     profile: fold_profile,
                 },
                 LoftRing {
-                    center: Vec3::new(0.0, 1.495, 0.003),
+                    center: Vec3::new(0.0, 1.495, 0.004),
                     right: Vec3::X,
                     forward: Vec3::Z,
-                    rx: 0.092,
-                    rz: 0.088,
+                    rx: 0.094,
+                    rz: 0.089,
                     skin: SkinWeight::two(B_SPINE3, 0.5, B_NECK, 0.5),
                     color: [1.02, 1.02, 1.0, 1.0],
                     v_coord: 1.0,
                     profile: collar_v_profile,
                 },
             ];
-            m.add_loft(&wrap, 20, false, false, 1.8);
+            m.add_loft(&wrap, 28, false, false, 1.8);
         }
         OutfitStyle::HerbalistShawlGown => {
-            // Ampio scialle di lana naturale avvolto sulle spalle e incrociato sul petto fino in vita (`y = 1.12..1.49`).
+            // Ampio scialle di lana naturale avvolto sulle spalle e sul busto (`y = 1.13..1.49`) senza compenetrazione!
             let shawl = [
                 LoftRing {
-                    center: Vec3::new(0.0, 1.13, -0.012),
+                    center: Vec3::new(0.0, 1.13, 0.004),
                     right: Vec3::X,
                     forward: Vec3::Z,
-                    rx: 0.195,
-                    rz: 0.148,
+                    rx: 0.184,
+                    rz: 0.146,
                     skin: SkinWeight::two(B_SPINE1, 0.3, B_SPINE2, 0.7),
                     color: [0.93, 0.92, 0.90, 1.0],
                     v_coord: 0.0,
                     profile: skirt_pleat_profile,
                 },
                 LoftRing {
-                    center: Vec3::new(0.0, 1.29, 0.004),
+                    center: Vec3::new(0.0, 1.29, 0.012),
                     right: Vec3::X,
                     forward: Vec3::Z,
-                    rx: 0.228,
-                    rz: 0.162,
+                    rx: 0.218,
+                    rz: 0.156,
                     skin: SkinWeight::one(B_SPINE3),
                     color: [0.98, 0.97, 0.96, 1.0],
                     v_coord: 0.5,
-                    profile: fold_profile,
+                    profile: female_chest_profile,
                 },
                 LoftRing {
                     center: Vec3::new(0.0, 1.425, 0.002),
@@ -3054,7 +3401,7 @@ fn build_leather_gear_mesh(spec: &CharSpec) -> SkinnedMeshBuf {
     ) {
         let arm_scale = (1.0 - 0.11 * fem) * bw;
         for (side, b_larm) in [(1.0f32, B_LARM_L), (-1.0f32, B_LARM_R)] {
-            let ax = side * 0.185;
+            let ax = side * ARM_PIVOT_X;
             let bracer = [
                 LoftRing {
                     center: Vec3::new(ax, 1.010, 0.0),
@@ -3275,7 +3622,7 @@ fn build_metal_gear_mesh(spec: &CharSpec) -> SkinnedMeshBuf {
     if matches!(spec.outfit, OutfitStyle::TownGuardArmor) {
         for (side, b_uarm) in [(1.0f32, B_UARM_L), (-1.0f32, B_UARM_R)] {
             m.add_ellipsoid(
-                Vec3::new(side * 0.204, 1.455, 0.0),
+                Vec3::new(side * (ARM_PIVOT_X + 0.016), 1.455, 0.0),
                 Vec3::new(0.074, 0.058, 0.076),
                 Quat::from_rotation_z(-side * 0.30),
                 SkinWeight::two(B_SPINE3, 0.4, b_uarm, 0.6),
@@ -3307,36 +3654,27 @@ fn build_metal_gear_mesh(spec: &CharSpec) -> SkinnedMeshBuf {
             );
         }
 
-        // Elmo a cappello d'arme ("kettle-helm") allineato alla quota cranica `HEAD_CENTER_Y`!
+        // Elmo a cappello d'arme ("kettle-helm") allineato al nuovo cranio anatomico (copre bene
+        // anche l'occipite posteriore e lascia gli occhi liberi e puliti sotto la tesa!).
         m.add_ellipsoid(
-            Vec3::new(0.0, HEAD_CENTER_Y + 0.056, 0.005),
-            Vec3::new(0.103, 0.095, 0.115),
-            Quat::from_rotation_x(-0.10),
+            Vec3::new(0.0, HEAD_CENTER_Y + 0.064, -0.005),
+            Vec3::new(0.104, 0.092, 0.122),
+            Quat::from_rotation_x(-0.08),
             SkinWeight::one(B_HEAD),
             [1.0, 1.0, 1.02, 1.0],
             18,
             24,
             |mut p| {
-                let crest = (-((p.x / 0.013).powi(2))).exp() * (p.y / 0.095).max(0.0);
+                let crest = (-((p.x / 0.013).powi(2))).exp() * (p.y / 0.092).max(0.0);
                 p.y += crest * 0.013;
-                if p.y < -0.014 {
-                    let brim = ((-p.y - 0.014) / 0.06).clamp(0.0, 1.0);
-                    p.x *= 1.0 + brim * 0.28;
-                    p.z *= 1.0 + brim * 0.25;
-                    p.y = -0.030;
+                if p.y < -0.016 {
+                    let brim = ((-p.y - 0.016) / 0.058).clamp(0.0, 1.0);
+                    p.x *= 1.0 + brim * 0.26;
+                    p.z *= 1.0 + brim * 0.22;
+                    p.y = -0.028;
                 }
                 p
             },
-        );
-        m.add_ellipsoid(
-            Vec3::new(0.0, HEAD_CENTER_Y + 0.012, 0.115),
-            Vec3::new(0.0070, 0.026, 0.006),
-            Quat::IDENTITY,
-            SkinWeight::one(B_HEAD),
-            [0.95, 0.96, 0.98, 1.0],
-            6,
-            8,
-            |p| p,
         );
 
         let cuirass_profile: fn(f32) -> (f32, f32, f32) = |a: f32| {
@@ -3489,32 +3827,48 @@ fn generate_character_textures(tex_dir: &Path) -> Result<(), String> {
             // Ombra soffusa della palpebra superiore sulla parte alta della cornea/sclera.
             let lid_ao = 1.0 - smoothstep_f(0.10, 0.46, sy) * 0.22;
 
-            let col = if r_3d < 0.215 {
-                // Pupilla nera profonda con micro-sfumatura sul margine pupillare.
-                let edge = smoothstep_f(0.185, 0.215, r_3d);
-                Vec3::new(0.015, 0.015, 0.022).lerp(inner_c * 0.42, edge)
-            } else if r_3d < 0.560 {
-                // Iride naturale ampia (così i bordi superiore e inferiore sfiorano le palpebre, evitando
-                // qualsiasi sguardo sbarrato!) con fibre stromali radiali, collaretto e anello limbico scuro.
-                let t = (r_3d - 0.215) / (0.560 - 0.215);
-                let f1 = (ang * 38.0 + (r_3d * 24.0).sin() * 0.45).sin() * 0.5 + 0.5;
-                let f2 = (ang * 79.0 - (r_3d * 32.0).cos() * 0.35).cos() * 0.5 + 0.5;
-                let fibers = f1 * 0.58 + f2 * 0.42;
-                let collarette = (-((t - 0.33) * 8.0).powi(2)).exp();
-                let limbal = 1.0 - smoothstep_f(0.72, 1.0, t) * 0.80;
-                let caustic = smoothstep_f(0.0, 0.38, -sy) * 0.16;
-                (inner_c.lerp(outer_c, t) * (0.72 + 0.48 * fibers + caustic)
-                    + crypt_c * collarette * 0.55)
+            let col = if r_3d < 0.210 {
+                // Pupilla nera profonda con micro-sfumatura pigmentata sul margine pupillare.
+                let edge = smoothstep_f(0.182, 0.210, r_3d);
+                Vec3::new(0.012, 0.012, 0.018).lerp(crypt_c * 0.48, edge)
+            } else if r_3d < 0.562 {
+                // Iride fotografica multistrato: cripte del Fuchs vicino al collaretto, fibre stromali
+                // radiali intrecciate, solchi concentrici di contrazione e anello limbico morbido.
+                let t = (r_3d - 0.210) / (0.562 - 0.210);
+                let wobble = (ang * 11.0).sin() * 0.025 + (ang * 19.0 + 0.7).cos() * 0.018;
+                let collar_pos = 0.33 + wobble;
+                let f1 = (ang * 42.0 + (r_3d * 28.0).sin() * 0.42).sin() * 0.5 + 0.5;
+                let f2 = (ang * 88.0 - (r_3d * 36.0).cos() * 0.32).cos() * 0.5 + 0.5;
+                let f3 = (ang * 154.0 + r_3d * 14.0).sin() * 0.5 + 0.5;
+                let fibers = f1 * 0.46 + f2 * 0.34 + f3 * 0.20;
+                // Cripte romboidali scure attorno alla zona pupillare/collaretto.
+                let crypt_wave = ((ang * 17.0 + r_3d * 22.0).sin()
+                    * (ang * 23.0 - r_3d * 19.0).cos())
+                .max(0.0)
+                .powi(2);
+                let crypt_mask = crypt_wave * (-(((t - collar_pos) / 0.18).powi(2))).exp();
+                let collarette = (-(((t - collar_pos) / 0.075).powi(2))).exp();
+                let furrows =
+                    1.0 - ((t * 19.0).sin().abs().powf(8.0)) * smoothstep_f(0.45, 0.90, t) * 0.12;
+                let limbal = 1.0 - smoothstep_f(0.70, 1.0, t) * 0.82;
+                let caustic = smoothstep_f(0.0, 0.40, -sy) * 0.18;
+                let base_iris = inner_c.lerp(outer_c, smoothstep_f(0.18, 0.92, t));
+                ((base_iris * (0.68 + 0.52 * fibers + caustic) + inner_c * collarette * 0.34)
+                    .lerp(crypt_c * 0.55, crypt_mask * 0.58))
+                    * furrows
                     * limbal
                     * lid_ao
             } else {
-                // Sclera umana caldo-avorio ben visibile agli angoli mediale e laterale dell'occhio.
-                let limbus_soft = smoothstep_f(0.560, 0.592, r_3d);
-                let edge = ((r_3d - 0.56) / 0.48).clamp(0.0, 1.0);
-                let vein = ((ang * 23.0 + r_3d * 18.0).sin().abs()).powf(14.0) * edge * 0.10;
-                let sclera = Vec3::new(0.94, 0.92, 0.89)
-                    .lerp(Vec3::new(0.85, 0.77, 0.75), edge * 0.52 + vein);
-                (outer_c * 0.20).lerp(sclera, limbus_soft) * lid_ao
+                // Sclera umana caldo-avorio con micro-capillari periferici sottili e caruncola morbida.
+                let limbus_soft = smoothstep_f(0.562, 0.596, r_3d);
+                let edge = ((r_3d - 0.562) / 0.46).clamp(0.0, 1.0);
+                let v1 = ((ang * 21.0 + (r_3d * 24.0).sin() * 1.4).sin().abs()).powf(18.0);
+                let v2 = ((ang * 37.0 - (r_3d * 19.0).cos() * 1.1).cos().abs()).powf(22.0);
+                let vein = (v1 * 0.65 + v2 * 0.35) * edge.powf(1.2) * 0.18;
+                let sclera = Vec3::new(0.95, 0.93, 0.90)
+                    .lerp(Vec3::new(0.86, 0.78, 0.76), edge * 0.50)
+                    .lerp(Vec3::new(0.78, 0.42, 0.40), vein);
+                (outer_c * 0.18).lerp(sclera, limbus_soft) * lid_ao
             };
             eye.put_pixel(
                 x as u32,
@@ -3531,7 +3885,8 @@ fn generate_character_textures(tex_dir: &Path) -> Result<(), String> {
     eye.save(tex_dir.join("eye_iris.png"))
         .map_err(|e| e.to_string())?;
 
-    // 2. Micro-trama tessile storica in lana/lino (`cloth_weave.png` + `cloth_weave_nor.png`, 1024×1024).
+    // 2. Micro-trama tessile storica in lana/lino (`cloth_weave.png` + `cloth_weave_nor.png`, 1024×1024):
+    //    armatura saia/spina con torsione a 2 capi dei singoli filati, fiammature e morbida peluria.
     let mut cloth = RgbaImage::new(SZ as u32, SZ as u32);
     let mut cloth_nor = RgbaImage::new(SZ as u32, SZ as u32);
     let mut h_grid = vec![0.0f32; SZ * SZ];
@@ -3539,31 +3894,32 @@ fn generate_character_textures(tex_dir: &Path) -> Result<(), String> {
         let v = y as f32 / SZ as f32;
         for x in 0..SZ {
             let u = x as f32 / SZ as f32;
-            let wu = (u * 176.0 * TAU).cos() * 0.5 + 0.5;
-            let wv = (v * 176.0 * TAU).cos() * 0.5 + 0.5;
-            let twill = ((x / 2 + y / 2) % 3) == 0;
+            let wu = (u * 192.0 * TAU).cos() * 0.5 + 0.5;
+            let wv = (v * 192.0 * TAU).cos() * 0.5 + 0.5;
+            let ply_twist = ((u * 576.0 + v * 576.0) * TAU).sin() * 0.08;
+            let twill = ((x / 2 + y / 2) % 4) < 2;
             let th = if twill {
-                wu * 0.68 + wv * 0.32
+                (wu * 0.74 + wv * 0.26) + ply_twist * wu
             } else {
-                wv * 0.68 + wu * 0.32
+                (wv * 0.74 + wu * 0.26) - ply_twist * wv
             };
-            let slub_x = tex_noise(u, v, 16, 128, 701) - 0.5;
-            let slub_y = tex_noise(u, v, 128, 16, 733) - 0.5;
-            let drape = (tex_noise(u, v, 8, 8, 761) - 0.5) * 0.10;
-            let fuzz = (tex_noise(u, v, 256, 256, 787) - 0.5) * 0.08;
-            let h = th * 0.50 + (slub_x + slub_y) * 0.16 + drape + fuzz;
+            let slub_x = tex_noise(u, v, 16, 160, 701) - 0.5;
+            let slub_y = tex_noise(u, v, 160, 16, 733) - 0.5;
+            let drape = (tex_noise(u, v, 8, 8, 761) - 0.5) * 0.11;
+            let fuzz = (tex_noise(u, v, 320, 320, 787) - 0.5) * 0.09;
+            let h = th * 0.52 + (slub_x + slub_y) * 0.17 + drape + fuzz;
             h_grid[y * SZ + x] = h;
-            let shade = (0.87 + 0.14 * th + (slub_x + slub_y) * 0.07 + drape * 0.6 + fuzz * 0.5)
-                .clamp(0.72, 1.0);
+            let shade = (0.85 + 0.16 * th + (slub_x + slub_y) * 0.08 + drape * 0.65 + fuzz * 0.5)
+                .clamp(0.70, 1.0);
             let b = (shade * 255.0) as u8;
             cloth.put_pixel(
                 x as u32,
                 y as u32,
-                Rgba([b, b, (b as f32 * 0.99) as u8, 255]),
+                Rgba([b, b, (b as f32 * 0.985) as u8, 255]),
             );
         }
     }
-    write_normal_from_heights(&h_grid, SZ, 2.6, &mut cloth_nor);
+    write_normal_from_heights(&h_grid, SZ, 3.1, &mut cloth_nor);
     cloth
         .save(tex_dir.join("cloth_weave.png"))
         .map_err(|e| e.to_string())?;
@@ -3578,41 +3934,48 @@ fn generate_character_textures(tex_dir: &Path) -> Result<(), String> {
         let v = y as f32 / SZ as f32;
         for x in 0..SZ {
             let u = x as f32 / SZ as f32;
-            let wave = (v * 2.0 * TAU).sin() * 0.014;
-            let clump = tex_noise(u + wave, v, 32, 4, 811);
-            let mid_strand = tex_noise(u + wave * 0.7, v, 128, 8, 829);
-            let fine_hair = tex_noise(u + wave * 0.4, v, 384, 16, 853);
-            let h = clump * 0.34 + mid_strand * 0.38 + fine_hair * 0.28;
+            let wave = (v * 2.0 * TAU).sin() * 0.015 + (v * 5.0 * TAU).cos() * 0.004;
+            let clump = tex_noise(u + wave, v, 28, 4, 811);
+            let mid_strand = tex_noise(u + wave * 0.75, v, 128, 8, 829);
+            let fine_hair = tex_noise(u + wave * 0.45, v, 448, 16, 853);
+            let micro_cuticle = ((u + wave * 0.3) * 512.0 * TAU).sin() * 0.5 + 0.5;
+            let h = clump * 0.30 + mid_strand * 0.36 + fine_hair * 0.24 + micro_cuticle * 0.10;
             h_grid[y * SZ + x] = h;
-            let root_tip = 0.86 + 0.16 * (v * PI).sin();
-            let b = (((0.74 + 0.34 * h) * root_tip).clamp(0.0, 1.0) * 255.0) as u8;
+            let root_tip = 0.84 + 0.18 * (v * PI).sin();
+            let b = (((0.70 + 0.38 * h) * root_tip).clamp(0.0, 1.0) * 255.0) as u8;
             hair.put_pixel(x as u32, y as u32, Rgba([b, b, b, 255]));
         }
     }
-    write_normal_from_heights(&h_grid, SZ, 3.2, &mut hair_nor);
+    write_normal_from_heights(&h_grid, SZ, 3.6, &mut hair_nor);
     hair.save(tex_dir.join("hair_strands.png"))
         .map_err(|e| e.to_string())?;
     hair_nor
         .save(tex_dir.join("hair_strands_nor.png"))
         .map_err(|e| e.to_string())?;
 
-    // 4. Cuoio conciato al vegetale pieno fiore (`leather_grain.png` + `leather_grain_nor.png`, 1024×1024).
+    // 4. Cuoio conciato al vegetale pieno fiore (`leather_grain.png` + `leather_grain_nor.png`, 1024×1024):
+    //    reticolo di grinze dermiche incrociate, micro-pori follicolari e patina cerata "pull-up".
     let mut leather_alb = RgbaImage::new(SZ as u32, SZ as u32);
     let mut leather_nor = RgbaImage::new(SZ as u32, SZ as u32);
     for y in 0..SZ {
         let v = y as f32 / SZ as f32;
         for x in 0..SZ {
             let u = x as f32 / SZ as f32;
+            let wu = u + (tex_noise(u, v, 16, 16, 901) - 0.5) * 0.025;
+            let wv = v + (tex_noise(u, v, 16, 16, 905) - 0.5) * 0.025;
             let pullup = tex_noise(u, v, 10, 10, 907);
-            let crinkle_a = 1.0 - (tex_noise(u, v, 48, 48, 919) * 2.0 - 1.0).abs();
-            let crinkle_b = 1.0 - (tex_noise(u + 0.17, v + 0.31, 96, 96, 937) * 2.0 - 1.0).abs();
-            let pores = tex_noise(u, v, 256, 256, 953);
-            let h = (1.0 - crinkle_a * 0.45 - crinkle_b * 0.30) * 0.68 + pores * 0.32;
+            let crinkle_a = (1.0 - (tex_noise(wu, wv, 56, 56, 919) * 2.0 - 1.0).abs()).powi(2);
+            let crinkle_b =
+                (1.0 - (tex_noise(wu + 0.17, wv + 0.31, 112, 112, 937) * 2.0 - 1.0).abs()).powi(2);
+            let follicle_raw = tex_noise(u, v, 288, 288, 953);
+            let follicle_pit = smoothstep_f(0.80, 0.96, follicle_raw) * 0.35;
+            let h = (1.0 - crinkle_a * 0.42 - crinkle_b * 0.28) * 0.76 + follicle_raw * 0.16
+                - follicle_pit;
             h_grid[y * SZ + x] = h;
-            let tone = (0.84 + 0.18 * pullup) * (0.88 + 0.15 * h);
-            let r = (tone * 1.02).clamp(0.0, 1.0);
-            let g = (tone * 0.99).clamp(0.0, 1.0);
-            let b = (tone * 0.96).clamp(0.0, 1.0);
+            let tone = (0.82 + 0.20 * pullup) * (0.85 + 0.18 * h);
+            let r = (tone * 1.025).clamp(0.0, 1.0);
+            let g = (tone * 0.990).clamp(0.0, 1.0);
+            let b = (tone * 0.950).clamp(0.0, 1.0);
             leather_alb.put_pixel(
                 x as u32,
                 y as u32,
@@ -3620,7 +3983,7 @@ fn generate_character_textures(tex_dir: &Path) -> Result<(), String> {
             );
         }
     }
-    write_normal_from_heights(&h_grid, SZ, 2.4, &mut leather_nor);
+    write_normal_from_heights(&h_grid, SZ, 3.0, &mut leather_nor);
     leather_alb
         .save(tex_dir.join("leather_grain.png"))
         .map_err(|e| e.to_string())?;
@@ -3628,22 +3991,45 @@ fn generate_character_textures(tex_dir: &Path) -> Result<(), String> {
         .save(tex_dir.join("leather_grain_nor.png"))
         .map_err(|e| e.to_string())?;
 
-    // 5. Micro-rilievo epidermico umano naturale (`skin_pore.png` + `skin_pore_nor.png`, 1024×1024).
+    // 5. Micro-rilievo dermatoglifico umano autentico (`skin_pore.png` + `skin_pore_nor.png`, 1024×1024):
+    //    micro-solchi cutanei triangolari incrociati (linee di Langer), pori follicolari e sottile
+    //    variazione cromofora emoglobina/melanina che elimina ogni effetto plastica/cera!
     let mut skin_alb = RgbaImage::new(SZ as u32, SZ as u32);
     let mut skin_nor = RgbaImage::new(SZ as u32, SZ as u32);
     for y in 0..SZ {
         let v = y as f32 / SZ as u32 as f32;
         for x in 0..SZ {
             let u = x as f32 / SZ as u32 as f32;
-            let cells = tex_noise(u, v, 160, 160, 1013);
-            let micro = tex_noise(u, v, 320, 320, 1031);
-            let melanin = tex_noise(u, v, 16, 16, 1049);
-            let vascular = tex_noise(u + 0.3, v + 0.2, 24, 24, 1069);
-            let pore = 1.0 - (1.0 - cells).powi(3) * 0.42;
-            h_grid[y * SZ + x] = pore * 0.62 + micro * 0.38;
-            let r = (0.975 + 0.025 * vascular) * (0.97 + 0.03 * pore);
-            let g = (0.968 + 0.022 * melanin) * (0.97 + 0.03 * pore);
-            let b = (0.962 + 0.024 * melanin) * (0.97 + 0.03 * pore);
+            let wx = (tex_noise(u, v, 32, 32, 1009) - 0.5) * 0.014;
+            let wy = (tex_noise(u, v, 32, 32, 1011) - 0.5) * 0.014;
+            // Reticolo di micro-solchi epidermici a 3 orientamenti + pori follicolari puntiformi.
+            let sulci_a =
+                (1.0 - (tex_noise(u + wx, v + wy, 192, 192, 1013) * 2.0 - 1.0).abs()).powi(3);
+            let sulci_b = (1.0
+                - (tex_noise(
+                    u * 0.8 + v * 0.6 + wx,
+                    v * 0.8 - u * 0.6 + wy,
+                    224,
+                    224,
+                    1021,
+                ) * 2.0
+                    - 1.0)
+                    .abs())
+            .powi(3);
+            let micro = tex_noise(u, v, 384, 384, 1031);
+            let pore_pit = smoothstep_f(0.83, 0.97, tex_noise(u + wx, v + wy, 256, 256, 1039));
+            let melanin = tex_noise(u, v, 20, 20, 1049);
+            let freckle_hint = smoothstep_f(0.76, 0.95, tex_noise(u, v, 72, 72, 1061));
+            let vascular = tex_noise(u + 0.3, v + 0.2, 28, 28, 1069);
+
+            let skin_h =
+                1.0 - sulci_a * 0.24 - sulci_b * 0.18 - pore_pit * 0.42 + (micro - 0.5) * 0.16;
+            h_grid[y * SZ + x] = skin_h;
+
+            let pore_ao = 1.0 - pore_pit * 0.045 - (sulci_a + sulci_b) * 0.012;
+            let r = (0.972 + 0.030 * vascular - 0.018 * freckle_hint) * pore_ao;
+            let g = (0.964 + 0.024 * melanin - 0.026 * freckle_hint) * pore_ao;
+            let b = (0.958 + 0.026 * melanin - 0.030 * freckle_hint) * pore_ao;
             skin_alb.put_pixel(
                 x as u32,
                 y as u32,
@@ -3656,7 +4042,7 @@ fn generate_character_textures(tex_dir: &Path) -> Result<(), String> {
             );
         }
     }
-    write_normal_from_heights(&h_grid, SZ, 1.15, &mut skin_nor);
+    write_normal_from_heights(&h_grid, SZ, 1.55, &mut skin_nor);
     skin_alb
         .save(tex_dir.join("skin_pore.png"))
         .map_err(|e| e.to_string())?;
@@ -4243,8 +4629,10 @@ fn sample_gait_pose(
 
         let arm_swing = pa.cos() * arm_amp;
         let elbow = elbow_base + (-pa.cos()).max(0.0) * elbow_amp;
-        f.rot_delta[b_uarm] = eul(arm_swing, 0.0, -side * 0.08);
-        f.rot_delta[b_larm] = eul(elbow, 0.0, 0.0);
+        // Con `upperarm` orientato da `Rz(PI)`, `rz = +side * theta` abduce il braccio VERSO L'ESTERNO
+        // (`+X` a sinistra, `-X` a destra), lasciando spazio naturale tra braccia, fianchi e vesti!
+        f.rot_delta[b_uarm] = eul(arm_swing, -side * 0.06, side * 0.155);
+        f.rot_delta[b_larm] = eul(elbow, 0.0, -side * 0.025);
     }
 
     f
@@ -4262,10 +4650,14 @@ fn sample_clip_pose(clip_name: &str, u: f32) -> PoseFrame {
             f.rot_delta[B_SPINE1] = eul(0.015 + breath * 0.012, -sway * 0.015, 0.0);
             f.rot_delta[B_SPINE2] = eul(breath * 0.016, 0.0, 0.0);
             f.rot_delta[B_NECK] = eul(-breath * 0.015, sway * 0.025, 0.0);
-            f.rot_delta[B_UARM_L] = eul(0.03 + breath * 0.015, 0.0, -0.07);
-            f.rot_delta[B_UARM_R] = eul(0.02 - breath * 0.015, 0.0, 0.07);
-            f.rot_delta[B_LARM_L] = eul(0.16 + breath * 0.02, 0.0, 0.0);
-            f.rot_delta[B_LARM_R] = eul(0.16 + breath * 0.02, 0.0, 0.0);
+            f.rot_delta[B_CLAV_L] = eul(0.0, 0.0, 0.025 + breath * 0.008);
+            f.rot_delta[B_CLAV_R] = eul(0.0, 0.0, -0.025 - breath * 0.008);
+            // Abduzione naturale verso l'esterno (`+0.165` per L, `-0.165` per R) così le braccia non
+            // sono mai incollate al busto o sepolte nelle vesti!
+            f.rot_delta[B_UARM_L] = eul(0.03 + breath * 0.015, -0.07, 0.165 + breath * 0.012);
+            f.rot_delta[B_UARM_R] = eul(0.02 - breath * 0.015, 0.07, -0.165 - breath * 0.012);
+            f.rot_delta[B_LARM_L] = eul(0.19 + breath * 0.02, 0.0, -0.03);
+            f.rot_delta[B_LARM_R] = eul(0.19 + breath * 0.02, 0.0, 0.03);
             f.rot_delta[B_THIGH_L] = eul(-0.03, 0.0, 0.02);
             f.rot_delta[B_THIGH_R] = eul(0.02, 0.0, -0.02);
             f.rot_delta[B_CALF_L] = eul(-0.05, 0.0, 0.0);
@@ -4293,8 +4685,8 @@ fn sample_clip_pose(clip_name: &str, u: f32) -> PoseFrame {
                 f.rot_delta[b_c] = eul(-1.10 * crouch - 0.15 * push, 0.0, 0.0);
                 f.rot_delta[b_f] = eul(0.40 * crouch - 0.35 * push, 0.0, 0.0);
             }
-            f.rot_delta[B_UARM_L] = eul(0.40 * crouch - 0.85 * push, 0.0, -0.16);
-            f.rot_delta[B_UARM_R] = eul(0.40 * crouch - 0.85 * push, 0.0, 0.16);
+            f.rot_delta[B_UARM_L] = eul(0.40 * crouch - 0.85 * push, 0.0, 0.22);
+            f.rot_delta[B_UARM_R] = eul(0.40 * crouch - 0.85 * push, 0.0, -0.22);
             f.rot_delta[B_LARM_L] = eul(0.65, 0.0, 0.0);
             f.rot_delta[B_LARM_R] = eul(0.65, 0.0, 0.0);
         }
@@ -4305,8 +4697,8 @@ fn sample_clip_pose(clip_name: &str, u: f32) -> PoseFrame {
             f.rot_delta[B_THIGH_R] = eul(-0.24 - fl, 0.0, -0.05);
             f.rot_delta[B_CALF_L] = eul(-0.75, 0.0, 0.0);
             f.rot_delta[B_CALF_R] = eul(-0.52, 0.0, 0.0);
-            f.rot_delta[B_UARM_L] = eul(-0.55 + fl, 0.0, -0.32);
-            f.rot_delta[B_UARM_R] = eul(-0.55 - fl, 0.0, 0.32);
+            f.rot_delta[B_UARM_L] = eul(-0.55 + fl, 0.0, 0.34);
+            f.rot_delta[B_UARM_R] = eul(-0.55 - fl, 0.0, -0.34);
             f.rot_delta[B_LARM_L] = eul(0.75, 0.0, 0.0);
             f.rot_delta[B_LARM_R] = eul(0.75, 0.0, 0.0);
         }
@@ -4322,8 +4714,8 @@ fn sample_clip_pose(clip_name: &str, u: f32) -> PoseFrame {
                 f.rot_delta[b_c] = eul(-1.18 * absorb, 0.0, 0.0);
                 f.rot_delta[b_f] = eul(0.46 * absorb, 0.0, 0.0);
             }
-            f.rot_delta[B_UARM_L] = eul(-0.30 * absorb, 0.0, -0.24 * absorb - 0.06);
-            f.rot_delta[B_UARM_R] = eul(-0.30 * absorb, 0.0, 0.24 * absorb + 0.06);
+            f.rot_delta[B_UARM_L] = eul(-0.30 * absorb, 0.0, 0.24 * absorb + 0.14);
+            f.rot_delta[B_UARM_R] = eul(-0.30 * absorb, 0.0, -0.24 * absorb - 0.14);
             f.rot_delta[B_LARM_L] = eul(0.50 * absorb + 0.16, 0.0, 0.0);
             f.rot_delta[B_LARM_R] = eul(0.50 * absorb + 0.16, 0.0, 0.0);
         }
@@ -4337,9 +4729,9 @@ fn sample_clip_pose(clip_name: &str, u: f32) -> PoseFrame {
             f.rot_delta[B_CALF_L] = eul(-0.32, 0.0, 0.0);
             f.rot_delta[B_THIGH_R] = eul(0.14, 0.0, -0.06);
             f.rot_delta[B_CALF_R] = eul(-0.24, 0.0, 0.0);
-            f.rot_delta[B_UARM_R] = eul(-0.42 + b * 0.03, -0.20, 0.18);
+            f.rot_delta[B_UARM_R] = eul(-0.42 + b * 0.03, -0.16, -0.22);
             f.rot_delta[B_LARM_R] = eul(1.05 + b * 0.04, 0.0, 0.0);
-            f.rot_delta[B_UARM_L] = eul(-0.38 - b * 0.03, 0.25, -0.18);
+            f.rot_delta[B_UARM_L] = eul(-0.38 - b * 0.03, 0.18, 0.22);
             f.rot_delta[B_LARM_L] = eul(1.10, 0.0, 0.0);
         }
         "Sword_Attack" => {
@@ -4362,11 +4754,11 @@ fn sample_clip_pose(clip_name: &str, u: f32) -> PoseFrame {
             f.rot_delta[B_UARM_R] = eul(
                 -1.45 * w - 0.35 * slash,
                 -0.35 * w + 0.65 * slash,
-                0.45 * w - 0.25 * slash,
+                -0.32 * w + 0.18 * slash,
             );
             f.rot_delta[B_LARM_R] = eul(1.30 * w + 0.35 * slash + 0.2, 0.0, 0.0);
             f.rot_delta[B_HAND_R] = eul(-0.35 * slash, 0.0, 0.0);
-            f.rot_delta[B_UARM_L] = eul(-0.35 + 0.30 * slash, 0.20, -0.22);
+            f.rot_delta[B_UARM_L] = eul(-0.35 + 0.30 * slash, 0.20, 0.24);
             f.rot_delta[B_LARM_L] = eul(0.95, 0.0, 0.0);
             f.rot_delta[B_THIGH_L] = eul(-0.28 * (w + slash), 0.0, 0.05);
             f.rot_delta[B_CALF_L] = eul(-0.38 * (w + slash), 0.0, 0.0);
@@ -4379,9 +4771,13 @@ fn sample_clip_pose(clip_name: &str, u: f32) -> PoseFrame {
             };
             f.rot_delta[B_SPINE2] = eul(0.10 * ext, -0.38 * ext, 0.0);
             f.rot_delta[B_SPINE3] = eul(0.06 * ext, -0.28 * ext, 0.0);
-            f.rot_delta[B_UARM_L] = eul(-1.42 * ext - 0.35 * (1.0 - ext), -0.18 * ext, -0.10);
+            f.rot_delta[B_UARM_L] = eul(
+                -1.42 * ext - 0.35 * (1.0 - ext),
+                -0.18 * ext,
+                0.16 * (1.0 - ext),
+            );
             f.rot_delta[B_LARM_L] = eul(0.15 * ext + 1.45 * (1.0 - ext), 0.0, 0.0);
-            f.rot_delta[B_UARM_R] = eul(-0.42, 0.15, 0.14);
+            f.rot_delta[B_UARM_R] = eul(-0.42, 0.15, -0.18);
             f.rot_delta[B_LARM_R] = eul(1.50, 0.0, 0.0);
         }
         "Punch_Jab_R" => {
@@ -4392,9 +4788,13 @@ fn sample_clip_pose(clip_name: &str, u: f32) -> PoseFrame {
             };
             f.rot_delta[B_SPINE2] = eul(0.10 * ext, 0.38 * ext, 0.0);
             f.rot_delta[B_SPINE3] = eul(0.06 * ext, 0.28 * ext, 0.0);
-            f.rot_delta[B_UARM_R] = eul(-1.42 * ext - 0.35 * (1.0 - ext), 0.18 * ext, 0.10);
+            f.rot_delta[B_UARM_R] = eul(
+                -1.42 * ext - 0.35 * (1.0 - ext),
+                0.18 * ext,
+                -0.16 * (1.0 - ext),
+            );
             f.rot_delta[B_LARM_R] = eul(0.15 * ext + 1.45 * (1.0 - ext), 0.0, 0.0);
-            f.rot_delta[B_UARM_L] = eul(-0.42, -0.15, -0.14);
+            f.rot_delta[B_UARM_L] = eul(-0.42, -0.15, 0.18);
             f.rot_delta[B_LARM_L] = eul(1.50, 0.0, 0.0);
         }
         "Hit_Chest" => {
@@ -4407,10 +4807,10 @@ fn sample_clip_pose(clip_name: &str, u: f32) -> PoseFrame {
             f.rot_delta[B_SPINE1] = eul(-0.24 * k, 0.12 * k, 0.0);
             f.rot_delta[B_SPINE3] = eul(-0.22 * k, 0.08 * k, 0.0);
             f.rot_delta[B_HEAD] = eul(-0.28 * k, -0.10 * k, 0.0);
-            f.rot_delta[B_UARM_L] = eul(-0.35 * k, 0.0, -0.35 * k - 0.06);
-            f.rot_delta[B_UARM_R] = eul(-0.35 * k, 0.0, 0.35 * k + 0.06);
-            f.rot_delta[B_LARM_L] = eul(0.75 * k + 0.15, 0.0, 0.0);
-            f.rot_delta[B_LARM_R] = eul(0.75 * k + 0.15, 0.0, 0.0);
+            f.rot_delta[B_UARM_L] = eul(-0.35 * k, 0.0, 0.32 * k + 0.15);
+            f.rot_delta[B_UARM_R] = eul(-0.35 * k, 0.0, -0.32 * k - 0.15);
+            f.rot_delta[B_LARM_L] = eul(0.75 * k + 0.18, 0.0, 0.0);
+            f.rot_delta[B_LARM_R] = eul(0.75 * k + 0.18, 0.0, 0.0);
         }
         "Death01" => {
             let fall = (u / 0.78).clamp(0.0, 1.0);
@@ -4419,10 +4819,10 @@ fn sample_clip_pose(clip_name: &str, u: f32) -> PoseFrame {
             f.rot_delta[B_PELVIS] = eul(-FRAC_PI_2 * s, 0.12 * s, 0.0);
             f.rot_delta[B_SPINE1] = eul(-0.08 * (1.0 - s), 0.0, 0.0);
             f.rot_delta[B_HEAD] = eul(0.18 * s, 0.25 * s, 0.0);
-            f.rot_delta[B_UARM_L] = eul(-0.20 * (1.0 - s), 0.0, -0.55 * s - 0.06);
-            f.rot_delta[B_UARM_R] = eul(-0.20 * (1.0 - s), 0.0, 0.48 * s + 0.06);
-            f.rot_delta[B_LARM_L] = eul(0.35 * (1.0 - s) + 0.12, 0.0, 0.0);
-            f.rot_delta[B_LARM_R] = eul(0.35 * (1.0 - s) + 0.15, 0.0, 0.0);
+            f.rot_delta[B_UARM_L] = eul(-0.20 * (1.0 - s), 0.0, 0.48 * s + 0.15);
+            f.rot_delta[B_UARM_R] = eul(-0.20 * (1.0 - s), 0.0, -0.44 * s - 0.15);
+            f.rot_delta[B_LARM_L] = eul(0.35 * (1.0 - s) + 0.15, 0.0, 0.0);
+            f.rot_delta[B_LARM_R] = eul(0.35 * (1.0 - s) + 0.18, 0.0, 0.0);
             f.rot_delta[B_THIGH_L] = eul(-0.18 * (1.0 - s), 0.0, 0.12 * s);
             f.rot_delta[B_THIGH_R] = eul(-0.12 * (1.0 - s), 0.0, -0.14 * s);
             f.rot_delta[B_CALF_L] = eul(-0.28 * (1.0 - s) - 0.08 * s, 0.0, 0.0);
@@ -4434,19 +4834,19 @@ fn sample_clip_pose(clip_name: &str, u: f32) -> PoseFrame {
             f.pelvis_offset = Vec3::new(g1 * 0.010, g2 * 0.006, 0.0);
             f.rot_delta[B_SPINE2] = eul(0.03 + g2 * 0.02, g1 * 0.05, 0.0);
             f.rot_delta[B_HEAD] = eul(g2 * 0.045, -g1 * 0.06, g1 * 0.03);
-            f.rot_delta[B_UARM_L] = eul(-0.32 - g1.max(0.0) * 0.18, 0.12, -0.12);
-            f.rot_delta[B_LARM_L] = eul(1.10 + g2 * 0.18, 0.0, 0.0);
-            f.rot_delta[B_UARM_R] = eul(-0.26 - (-g1).max(0.0) * 0.20, -0.12, 0.12);
-            f.rot_delta[B_LARM_R] = eul(1.02 - g2 * 0.16, 0.0, 0.0);
+            f.rot_delta[B_UARM_L] = eul(-0.32 - g1.max(0.0) * 0.18, 0.12, 0.20);
+            f.rot_delta[B_LARM_L] = eul(1.05 + g2 * 0.18, 0.0, 0.0);
+            f.rot_delta[B_UARM_R] = eul(-0.26 - (-g1).max(0.0) * 0.20, -0.12, -0.20);
+            f.rot_delta[B_LARM_R] = eul(0.98 - g2 * 0.16, 0.0, 0.0);
         }
         "Interact" => {
             let reach = (u * PI).sin();
             f.rot_delta[B_SPINE1] = eul(0.18 * reach, 0.08 * reach, 0.0);
             f.rot_delta[B_SPINE3] = eul(0.12 * reach, 0.10 * reach, 0.0);
-            f.rot_delta[B_UARM_R] = eul(-0.95 * reach, 0.10 * reach, 0.08);
-            f.rot_delta[B_LARM_R] = eul(0.55 * reach + 0.16, 0.0, 0.0);
-            f.rot_delta[B_UARM_L] = eul(-0.18 * reach, 0.0, -0.08);
-            f.rot_delta[B_LARM_L] = eul(0.32, 0.0, 0.0);
+            f.rot_delta[B_UARM_R] = eul(-0.95 * reach, 0.10 * reach, -0.14);
+            f.rot_delta[B_LARM_R] = eul(0.55 * reach + 0.18, 0.0, 0.0);
+            f.rot_delta[B_UARM_L] = eul(-0.18 * reach, 0.0, 0.16);
+            f.rot_delta[B_LARM_L] = eul(0.28, 0.0, 0.0);
         }
         "Spell_Simple_Shoot" => {
             let cast = if u < 0.42 {
@@ -4455,9 +4855,9 @@ fn sample_clip_pose(clip_name: &str, u: f32) -> PoseFrame {
                 (1.0 - (u - 0.42) / 0.58).clamp(0.0, 1.0)
             };
             f.rot_delta[B_SPINE2] = eul(0.08 * cast, 0.22 * cast, 0.0);
-            f.rot_delta[B_UARM_R] = eul(-1.38 * cast, 0.08 * cast, 0.10);
+            f.rot_delta[B_UARM_R] = eul(-1.38 * cast, 0.08 * cast, -0.14);
             f.rot_delta[B_LARM_R] = eul(0.28 * cast + 0.20 * (1.0 - cast), 0.0, 0.0);
-            f.rot_delta[B_UARM_L] = eul(-0.85 * cast, -0.22 * cast, -0.14);
+            f.rot_delta[B_UARM_L] = eul(-0.85 * cast, -0.22 * cast, 0.18);
             f.rot_delta[B_LARM_L] = eul(0.85 * cast + 0.20, 0.0, 0.0);
         }
         _ => {}
