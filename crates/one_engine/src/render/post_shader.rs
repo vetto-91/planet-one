@@ -167,50 +167,52 @@ fn compute_gtao(uv: vec2<f32>, px: vec2<f32>) -> f32 {
     let dy = select(pd, pu, dot(pu, pu) < dot(pd, pd));
     let n_view = normalize(cross(dx, dy));
 
-    // Doppia scala: micro-contatto ravvicinato (fessure, piedi, pieghe, coppi) + scala architettonica (angoli stanze).
+    // Doppia scala a 6 direzioni (risoluzione angolare 60°, varianza ridotta di 2.25×):
+    // 1) micro-contatto ravvicinato (scarpe sul terreno, ruote, botti, selciato, coppi, pieghe),
+    // 2) occlusione d'orizzonte architettonica e botanica (angoli stanze, sottogronda, chiome).
     let jitter = ign_noise(px + vec2<f32>(17.0, 31.0));
-    let base_angle = ign_noise(px) * 6.2831853;
-    let screen_r_macro = clamp(0.85 / max(dist, 0.45), 0.0035, 0.055);
-    let screen_r_micro = clamp(0.16 / max(dist, 0.35), 0.0014, 0.016);
+    let base_angle = ign_noise(px) * 1.04719755;
+    let screen_r_macro = clamp(0.92 / max(dist, 0.45), 0.0035, 0.056);
+    let screen_r_micro = clamp(0.15 / max(dist, 0.32), 0.0014, 0.016);
 
     var occ_micro = 0.0;
     var occ_macro = 0.0;
-    for (var dir_i: u32 = 0u; dir_i < 4u; dir_i = dir_i + 1u) {
-        let phi = base_angle + f32(dir_i) * 1.5707963;
+    for (var dir_i: u32 = 0u; dir_i < 6u; dir_i = dir_i + 1u) {
+        let phi = base_angle + f32(dir_i) * 1.04719755;
         let dir_uv = vec2<f32>(cos(phi), sin(phi) * post.z_params.w);
 
-        // Campione 0: micro-occlusione di contatto (scarpe a terra, infissi, pieghe abiti, gradini).
-        let uv_mi = uv + dir_uv * (screen_r_micro * (0.55 + 0.45 * jitter));
+        // Campione 0: micro-occlusione di contatto al suolo (scarpe, zampe, infissi, gradini, sassi).
+        let uv_mi = uv + dir_uv * (screen_r_micro * (0.52 + 0.44 * jitter));
         let sd_mi = fetch_raw_depth(uv_mi);
         if (sd_mi < 0.9999) {
             let diff_mi = view_pos_from_depth(uv_mi, sd_mi) - p_c;
             let len_mi = length(diff_mi);
-            if (len_mi > 0.012 && len_mi < 0.34) {
-                let h_mi = max(0.0, dot(n_view, diff_mi / len_mi) - 0.10);
-                let f_mi = 1.0 - smoothstep(0.08, 0.34, len_mi);
+            if (len_mi > 0.010 && len_mi < 0.32) {
+                let h_mi = max(0.0, dot(n_view, diff_mi / len_mi) - 0.085);
+                let f_mi = 1.0 - smoothstep(0.07, 0.32, len_mi);
                 occ_micro += h_mi * f_mi;
             }
         }
 
         // Campioni 1..2: occlusione d'orizzonte media e larga (angoli architettonici, mobili, rocce).
         for (var s: u32 = 1u; s <= 2u; s = s + 1u) {
-            let t_step = (f32(s) - 0.35 + 0.35 * jitter) * 0.5;
+            let t_step = (f32(s) - 0.36 + 0.36 * jitter) * 0.5;
             let suv = uv + dir_uv * (screen_r_macro * t_step);
             let sd = fetch_raw_depth(suv);
             if (sd < 0.9999) {
                 let diff = view_pos_from_depth(suv, sd) - p_c;
                 let len = length(diff);
-                if (len > 0.03 && len < 1.65) {
-                    let horizon = max(0.0, dot(n_view, diff / len) - 0.11);
-                    let falloff = 1.0 - smoothstep(0.38, 1.65, len);
+                if (len > 0.03 && len < 1.80) {
+                    let horizon = max(0.0, dot(n_view, diff / len) - 0.10);
+                    let falloff = 1.0 - smoothstep(0.42, 1.80, len);
                     occ_macro += horizon * falloff;
                 }
             }
         }
     }
-    let ao_mi = 1.0 - clamp((occ_micro / 4.0) * 1.65 * strength, 0.0, 0.55);
-    let ao_ma = 1.0 - clamp((occ_macro / 8.0) * 2.05 * strength, 0.0, 0.68);
-    let ao = min(ao_mi, ao_ma) * mix(1.0, max(ao_mi, ao_ma), 0.35);
+    let ao_mi = 1.0 - clamp((occ_micro / 6.0) * 1.82 * strength, 0.0, 0.58);
+    let ao_ma = 1.0 - clamp((occ_macro / 12.0) * 2.15 * strength, 0.0, 0.70);
+    let ao = min(ao_mi, ao_ma) * mix(1.0, max(ao_mi, ao_ma), 0.38);
     let dist_fade = smoothstep(115.0, 68.0, dist);
     return mix(1.0, ao, dist_fade);
 }
@@ -297,9 +299,10 @@ fn tonemap_aces(x: vec3<f32>) -> vec3<f32> {
 
 fn sample_scene_composited(uv: vec2<f32>, ao: f32, god_rays: vec3<f32>) -> vec3<f32> {
     var hdr = textureSampleLevel(hdr_tex, lin_samp, uv, 0.0).rgb;
-    // GTAO multi-bounce cromatico di Jimenez: preserva il calore del legno, della pelle e della pietra negli angoli.
+    // GTAO multi-bounce cromatico di Jimenez: preserva il calore del legno, della pelle e della pietra
+    // negli angoli mantenendo al contempo l'ombra di contatto sotto piedi, ruote, sassi e tegole.
     let lum = max(dot(hdr, vec3<f32>(0.2126, 0.7152, 0.0722)), 1e-4);
-    let direct_mask = clamp(lum * 0.30, 0.0, 0.60);
+    let direct_mask = clamp(lum * 0.20, 0.0, 0.44);
     let eff_ao = mix(ao, 1.0, direct_mask);
     let chroma_est = clamp(hdr / (lum + 0.32), vec3<f32>(0.06), vec3<f32>(0.84));
     let multi_bounce_ao = vec3<f32>(eff_ao) / (vec3<f32>(1.0) - chroma_est * (1.0 - eff_ao) * 0.65);
@@ -309,7 +312,11 @@ fn sample_scene_composited(uv: vec2<f32>, ao: f32, god_rays: vec3<f32>) -> vec3<
         hdr += bl * post.params0.x;
     }
     hdr += god_rays;
-    hdr *= post.params0.w; // Auto-esposizione
+    // Sottile caduta ottica fisica della lente (`cos^4 theta`, ~5.5% ai bordi in HDR lineare prima di AgX).
+    let lens_c = (uv - vec2<f32>(0.5)) * vec2<f32>(1.0, 1.0 / max(post.z_params.w, 1.0));
+    let cos2_inv = 1.0 + dot(lens_c, lens_c) * 0.065;
+    let lens_falloff = 1.0 / (cos2_inv * cos2_inv);
+    hdr *= post.params0.w * mix(1.0, lens_falloff, clamp(post.params0.y, 0.0, 1.0)); // Auto-esposizione + lente
 
     let mode = post.params1.x;
     if (mode < 0.5) {

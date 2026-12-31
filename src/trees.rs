@@ -21,7 +21,7 @@ const TWIGS: [[f32; 4]; 4] = [
     [0.515, 0.985, 0.515, 0.985],
 ];
 
-/// Riquadri `(u0, u1, v0, v1)` dei 4 rametti nell'atlante procedurale 512×512 di quercia (`oak_sprig_maps`).
+/// Riquadri `(u0, u1, v0, v1)` dei 4 rametti nell'atlante procedurale 1024×1024 di latifoglia (`oak_sprig_maps`).
 const OAK_SPRIGS: [[f32; 4]; 4] = [
     [0.015, 0.485, 0.015, 0.485],
     [0.515, 0.985, 0.015, 0.485],
@@ -103,14 +103,36 @@ fn curved_limb(
         } else {
             0.0
         };
-        let ao = (0.70 + 0.30 * ((center.y + 0.25) / 1.15).clamp(0.0, 1.0)).clamp(0.68, 1.0);
+        // Collare naturale d'innesto alla base di ogni branca/ramo (`flutes == 0`) + lievi nodi legnosi.
+        let branch_collar = if flutes == 0.0 {
+            (1.0 - (t * 4.5).clamp(0.0, 1.0)).powi(2) * 0.18
+        } else {
+            0.0
+        };
+        let collar_ao = if flutes == 0.0 {
+            0.84 + 0.16 * (t * 3.5).clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
+        // Corteccia basale rugosa e più scura alla radice dei tronchi (`flutes > 0`), come nelle
+        // vere betulle e querce dove il colletto radicale è bruno-fessurato e muschioso.
+        let basal_patina = if flutes > 0.0 {
+            0.54 + 0.46 * ((center.y + 0.05) / 0.85).clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
+        let ao =
+            ((0.72 + 0.28 * ((center.y + 0.25) / 1.15).clamp(0.0, 1.0)) * collar_ao * basal_patina)
+                .clamp(0.42, 1.0);
         for s in 0..=sides {
             let u_frac = s as f32 / sides as f32;
             let a = u_frac * TAU;
             let lobe = if root_flare > 0.0 {
                 1.0 + root_flare * ((a * 5.0 + 0.4).cos() * 0.5 + 0.5).powf(1.4)
             } else {
-                1.0 + 0.04 * (a * 3.0 + t * 4.0).sin()
+                1.0 + branch_collar
+                    + 0.055 * (a * 3.0 + t * 5.2).sin()
+                    + 0.030 * (t * 11.0 + a * 2.0).cos()
             };
             let n = (x_ax * a.cos() + z_ax * a.sin() + tangent * 0.06).normalize();
             let pos = center + (x_ax * a.cos() + z_ax * a.sin()) * (rad_base * lobe);
@@ -322,56 +344,104 @@ pub fn fir_foliage_far(seed: f32) -> Mesh {
 
 type BranchSegment = (Vec3, Vec3, Vec3, f32, f32);
 
-/// Calcola gli estremi dei 12 rami secondari della quercia botanica per ancorarvi esattamente le cupole di foglie.
+/// Calcola l'architettura ramificata a 3 ordini della quercia/betulla botanica:
+/// le 4 branche primarie nascono COASSIALI e TANGENTI dall'asse interno del fusto a quote scalate
+/// (`1.85..2.30 m`), curvando gradualmente verso l'esterno senza alcuno spigolo o cilindro tronco!
 fn oak_branch_architecture(seed: f32) -> (Vec3, Vec<BranchSegment>, Vec<Vec3>) {
-    let fork = Vec3::new((seed * 1.7).sin() * 0.14, 2.35, (seed * 2.3).cos() * 0.14);
-    let mut limbs = Vec::with_capacity(16);
-    let mut canopy_nodes = Vec::with_capacity(13);
+    let fork = Vec3::new((seed * 1.7).sin() * 0.14, 2.30, (seed * 2.3).cos() * 0.14);
+    let trunk_mid = Vec3::new(fork.x * 0.48, 1.08, fork.z * 0.48);
+    let trunk_at = |t: f32| -> Vec3 {
+        let omt = 1.0 - t;
+        Vec3::new(0.0, -0.42, 0.0) * (omt * omt) + trunk_mid * (2.0 * omt * t) + fork * (t * t)
+    };
+    let mut limbs = Vec::with_capacity(32);
+    let mut canopy_nodes = Vec::with_capacity(21);
     for bi in 0..4 {
         let fb = bi as f32;
-        let az = fb / 4.0 * TAU + 0.35 + seed * 0.7 + (fb * 2.9 + seed).sin() * 0.24;
-        let reach = 1.55 + 0.32 * ((fb * 1.9 + seed).cos() * 0.5 + 0.5);
-        let rise = 1.45 + 0.35 * ((fb * 3.1 + seed).sin() * 0.5 + 0.5);
-        let p_end = fork + Vec3::new(az.cos() * reach, rise, az.sin() * reach);
-        let p_mid = fork.lerp(p_end, 0.5) + Vec3::new(az.cos() * 0.18, 0.24, az.sin() * 0.18);
-        limbs.push((fork, p_mid, p_end, 0.185, 0.095));
+        let az = fb / 4.0 * TAU + 0.35 + seed * 0.7 + (fb * 2.9 + seed).sin() * 0.26;
+        let reach = 1.50 + 0.36 * ((fb * 1.9 + seed).cos() * 0.5 + 0.5);
+        let rise = 1.48 + 0.38 * ((fb * 3.1 + seed).sin() * 0.5 + 0.5);
+        // Innesto scalato lungo l'asse del fusto superiore (`t = 0.80..1.00`): tangente iniziale
+        // quasi verticale così ogni branca si sfila organicamente dal tronco!
+        let t_attach = 0.80 + fb * 0.066;
+        let attach = trunk_at(t_attach);
+        let r_start = 0.185 - fb * 0.010;
+        let p_end = attach + Vec3::new(az.cos() * reach, rise, az.sin() * reach);
+        let bend_lat = ((fb * 2.3 + seed).sin()) * 0.14;
+        let p_mid = attach
+            + Vec3::new(
+                az.cos() * (reach * 0.24) - az.sin() * bend_lat,
+                rise * 0.58,
+                az.sin() * (reach * 0.24) + az.cos() * bend_lat,
+            );
+        limbs.push((attach, p_mid, p_end, r_start, 0.088));
 
         for si in 0..3 {
             let fs = si as f32 - 1.0;
-            let saz = az + fs * 0.58 + (fb * 4.1 + si as f32 * 2.3 + seed).sin() * 0.16;
-            let s_len = 1.18 + 0.28 * ((si as f32 * 2.7 + fb + seed).cos() * 0.5 + 0.5);
-            let s_rise = if si == 1 { 1.05 } else { 0.58 };
-            let s_start = p_mid.lerp(p_end, if si == 1 { 0.96 } else { 0.72 });
+            let saz = az + fs * 0.60 + (fb * 4.1 + si as f32 * 2.3 + seed).sin() * 0.18;
+            let s_len = 1.12 + 0.30 * ((si as f32 * 2.7 + fb + seed).cos() * 0.5 + 0.5);
+            let s_rise = if si == 1 {
+                1.05
+            } else {
+                0.48 + 0.14 * ((fb + si as f32).sin())
+            };
+            let u_sub = if si == 1 {
+                0.92f32
+            } else {
+                0.64 + si as f32 * 0.08
+            };
+            let omu = 1.0 - u_sub;
+            let s_start =
+                attach * (omu * omu) + p_mid * (2.0 * omu * u_sub) + p_end * (u_sub * u_sub);
+            let parent_tan =
+                ((p_mid - attach) * omu + (p_end - p_mid) * u_sub).normalize_or(Vec3::Y);
             let s_end = s_start + Vec3::new(saz.cos() * s_len, s_rise, saz.sin() * s_len);
-            let s_mid = s_start.lerp(s_end, 0.5) + Vec3::Y * 0.16;
-            limbs.push((s_start, s_mid, s_end, 0.088, 0.026));
+            let s_mid = s_start + parent_tan * (s_len * 0.38) + Vec3::Y * 0.16;
+            limbs.push((s_start, s_mid, s_end, 0.082, 0.026));
             canopy_nodes.push(s_end);
+
+            if si != 1 {
+                let taz = saz + fs * 0.42;
+                let t_start = s_start.lerp(s_end, 0.52);
+                let t_end =
+                    t_start + Vec3::new(taz.cos() * 0.70, 0.20 - 0.08 * fs.abs(), taz.sin() * 0.70);
+                let t_mid = t_start.lerp(t_end, 0.45) + Vec3::Y * 0.10;
+                limbs.push((t_start, t_mid, t_end, 0.038, 0.013));
+                canopy_nodes.push(t_end);
+            }
         }
     }
-    canopy_nodes.push(fork + Vec3::Y * 2.75);
+    canopy_nodes.push(fork + Vec3::new((seed * 1.1).cos() * 0.18, 2.82, (seed * 1.3).sin() * 0.18));
     (fork, limbs, canopy_nodes)
 }
 
 /// Tronco botanico multi-ordine di quercia/latifoglia: contrafforti radicali scanalati, fusto
-/// leggermente tortuoso, 4 branche primarie e 12 rami secondari ramificati.
+/// leggermente tortuoso che si rastrema senza gradini nella branca apicale (`0.165 m`), 4 branche
+/// primarie tangenti, 12 rami secondari e 8 rametti terziari.
 pub fn botanical_oak_trunk(seed: f32) -> Mesh {
     let mut b = Buf::default();
     let (fork, limbs, _) = oak_branch_architecture(seed);
     curved_limb(
         &mut b,
         Vec3::new(0.0, -0.42, 0.0),
-        Vec3::new(fork.x * 0.45, 1.15, fork.z * 0.45),
-        fork + Vec3::Y * 0.12,
+        Vec3::new(fork.x * 0.48, 1.08, fork.z * 0.48),
+        fork,
         0.36,
-        0.23,
-        10,
-        6,
+        0.165,
+        12,
+        7,
         0.48,
         1.8,
     );
     for (p0, p1, p2, r0, r2) in limbs {
-        let (sides, rings) = if r0 > 0.12 { (7, 4) } else { (5, 3) };
-        curved_limb(&mut b, p0, p1, p2, r0, r2, sides, rings, 0.0, 1.1);
+        let (sides, rings) = if r0 > 0.12 {
+            (8, 5)
+        } else if r0 > 0.06 {
+            (6, 4)
+        } else {
+            (4, 3)
+        };
+        curved_limb(&mut b, p0, p1, p2, r0, r2, sides, rings, -1.0, 1.1);
     }
     b.finish()
 }
@@ -398,43 +468,49 @@ pub fn botanical_oak_trunk_far(seed: f32) -> Mesh {
     b.finish()
 }
 
-/// Chioma botanica di quercia: cupole fogliari volumetriche ancorate ai 13 nodi secondari della ramificazione.
+/// Chioma botanica di quercia/latifoglia: palchi fogliari ariosi e stratificati ancorati ai 21 nodi
+/// secondari e terziari della ramificazione, con ricaduta periferica naturale.
 pub fn botanical_oak_foliage(seed: f32, cards_per_cluster: usize) -> Mesh {
     let mut b = Buf::default();
     let (_, _, nodes) = oak_branch_architecture(seed);
-    let crown_center = Vec3::new(0.0, 4.35, 0.0);
-    let card_len = if cards_per_cluster >= 10 { 1.12 } else { 1.85 };
-    let wide = if cards_per_cluster >= 10 { 0.96 } else { 1.45 };
+    let crown_center = Vec3::new(0.0, 4.30, 0.0);
+    // Ridistribuisce il budget di carte sui 21 nodi (invece dei vecchi 13) mantenendo gli FPS altissimi!
+    let eff_cards = ((cards_per_cluster * 14) / nodes.len()).max(3);
+    let card_len = if cards_per_cluster >= 10 { 1.04 } else { 1.68 };
+    let wide = if cards_per_cluster >= 10 { 0.94 } else { 1.40 };
 
     for (ni, &node) in nodes.iter().enumerate() {
-        let cluster_r = if ni + 1 == nodes.len() { 0.95 } else { 0.82 };
-        for ci in 0..cards_per_cluster {
-            let t = (ci as f32 + 0.5) / cards_per_cluster as f32;
-            let phi = (1.0 - 1.65 * t).clamp(-0.9, 1.0).acos();
+        let is_top = ni + 1 == nodes.len();
+        let cluster_r = if is_top { 0.92 } else { 0.74 };
+        for ci in 0..eff_cards {
+            let t = (ci as f32 + 0.5) / eff_cards as f32;
+            let phi = (1.0 - 1.68 * t).clamp(-0.92, 1.0).acos();
             let theta = ci as f32 * 2.399_963 + ni as f32 * 1.71 + seed;
             let local_d = Vec3::new(
                 phi.sin() * theta.cos(),
-                phi.cos() * 0.78 + 0.18,
+                phi.cos() * 0.74 + 0.16,
                 phi.sin() * theta.sin(),
             )
             .normalize_or(Vec3::Y);
-            let anchor = node + local_d * (cluster_r * 0.34);
-            let out_dir = ((anchor - crown_center).normalize_or(local_d) * 0.45 + local_d * 0.55)
+            let anchor = node + local_d * (cluster_r * 0.30);
+            let out_dir = ((anchor - crown_center).normalize_or(local_d) * 0.42 + local_d * 0.58)
                 .normalize_or(Vec3::Y);
-            let roll = ((ci * 3 + ni) as f32 * 1.9 + seed).sin() * 0.55;
+            let size_var = 0.88 + 0.24 * (((ni * 5 + ci) as f32 * 1.37 + seed).cos() * 0.5 + 0.5);
+            let droop = 0.24 + 0.18 * (1.0 - out_dir.y.clamp(0.0, 1.0));
+            let roll = ((ci * 3 + ni) as f32 * 1.9 + seed).sin() * 0.62;
             let sprig = OAK_SPRIGS[(ni + ci) % OAK_SPRIGS.len()];
             sprig_card(
                 &mut b,
                 anchor,
                 out_dir,
-                card_len,
-                0.28,
+                card_len * size_var,
+                droop,
                 sprig,
                 wide,
                 roll,
                 crown_center,
-                3.2,
-                0.35,
+                3.3,
+                0.34,
                 0.96,
             );
         }
@@ -466,37 +542,47 @@ pub fn broadleaf_bush(seed: f32) -> Mesh {
 
 fn bush_with_atlas(seed: f32, atlas: &[[f32; 4]; 4]) -> Mesh {
     let mut b = Buf::default();
-    let center = Vec3::new(0.0, 0.36, 0.0);
-    for i in 0..24 {
+    let center = Vec3::new(0.0, 0.38, 0.0);
+    for i in 0..30 {
         let fi = i as f32;
-        let inner = i >= 15;
-        let a = fi * 2.399_963 + seed;
-        let lift = if inner {
-            0.72 + 0.22 * (fi * 1.7).sin()
+        let tier = if i >= 21 {
+            2
+        } else if i >= 12 {
+            1
         } else {
-            0.34 + 0.26 * (fi * 1.3).cos()
+            0
+        };
+        let a = fi * 2.399_963 + seed;
+        let lift = match tier {
+            2 => 0.80 + 0.18 * (fi * 1.7).sin(),
+            1 => 0.52 + 0.20 * (fi * 1.5).cos(),
+            _ => 0.26 + 0.20 * (fi * 1.3).cos(),
         };
         let dir = Vec3::new(a.cos(), lift, a.sin()).normalize();
         let base = Vec3::new(
-            a.cos() * 0.08,
-            0.06 + if inner { 0.12 } else { 0.0 },
-            a.sin() * 0.08,
+            a.cos() * (0.06 + 0.03 * (1.0 - tier as f32 * 0.4)),
+            0.04 + tier as f32 * 0.075,
+            a.sin() * (0.06 + 0.03 * (1.0 - tier as f32 * 0.4)),
         );
-        let len = if inner { 0.74 } else { 0.92 };
-        let roll = (fi * 2.1 + seed).sin() * 0.42;
+        let len = match tier {
+            2 => 0.64,
+            1 => 0.76,
+            _ => 0.86,
+        } * (0.90 + 0.18 * ((fi * 2.7 + seed).cos() * 0.5 + 0.5));
+        let roll = (fi * 2.1 + seed).sin() * 0.48;
         sprig_card(
             &mut b,
             base,
             dir,
             len,
-            0.42,
+            0.38,
             atlas[i % atlas.len()],
-            0.92,
+            0.88,
             roll,
             center,
             0.95,
             0.05,
-            0.82,
+            0.84,
         );
     }
     b.finish()

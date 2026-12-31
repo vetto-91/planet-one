@@ -605,12 +605,17 @@ pub fn dirt_material(images: &mut Assets<Image>, uv_scale: Vec2) -> StandardMate
     }
 }
 
-/// Atlante botanico procedurale 512×512 a 4 quadranti di rametti fogliari di quercia/latifoglia
-/// con picciolo legnoso, lobi seghettati, nervatura centrale, venature secondarie, normal map e ARM.
+/// Atlante botanico procedurale 1024×1024 a 4 quadranti di rametti fogliari ramificati di
+/// latifoglia (querce, faggi e betulle): rametti legnosi secondari, piccioli sottili, 24–26 foglie
+/// medio-piccole orientate su piani diversi con lobi/seghettature, nervature pennate, normal e ARM.
 pub fn oak_sprig_maps(images: &mut Assets<Image>) -> (Handle<Image>, Handle<Image>, Handle<Image>) {
-    let size = 512u32;
+    let size = if REDUCED_TEXTURES.load(std::sync::atomic::Ordering::Relaxed) {
+        512u32
+    } else {
+        1024u32
+    };
     let n = size as usize;
-    // Ogni quadrante `(qx, qy)` in 0..2 × 0..2 contiene un rametto verticale `(lu in -1..1, lv in 0..1, punta in v=0)`.
+    // Ogni quadrante `(qx, qy)` in 0..2 × 0..2 contiene un rametto ramificato `(lu in -1..1, stem_t in 0..1)`.
     let rows = crate::par::map(n, |y| {
         let gv = y as f32 / size as f32;
         let qy = usize::from(gv >= 0.5);
@@ -618,93 +623,204 @@ pub fn oak_sprig_maps(images: &mut Assets<Image>) -> (Handle<Image>, Handle<Imag
         let stem_t = 1.0 - lv; // 0 = base, 1 = punta
         let mut col_row = Vec::with_capacity(n);
         let mut h_row = Vec::with_capacity(n);
+
         for x in 0..n {
             let gu = x as f32 / size as f32;
             let qx = usize::from(gu >= 0.5);
-            let variant = (qy * 2 + qx) as f32;
+            let q_idx = qy * 2 + qx;
+            let variant = q_idx as f32;
+            // Quadranti 0 e 3: foglia ovata-seghettata fine (betulla/faggio); 1 e 2: foglia lobata di quercia.
+            let is_serrated = q_idx == 0 || q_idx == 3;
             let lu = ((gu - qx as f32 * 0.5) * 2.0) * 2.0 - 1.0; // -1..+1
 
             let mut best_a = 0.0f32;
-            let mut best_col = Vec3::new(0.24, 0.38, 0.14);
+            // Colore di fondo neutro clorofilliano per evitare aloni scuri o bianchi nei mipmap lontani.
+            let mut best_col = Vec3::new(0.18, 0.30, 0.10);
             let mut best_h = 0.0f32;
 
-            // Rametto legnoso centrale leggermente sinuoso.
-            let sway = (stem_t * 4.2 + variant * 1.7).sin() * 0.045 * stem_t;
-            let stem_w = 0.024 * (1.0 - stem_t * 0.68);
-            let d_stem = (lu - sway).abs();
-            if stem_t < 0.90 && d_stem < stem_w {
-                let profile = (1.0 - (d_stem / stem_w).powi(2)).sqrt();
-                best_a = 1.0;
-                best_h = 0.35 + 0.25 * profile;
-                best_col = Vec3::new(0.28, 0.21, 0.13) * (0.78 + 0.28 * profile);
+            let main_x = |t: f32| -> f32 {
+                (t * 4.8 + variant * 1.7).sin() * 0.055 * t
+                    + (t * 13.0 + variant * 2.9).sin() * 0.014 * t
+            };
+
+            // 1. Rametto legnoso principale nodoso.
+            if stem_t < 0.89 {
+                let sx = main_x(stem_t);
+                let stem_w = 0.016 * (1.0 - stem_t * 0.68);
+                let d_stem = (lu - sx).abs();
+                if d_stem < stem_w {
+                    let profile = (1.0 - (d_stem / stem_w).powi(2)).sqrt();
+                    let bark_ring = ((stem_t * 72.0 + variant).sin() * 0.5 + 0.5) * 0.12;
+                    best_a = 1.0;
+                    best_h = 0.34 + 0.22 * profile;
+                    best_col = Vec3::new(0.26, 0.19, 0.12) * (0.76 + 0.28 * profile + bark_ring);
+                }
             }
 
-            // 9 foglie lobate di quercia disposte alternate lungo il rametto + ciuffo apicale.
-            for li in 0..9 {
-                let fl = li as f32;
-                let attach_t = 0.12 + fl * 0.092;
-                let side = if li == 8 {
-                    0.0
-                } else if li % 2 == 0 {
-                    -1.0
-                } else {
-                    1.0
-                };
-                let angle = if li == 8 {
-                    0.04 * (variant - 1.5)
-                } else {
-                    side * (0.78 - attach_t * 0.26) + (fl * 2.3 + variant).sin() * 0.09
-                };
-                let leaf_len = (0.38 - attach_t * 0.11)
-                    * (0.90 + 0.18 * ((fl * 3.7 + variant * 1.9).cos() * 0.5 + 0.5));
-                let leaf_wid = leaf_len * 0.50;
-                let base_x = (attach_t * 4.2 + variant * 1.7).sin() * 0.045 * attach_t;
-                let base_y = attach_t;
+            // Definizione dei 4 assi legnosi del rametto: `(x0, y0, angolo, lunghezza)`
+            // (0 = asse centrale, 1..=3 = 3 rametti secondari laterali alternati).
+            let shoots: [(f32, f32, f32, f32); 4] = [
+                (0.0, 0.04, 0.0, 0.86),
+                (main_x(0.18), 0.18, -0.66 + (variant - 1.5) * 0.05, 0.52),
+                (main_x(0.36), 0.36, 0.64 - (variant - 1.5) * 0.04, 0.48),
+                (main_x(0.56), 0.56, -0.56 + (variant - 1.5) * 0.05, 0.38),
+            ];
 
-                let dx = lu - base_x;
-                let dy = stem_t - base_y;
-                let (sa, ca) = angle.sin_cos();
-                // Asse della foglia: `along` da 0 (picciolo) a `leaf_len` (apice), `across` trasversale.
-                let along = dx * sa + dy * ca;
-                let across = dx * ca - dy * sa;
-                if along < -0.015 || along > leaf_len * 1.06 {
-                    continue;
+            // Disegna i 3 rametti legnosi secondari.
+            for &(sx0, sy0, sang, slen) in &shoots[1..] {
+                let (ssa, sca) = sang.sin_cos();
+                let dx = lu - sx0;
+                let dy = stem_t - sy0;
+                let along_s = dx * ssa + dy * sca;
+                let across_s = dx * sca - dy * ssa;
+                if along_s >= 0.0 && along_s <= slen {
+                    let st = along_s / slen;
+                    let curve_off = (st * 3.4 + variant).sin() * 0.018 * st;
+                    let sw = 0.0105 * (1.0 - st * 0.65);
+                    let ds = (across_s - curve_off).abs();
+                    if ds < sw {
+                        let prof = (1.0 - (ds / sw).powi(2)).sqrt();
+                        let h_s = 0.32 + 0.20 * prof;
+                        if h_s > best_h {
+                            best_a = 1.0;
+                            best_h = h_s;
+                            best_col = Vec3::new(0.27, 0.20, 0.13) * (0.78 + 0.26 * prof);
+                        }
+                    }
                 }
-                let s = (along / leaf_len).clamp(0.0, 1.06);
-                if s > 1.0 {
-                    continue;
-                }
-                // Sagoma obovata con 4 paia di lobi arrotondati tipici della quercia.
-                let envelope = (s * std::f32::consts::PI).sin().powf(0.68) * (0.75 + 0.38 * s);
-                let lobes = 1.0 + 0.24 * (s * std::f32::consts::TAU * 3.5).cos();
-                let half_w = (leaf_wid * envelope * lobes).max(0.008);
-                let aw = across.abs();
-                if aw <= half_w {
-                    let edge = ((half_w - aw) / 0.022).clamp(0.0, 1.0);
-                    // Nervatura centrale + venature pennate a spina di pesce.
-                    let midrib = (-aw / 0.014).exp();
-                    let vein_phase = (s * 22.0 - (aw / half_w) * 4.8).sin().abs();
-                    let sec_vein = (1.0 - vein_phase).powi(5) * (1.0 - (aw / half_w).powi(2));
-                    let blade_dome = (1.0 - (aw / half_w).powi(2)).sqrt();
-                    let h_leaf =
-                        0.42 + 0.30 * blade_dome + 0.16 * midrib + 0.08 * sec_vein - 0.05 * s;
+            }
 
-                    let hue_shift = ((fl * 1.9 + variant * 2.7).sin() * 0.5 + 0.5) * 0.24;
-                    let base_green =
-                        Vec3::new(0.19 + hue_shift * 0.22, 0.37 + hue_shift * 0.18, 0.11);
-                    let tip_green =
-                        Vec3::new(0.30 + hue_shift * 0.24, 0.49 + hue_shift * 0.16, 0.15);
-                    let mut c = base_green.lerp(tip_green, s * 0.85);
-                    c = c.lerp(
-                        Vec3::new(0.42, 0.56, 0.22),
-                        (midrib * 0.55 + sec_vein * 0.32).clamp(0.0, 0.75),
-                    );
-                    c *= 0.84 + 0.22 * blade_dome;
+            // 2. 25 foglie botaniche medio-piccole (~9-13 cm nel mondo) distribuite sui 4 rametti:
+            //    9 sull'asse principale + 6 + 6 + 4 sui tre rametti laterali.
+            let counts = [9usize, 6, 6, 4];
+            let mut leaf_id = 0usize;
+            for (si, &(sx0, sy0, sang, slen)) in shoots.iter().enumerate() {
+                let cnt = counts[si];
+                for k in 0..cnt {
+                    let fk = k as f32;
+                    let fl = leaf_id as f32;
+                    leaf_id += 1;
 
-                    if edge >= best_a || h_leaf > best_h + 0.04 {
-                        best_a = best_a.max(edge);
-                        best_h = h_leaf;
-                        best_col = c;
+                    let t_on_shoot = if k + 1 == cnt {
+                        0.97
+                    } else {
+                        0.16 + (fk / (cnt.saturating_sub(1)) as f32) * 0.76
+                    };
+
+                    let (ax, ay) = if si == 0 {
+                        let ty = sy0 + t_on_shoot * slen;
+                        (main_x(ty), ty)
+                    } else {
+                        let (ssa, sca) = sang.sin_cos();
+                        let along_s = t_on_shoot * slen;
+                        let curve_off = (t_on_shoot * 3.4 + variant).sin() * 0.018 * t_on_shoot;
+                        (
+                            sx0 + ssa * along_s + sca * curve_off,
+                            sy0 + sca * along_s - ssa * curve_off,
+                        )
+                    };
+
+                    let is_apical = k + 1 == cnt;
+                    let side = if is_apical {
+                        0.0
+                    } else if (k + si) % 2 == 0 {
+                        -1.0
+                    } else {
+                        1.0
+                    };
+                    let leaf_ang = sang
+                        + if is_apical {
+                            ((fl * 1.7 + variant).sin()) * 0.14
+                        } else {
+                            side * (0.76 - t_on_shoot * 0.20)
+                                + (fl * 2.7 + variant * 1.3).sin() * 0.14
+                        };
+
+                    let size_jit = 0.86 + 0.26 * ((fl * 3.9 + variant * 2.1).cos() * 0.5 + 0.5);
+                    let base_len = if si == 0 { 0.225 } else { 0.188 };
+                    let leaf_len = base_len * (1.04 - t_on_shoot * 0.22) * size_jit;
+                    let leaf_wid = leaf_len * if is_serrated { 0.44 } else { 0.50 };
+                    let petiole = 0.022 * size_jit;
+
+                    let dx = lu - ax;
+                    let dy = stem_t - ay;
+                    let (sa, ca) = leaf_ang.sin_cos();
+                    let along_raw = dx * sa + dy * ca;
+                    let across_raw = dx * ca - dy * sa;
+
+                    if along_raw < -0.005 || along_raw > petiole + leaf_len * 1.04 {
+                        continue;
+                    }
+
+                    // Picciolo sottile che unisce la foglia al rametto.
+                    if along_raw <= petiole + 0.010 && across_raw.abs() < 0.0055 && 0.38 > best_h {
+                        best_a = best_a.max(0.95);
+                        best_h = 0.38;
+                        best_col = Vec3::new(0.26, 0.30, 0.13);
+                    }
+
+                    let along = along_raw - petiole;
+                    if along < 0.0 || along > leaf_len {
+                        continue;
+                    }
+                    let s = along / leaf_len;
+                    // Leggera curvatura organica della nervatura centrale.
+                    let bend = ((fl * 2.1 + variant).sin()) * 0.016 * leaf_len * (s * s);
+                    let across = across_raw - bend;
+
+                    let half_w = if is_serrated {
+                        // Foglia ovata-acuminata con fine seghettatura marginale (betulla/faggio).
+                        let env = (s * std::f32::consts::PI).sin().powf(0.62) * (1.08 - 0.32 * s);
+                        let teeth = 1.0 + 0.075 * (s * std::f32::consts::TAU * 9.0).sin();
+                        (leaf_wid * env * teeth).max(0.003)
+                    } else {
+                        // Foglia obovata con 4-5 paia di lobi arrotondati di quercia.
+                        let env = (s * std::f32::consts::PI).sin().powf(0.66) * (0.74 + 0.40 * s);
+                        let lobes = 1.0 + 0.23 * (s * std::f32::consts::TAU * 4.0).cos();
+                        (leaf_wid * env * lobes).max(0.003)
+                    };
+
+                    let aw = across.abs();
+                    if aw <= half_w {
+                        let edge = ((half_w - aw) / 0.009).clamp(0.0, 1.0);
+                        let norm_w = (aw / half_w).clamp(0.0, 1.0);
+                        let midrib = (-aw / 0.0065).exp();
+                        let vein_phase = (s * 24.0 - norm_w * 5.2).sin().abs();
+                        let sec_vein = (1.0 - vein_phase).powi(5) * (1.0 - norm_w * norm_w);
+                        let blade_dome = (1.0 - norm_w * norm_w).sqrt();
+                        // Altezza stratificata per foglia così le foglie superiori sormontano nettamente le inferiori.
+                        let layer_bias = ((fl * 1.618).fract()) * 0.14;
+                        let h_leaf =
+                            0.42 + layer_bias + 0.26 * blade_dome + 0.13 * midrib + 0.06 * sec_vein
+                                - 0.04 * s;
+
+                        // Riflettanza clorofilliana fotografica (verde bosco/oliva naturale, mai fluo!):
+                        // foglie basali mature più scure, germogli apicali leggermente più caldi/dorati.
+                        let hue_v = (fl * 1.93 + variant * 2.71).sin() * 0.5 + 0.5;
+                        let apical_warm = t_on_shoot * 0.35;
+                        let base_green = Vec3::new(
+                            0.14 + hue_v * 0.09 + apical_warm * 0.05,
+                            0.27 + hue_v * 0.10 + apical_warm * 0.05,
+                            0.08 + hue_v * 0.04,
+                        );
+                        let tip_green = Vec3::new(
+                            0.22 + hue_v * 0.11 + apical_warm * 0.06,
+                            0.38 + hue_v * 0.11 + apical_warm * 0.05,
+                            0.11 + hue_v * 0.04,
+                        );
+                        let mut c = base_green.lerp(tip_green, s * 0.85);
+                        c = c.lerp(
+                            Vec3::new(0.32, 0.45, 0.16),
+                            (midrib * 0.50 + sec_vein * 0.28).clamp(0.0, 0.68),
+                        );
+                        // Sottile auto-ombra se sotto un'altra foglia vicina + bombatura lamina.
+                        c *= 0.82 + 0.22 * blade_dome;
+
+                        if h_leaf > best_h + 0.015 || best_a < 0.15 {
+                            best_a = best_a.max(edge);
+                            best_h = h_leaf;
+                            best_col = c;
+                        }
                     }
                 }
             }
@@ -725,9 +841,9 @@ pub fn oak_sprig_maps(images: &mut Assets<Image>) -> (Handle<Image>, Handle<Imag
         heights.extend(hr);
         diff.extend(cr);
     }
-    let (mut nor_img, mut arm_img) = height_to_normal_arm(size, &heights, 3.8, |i, lap| {
-        let ao = (0.86 - lap * 1.9 + heights[i] * 0.12).clamp(0.52, 1.0);
-        let rough = 0.64 - heights[i] * 0.14;
+    let (mut nor_img, mut arm_img) = height_to_normal_arm(size, &heights, 4.4, |i, lap| {
+        let ao = (0.84 - lap * 2.1 + heights[i] * 0.14).clamp(0.48, 1.0);
+        let rough = 0.66 - heights[i] * 0.14;
         (ao, rough)
     });
     let mut diff_img = build_mipmapped_image(size, diff, true, false);
@@ -773,17 +889,17 @@ fn periodic_noise2(u: f32, v: f32, px: i32, py: i32, seed: u32) -> f32 {
     a + (b - a) * sy
 }
 
-/// Mappe albedo + normal + ARM 512×512 ad alta definizione per cortecce di latifoglia
-/// (`birch = true` corteccia papiracea bianca con lenticelle orizzontali scure senza cuciture,
-/// `false` placche verticali profonde e fessurate di quercia antica con muschio negli interstizi).
+/// Mappe albedo + normal + ARM 1024×1024 ad alta definizione per cortecce di latifoglia
+/// (`birch = true` corteccia papiracea di betulla bianca con sottili lenticelle orizzontali e
+/// cicatrici a rombo senza cuciture, `false` placche verticali fessurate di quercia antica).
 pub fn bark_detail_maps(
     images: &mut Assets<Image>,
     birch: bool,
 ) -> (Handle<Image>, Handle<Image>, Handle<Image>) {
     let size = if REDUCED_TEXTURES.load(std::sync::atomic::Ordering::Relaxed) {
-        256u32
-    } else {
         512u32
+    } else {
+        1024u32
     };
     let n = size as usize;
     let rows = crate::par::map(n, |y| {
@@ -793,23 +909,33 @@ pub fn bark_detail_maps(
         for x in 0..n {
             let u = x as f32 / size as f32;
             let (h, col) = if birch {
-                let peel = periodic_noise2(u, v, 6, 12, 205) * 0.6
-                    + periodic_noise2(u, v, 12, 24, 211) * 0.4;
-                let slit_a = periodic_noise2(u, v, 5, 72, 223);
-                let slit_b = periodic_noise2(u, v, 10, 144, 229);
-                let lenticel = ((slit_a * 0.65 + slit_b * 0.35 - 0.68).max(0.0) * 3.8).min(1.0);
-                let knot = ((periodic_noise2(u, v, 7, 18, 233) - 0.80).max(0.0) * 5.0).min(1.0);
-                let grain = periodic_fbm(u, v, 32, 239);
-                let moss = (periodic_fbm(u, v, 6, 251) - 0.65).max(0.0) * 2.4;
-                let h = (0.66 + peel * 0.20 + grain * 0.14 - lenticel * 0.46 - knot * 0.55)
+                let peel = periodic_noise2(u, v, 7, 16, 205) * 0.58
+                    + periodic_noise2(u, v, 14, 36, 211) * 0.42;
+                let fine_stripes = periodic_noise2(u, v, 4, 180, 217);
+                // Lenticelle orizzontali sottili e nitide (trattini di 1-3 mm tipici di Betula pendula,
+                // non grandi macchie ovali sfocate!).
+                let slit_a = periodic_noise2(u, v, 9, 168, 223);
+                let slit_b = periodic_noise2(u, v, 18, 280, 229);
+                let lenticel = ((slit_a * 0.55 + slit_b * 0.45 - 0.72).max(0.0) * 4.8).min(1.0);
+                // Rare cicatrici romboidali scure dove antichi rametti si sono staccati.
+                let scar_raw = periodic_noise2(u, v, 6, 14, 233)
+                    * periodic_noise2(u + 0.13, v + 0.29, 12, 28, 237);
+                let knot = ((scar_raw - 0.62).max(0.0) * 4.6).min(1.0);
+                let grain = periodic_fbm(u, v, 48, 239);
+                let moss = (periodic_fbm(u, v, 7, 251) - 0.67).max(0.0) * 2.3;
+                let h = (0.68 + peel * 0.16 + fine_stripes * 0.08 + grain * 0.10
+                    - lenticel * 0.36
+                    - knot * 0.52)
                     .clamp(0.0, 1.0);
-                let paper = Vec3::new(0.83, 0.81, 0.76).lerp(Vec3::new(0.94, 0.92, 0.88), peel)
-                    * (0.91 + 0.15 * grain);
-                let dark_knot = Vec3::new(0.17, 0.15, 0.13);
-                let lichen = Vec3::new(0.41, 0.46, 0.31);
-                let c = paper
-                    .lerp(dark_knot, (lenticel * 0.88 + knot).clamp(0.0, 0.95))
-                    .lerp(lichen, (moss * 0.36).clamp(0.0, 0.46));
+                let cream_bark = Vec3::new(0.84, 0.81, 0.76)
+                    .lerp(Vec3::new(0.93, 0.91, 0.87), peel)
+                    .lerp(Vec3::new(0.82, 0.72, 0.63), (1.0 - peel).powi(3) * 0.35)
+                    * (0.93 + 0.10 * fine_stripes + 0.08 * grain);
+                let dark_knot = Vec3::new(0.16, 0.14, 0.12);
+                let lichen = Vec3::new(0.39, 0.44, 0.30);
+                let c = cream_bark
+                    .lerp(dark_knot, (lenticel * 0.82 + knot).clamp(0.0, 0.94))
+                    .lerp(lichen, (moss * 0.32).clamp(0.0, 0.42));
                 (h, c)
             } else {
                 let warp = (periodic_noise2(u, v, 8, 4, 307) - 0.5) * 0.065;

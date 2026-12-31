@@ -405,8 +405,8 @@ pub fn update_sky(
     if let Ok((mut t, mut light)) = sun.single_mut() {
         *t = Transform::from_translation(dir * 20.0).looking_at(Vec3::ZERO, Vec3::Y);
         light.illuminance =
-            9600.0 * day * direct_sun(weather.cloud, weather.fog) + weather.flash * 9500.0;
-        let c = Vec3::new(1.0, 0.96, 0.88).lerp(Vec3::new(1.0, 0.48, 0.22), warm)
+            15200.0 * day * direct_sun(weather.cloud, weather.fog) + weather.flash * 9500.0;
+        let c = Vec3::new(1.0, 0.96, 0.89).lerp(Vec3::new(1.0, 0.48, 0.22), warm)
             * Vec3::from(season.0.sun);
         let c = c.lerp(Vec3::new(0.78, 0.83, 0.90), 0.65 * weather.cloud);
         light.color = Color::srgb(c.x, c.y, c.z);
@@ -430,7 +430,7 @@ pub fn update_sky(
     ambient.color = Color::srgb(amb.x, amb.y, amb.z);
     ambient.brightness =
         // Col cielo coperto la luce diffusa cresce un po': prende il posto del sole.
-        (9.5 + (40.0 - 9.5) * day) * season.0.ambient * (1.0 + 0.8 * cover)
+        (9.5 + (44.0 - 9.5) * day) * season.0.ambient * (1.0 + 0.8 * cover)
             + weather.flash * 700.0;
 
     let sky = smoothstep(-0.15, 0.3, elev);

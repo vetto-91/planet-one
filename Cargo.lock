@@ -2068,7 +2068,7 @@ checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
 name = "one_engine"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "arboard",
  "bitflags 2.13.2",
@@ -2245,7 +2245,7 @@ checksum = "b4596b6d070b27117e987119b4dac604f3c58cfb0b191112e24771b2faeac1a6"
 
 [[package]]
 name = "planet-one"
-version = "0.0.108"
+version = "0.0.109"
 dependencies = [
  "cpal",
  "flate2",

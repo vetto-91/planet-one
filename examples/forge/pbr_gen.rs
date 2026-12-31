@@ -874,38 +874,39 @@ fn sample_material(kind: PbrKind, u: f32, v: f32) -> Sample {
             }
         }
         PbrKind::Cloth => {
-            // Tela storica in lino/canapa filata a mano: torsione elicoidale dei singoli fili,
-            // fiammature organiche e drappeggio naturale.
-            let threads = 176.0f32;
+            // Tela storica fitta in lino/canapa per tende, bancarelle e vele: tramatura fine ad
+            // alta densità (~340 fili/tile, senza quadrettatura grossolana a canestro), morbide
+            // fiammature organiche dei filati e pieghe naturali da tensione del telo.
+            let threads = 340.0f32;
             let wu = (u * threads * TAU).cos() * 0.5 + 0.5;
             let wv = (v * threads * TAU).cos() * 0.5 + 0.5;
-            let yarn_twist = ((u * threads * 3.0 + v * threads * 3.0) * TAU).sin() * 0.09;
             let checker =
                 ((u * threads).floor() as i32 + (v * threads).floor() as i32).rem_euclid(2);
             let weave = if checker == 0 {
-                wu * 0.72 + wv * 0.28 + yarn_twist * wu
+                wu * 0.68 + wv * 0.32
             } else {
-                wv * 0.72 + wu * 0.28 - yarn_twist * wv
+                wv * 0.68 + wu * 0.32
             };
-            let slub_u = fbm(u * 0.2, v, 8, 112, 3, 10007);
-            let slub_v = fbm(u, v * 0.2, 112, 8, 3, 10037);
-            let soft_drape = fbm(u, v, 5, 5, 3, 10061);
+            let slub_u = fbm(u * 0.25, v, 10, 144, 3, 10007);
+            let slub_v = fbm(u, v * 0.25, 144, 10, 3, 10037);
+            let soft_drape = fbm(u, v, 5, 5, 4, 10061);
+            let tension_fold = (u * TAU * 2.0 + (soft_drape - 0.5) * 0.8).sin() * 0.5 + 0.5;
 
-            let raw_linen = Vec3::new(0.84, 0.80, 0.73);
-            let warm_flax = Vec3::new(0.74, 0.69, 0.61);
+            let raw_linen = Vec3::new(0.86, 0.83, 0.77);
+            let warm_flax = Vec3::new(0.77, 0.73, 0.66);
             let yarn = (slub_u + slub_v) * 0.5;
-            let col = warm_flax.lerp(raw_linen, yarn)
-                * (0.84 + 0.20 * weave)
-                * (0.94 + 0.11 * soft_drape);
+            let col = warm_flax.lerp(raw_linen, yarn * 0.75 + tension_fold * 0.25)
+                * (0.91 + 0.10 * weave)
+                * (0.93 + 0.11 * soft_drape);
 
-            let h = weave * 0.52 + yarn * 0.26 + soft_drape * 0.22;
+            let h = weave * 0.26 + yarn * 0.24 + soft_drape * 0.32 + tension_fold * 0.18;
             Sample {
                 albedo: col,
                 alpha: 1.0,
                 height: h,
-                roughness: (0.85 + 0.10 * (1.0 - weave)).clamp(0.76, 0.96),
+                roughness: (0.86 + 0.08 * (1.0 - weave)).clamp(0.78, 0.96),
                 metallic: 0.0,
-                cavity_ao: (0.72 + 0.28 * weave).clamp(0.58, 1.0),
+                cavity_ao: (0.84 + 0.16 * weave).clamp(0.72, 1.0),
             }
         }
         PbrKind::Iron => {
@@ -1089,45 +1090,59 @@ fn sample_fir_twig_atlas(gu: f32, gv: f32) -> Sample {
             if aw > max_w * 1.15 {
                 return;
             }
-            // Leggera curvatura botanica in avanti dell'ago verso la punta del germoglio.
-            let curve = 0.74 * aw + 0.95 * aw * aw;
-            let base_along = along - curve;
-            if base_along < -0.012 || base_along > len * 1.01 {
-                return;
-            }
-            let pitch = 0.019 / density;
-            let side_off = if across > 0.0 { 0.37 } else { 0.0 };
-            let idx_f = base_along / pitch + seed * 0.41 + side_off;
-            let cell = idx_f.round();
-            let j1 = ((cell * 12.9898 + seed * 78.233).sin() * 43_758.547).fract();
-            let j2 = ((cell * 39.3467 + seed * 19.173).cos() * 29_143.312)
-                .fract()
-                .abs();
-            let this_len = max_w * (0.78 + 0.34 * j1);
-            if aw > this_len {
-                return;
-            }
-            let tip_t = (aw / this_len).clamp(0.0, 1.0);
-            let dist_to_needle = ((idx_f - cell + (j2 - 0.5) * 0.18 * tip_t).abs() * pitch) * 0.76;
-            let needle_half_w = 0.0064 * (1.0 - tip_t.powi(2) * 0.62);
-            if dist_to_needle <= needle_half_w {
-                let edge = ((needle_half_w - dist_to_needle) / 0.0024).clamp(0.0, 1.0);
-                let ridge = 1.0 - (dist_to_needle / needle_half_w).powi(2);
-                let deep = Vec3::new(0.08, 0.17, 0.07);
-                let mid = Vec3::new(0.14, 0.28, 0.11);
-                let bud = Vec3::new(0.22, 0.39, 0.15);
-                let mut c = deep.lerp(mid, (s * 0.55 + tip_t * 0.45).clamp(0.0, 1.0));
-                c = c.lerp(bud, smoothstep(0.72, 1.0, s) * 0.45 + tip_t * 0.14);
-                let wax = (-((dist_to_needle / needle_half_w - 0.32).abs() * 5.5)).exp() * 0.08;
-                c += Vec3::splat(wax);
-                c *= 0.78 + 0.28 * ridge + 0.12 * j1;
-                let h = 0.30 + 0.36 * ridge + 0.08 * j2 - 0.06 * tip_t;
-                // Il ramo anteriore sovrascrive nettamente quello sottostante invece di fondersi a griglia!
-                if h > best_h + 0.015 || best_a < 0.15 {
-                    best_a = best_a.max(edge);
-                    best_h = h;
-                    best_col = c;
-                    best_rough = 0.54 + 0.16 * (1.0 - ridge);
+            // Doppio verticillo botanico di aghi fini di abete/peccio:
+            // 0 = pettine laterale disteso, 1 = fila dorsale a V sopra il rametto legnoso!
+            let pitch = 0.0125 / density;
+            for rank in 0..2 {
+                let rank_scale = if rank == 0 { 1.0 } else { 0.56 };
+                let cur_max_w = max_w * rank_scale;
+                if aw > cur_max_w * 1.08 {
+                    continue;
+                }
+                let curve = (if rank == 0 { 0.78 } else { 1.15 }) * aw + 0.95 * aw * aw;
+                let base_along = along - curve;
+                if base_along < -0.010 || base_along > len * 1.01 {
+                    continue;
+                }
+                let cur_pitch = pitch * if rank == 0 { 1.0 } else { 1.38 };
+                let side_off = if across > 0.0 { 0.37 } else { 0.0 } + rank as f32 * 0.53;
+                let idx_f = base_along / cur_pitch + seed * 0.41 + side_off;
+                let cell = idx_f.round();
+                let j1 = ((cell * 12.9898 + seed * 78.233 + rank as f32 * 17.1).sin() * 43_758.547)
+                    .fract()
+                    .abs();
+                let j2 = ((cell * 39.3467 + seed * 19.173 + rank as f32 * 31.7).cos() * 29_143.312)
+                    .fract()
+                    .abs();
+                let this_len = cur_max_w * (0.76 + 0.36 * j1);
+                if aw > this_len {
+                    continue;
+                }
+                let tip_t = (aw / this_len).clamp(0.0, 1.0);
+                let dist_to_needle =
+                    ((idx_f - cell + (j2 - 0.5) * 0.22 * tip_t).abs() * cur_pitch) * 0.78;
+                let needle_half_w = 0.0044 * (1.0 - tip_t.powi(2) * 0.65);
+                if dist_to_needle <= needle_half_w {
+                    let edge = ((needle_half_w - dist_to_needle) / 0.0018).clamp(0.0, 1.0);
+                    let ridge = 1.0 - (dist_to_needle / needle_half_w).powi(2);
+                    let deep = Vec3::new(0.065, 0.145, 0.055);
+                    let mid = Vec3::new(0.115, 0.235, 0.088);
+                    let bud = Vec3::new(0.185, 0.330, 0.125);
+                    let mut c = deep.lerp(mid, (s * 0.55 + tip_t * 0.45).clamp(0.0, 1.0));
+                    c = c.lerp(bud, smoothstep(0.74, 1.0, s) * 0.42 + tip_t * 0.12);
+                    // Sottile striscia cerosa stomatica tipica degli aghi d'abete bianco/rosso.
+                    let wax =
+                        (-((dist_to_needle / needle_half_w - 0.30).abs() * 5.8)).exp() * 0.055;
+                    c += Vec3::new(wax * 0.85, wax * 0.95, wax);
+                    c *= 0.76 + 0.28 * ridge + 0.12 * j1 + rank as f32 * 0.06;
+                    let base_h = if rank == 0 { 0.30 } else { 0.62 };
+                    let h = base_h + 0.34 * ridge + 0.08 * j2 - 0.05 * tip_t;
+                    if h > best_h + 0.012 || best_a < 0.15 {
+                        best_a = best_a.max(edge);
+                        best_h = h;
+                        best_col = c;
+                        best_rough = 0.56 + 0.16 * (1.0 - ridge);
+                    }
                 }
             }
         };
@@ -1307,9 +1322,9 @@ pub fn generate_all_pbr(root: &Path) -> Result<(), String> {
                 PbrKind::FirBark | PbrKind::Pebbles => 7.2,
                 PbrKind::Planks | PbrKind::Slate | PbrKind::Thatch => 5.8,
                 PbrKind::Grass | PbrKind::FirTwig => 5.4,
-                PbrKind::Cloth => 4.6,
                 PbrKind::Sand | PbrKind::Iron => 3.8,
                 PbrKind::Plaster => 3.1,
+                PbrKind::Cloth => 2.2,
             };
 
             let mut nor_img = RgbaImage::new(FULL_SIZE, FULL_SIZE);

@@ -1027,7 +1027,7 @@ fn make_kit(
             1 => Color::WHITE,
             _ => Color::srgb(0.90, 0.94, 0.78),
         };
-        // Tutte le latifoglie (Betulla, Quercia, Faggio/Castagno) usano l'atlante botanico 512×512 con foglie lobate e venature.
+        // Tutte le latifoglie (Betulla, Quercia, Faggio/Castagno) usano l'atlante botanico 1024×1024 con rametti ramificati e venature.
         leaves_base[v] = StandardMaterial {
             base_color: leaf_species_tint,
             base_color_texture: Some(oak_sprig_diff.clone()),
